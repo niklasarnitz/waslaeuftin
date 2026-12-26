@@ -16,6 +16,7 @@ export const TmdbMatchEvaluationSchema = z.object({
   threshold: z.number(),
   bestCandidate: ScoredMatchSchema.nullable(),
   acceptedCandidate: ScoredMatchSchema.nullable(),
+  approvedFallbackMovieId: z.number().int().positive().optional(),
   decisionReason: z
     .enum([
       "matched",

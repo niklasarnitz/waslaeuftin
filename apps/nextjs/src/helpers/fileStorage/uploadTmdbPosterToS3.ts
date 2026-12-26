@@ -14,6 +14,7 @@ export const uploadTmdbPosterToS3 = async (
   match: TmdbScoredMatch,
   prefix: string,
   uploadedPosterCache: Map<string, Promise<UploadedCover>>,
+  assertActive?: () => void,
 ): Promise<UploadedCover> => {
   const { posterPath } = match;
   if (!posterPath) {
@@ -27,7 +28,12 @@ export const uploadTmdbPosterToS3 = async (
   }
 
   const objectKey = buildStorageKey(prefix, movieName, match);
-  const upload = storeTmdbPosterObject(client, posterPath, objectKey).then(
+  const upload = storeTmdbPosterObject(
+    client,
+    posterPath,
+    objectKey,
+    assertActive,
+  ).then(
     () =>
       ({
         objectKey,

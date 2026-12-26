@@ -2,7 +2,7 @@ import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/server";
 import type { ResolveProgressReporter } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 import { Prisma } from "@waslaeuftin/db";
 import { db } from "@waslaeuftin/db/client";
-import { refreshShowingBatch } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
+import { reconcileProgramme } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
 import { providerSourceKey } from "@waslaeuftin/helpers/catalogUpdater/providerSourceKey";
 import { resolveAndPersistCatalog } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 
@@ -23,8 +23,12 @@ export const persistCinemaxxVueCatalog = async (
   const cinemaIds = mappings.map((mapping) => mapping.id);
   if (new Set(cinemaIds).size !== cinemaIds.length)
     throw new Error("Duplicate CinemaxX/Vue cinema mapping");
-  if (!cinemaIds.length && !catalogs.some((catalog) => catalog.showings.length))
-    return resolveAndPersistCatalog(catalogs, progress, async () => 0);
+  if (
+    catalogs.some((catalog) =>
+      catalog.fetchedCinemaIds?.some((id) => !cinemaIds.includes(id)),
+    )
+  )
+    throw new Error("Missing CinemaxX/Vue mapping");
   for (const mapping of mappings) {
     const relevant = catalogs.filter((catalog) =>
       catalog.fetchedCinemaIds?.includes(mapping.id),
@@ -68,14 +72,14 @@ export const persistCinemaxxVueCatalog = async (
   return resolveAndPersistCatalog(
     catalogs,
     progress,
-    async (showings, activeCatalogs) => {
+    async (showings, activeCatalogs, promotions) => {
       const activeCinemaIds = new Set(
         activeCatalogs.flatMap((catalog) => catalog.fetchedCinemaIds ?? []),
       );
       const cinemaIds = mappings
         .filter((mapping) => activeCinemaIds.has(mapping.id))
         .map((mapping) => mapping.id);
-      if (!cinemaIds.length) return 0;
+      if (!cinemaIds.length) return { createdCount: 0, heldShowings: 0 };
       return db.$transaction(
         async (tx) => {
           await progress?.assertOwner?.(tx);
@@ -117,42 +121,13 @@ export const persistCinemaxxVueCatalog = async (
             )
               throw new Error("CinemaxX/Vue mapping changed during refresh");
           }
-          for (const catalog of activeCatalogs)
-            for (const window of catalog.completeCinemaPrograms ?? []) {
-              if (
-                !cinemaIds.includes(window.cinemaId) ||
-                !Number.isFinite(window.from.getTime()) ||
-                (window.to &&
-                  (!Number.isFinite(window.to.getTime()) ||
-                    window.to <= window.from))
-              )
-                throw new Error("Invalid CinemaxX/Vue coverage window");
-              await tx.showing.updateMany({
-                where: {
-                  cinemaId: window.cinemaId,
-                  dateTime: {
-                    gte: new Date(Math.max(window.from.getTime(), Date.now())),
-                    ...(window.to ? { lt: window.to } : {}),
-                  },
-                  ...(options?.activate
-                    ? {}
-                    : {
-                        OR: [
-                          { sourceProvider: "CinemaxxVue" },
-                          { sourceProvider: "KinoHeld" },
-                          { sourceProvider: null },
-                        ],
-                      }),
-                },
-                data: { isListed: false },
-              });
-            }
-          let count = 0;
-          for (let offset = 0; offset < showings.length; offset += 1000)
-            count += await refreshShowingBatch(
-              tx,
-              showings.slice(offset, offset + 1000),
-            );
+          const result = await reconcileProgramme(
+            tx,
+            activeCatalogs,
+            showings,
+            promotions,
+            options?.activate ? "activation" : "provider",
+          );
           if (options?.activate)
             for (const mapping of mappings.filter((mapping) =>
               activeCinemaIds.has(mapping.id),
@@ -169,11 +144,7 @@ export const persistCinemaxxVueCatalog = async (
                   },
                 },
               });
-          await tx.cinema.updateMany({
-            where: { id: { in: cinemaIds } },
-            data: { lastFetchedAt: new Date() },
-          });
-          return count;
+          return result;
         },
         { timeout: 30_000 },
       );

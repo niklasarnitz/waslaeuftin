@@ -94,7 +94,10 @@ export async function getKinoHeldMoviesInner(
     },
   });
 
-  if (!data) {
+  if (
+    !Array.isArray(data?.showGroups?.data) ||
+    typeof data.showGroups.paginatorInfo?.hasMorePages !== "boolean"
+  ) {
     throw new Error("Could not load KinoHeld show groups");
   }
 
@@ -116,6 +119,16 @@ export async function getKinoHeldMovies(
   ]);
 
   const transformedMovies = movies.map((movie) => {
+    // Reject the entire fetch: skipping broken records would still let callers
+    // mark this cinema fresh and withdraw sessions from an incomplete programme.
+    if (
+      !movie ||
+      typeof movie.movie?.title !== "string" ||
+      !movie.movie.title.trim() ||
+      !Array.isArray(movie.shows?.data)
+    ) {
+      throw new Error("Incomplete KinoHeld show group");
+    }
     const film = movie.movie;
     const productionYear =
       typeof film.productionYear === "string" &&
@@ -166,6 +179,20 @@ export async function getKinoHeldMovies(
       ...(Object.keys(evidence).length ? { evidence } : {}),
     };
     const showings = movie.shows.data.map((showing) => {
+      if (
+        !showing ||
+        typeof showing.beginning !== "string" ||
+        !showing.beginning.trim() ||
+        !moment(showing.beginning, moment.ISO_8601, true).isValid() ||
+        typeof showing.urlSlug !== "string" ||
+        !showing.urlSlug.trim() ||
+        typeof movie.cinema?.urlSlug !== "string" ||
+        !movie.cinema.urlSlug.trim() ||
+        typeof movie.cinema.city?.urlSlug !== "string" ||
+        !movie.cinema.city.urlSlug.trim()
+      ) {
+        throw new Error("Incomplete KinoHeld showing");
+      }
       const showingAdditionalData = Array.from(
         new Set([
           ...(showing?.flags?.map((flag) => flag?.name ?? "") ?? []),
@@ -176,7 +203,7 @@ export async function getKinoHeldMovies(
       return {
         ...identity,
         providerSessionId: showing?.id || showing?.urlSlug || undefined,
-        dateTime: moment(showing?.beginning).toDate(),
+        dateTime: moment(showing.beginning, moment.ISO_8601, true).toDate(),
         bookingUrl: getKinoHeldBookingUrl(movie, showing),
         showingAdditionalData,
       };
@@ -193,7 +220,11 @@ export async function getKinoHeldMovies(
   return {
     provider: "KinoHeld",
     // showGroups is paginated above; shows is an unpaginated ShowListWrapper.
-    completeCinemaPrograms: [{ cinemaId, from: new Date() }],
+    completeCinemaPrograms: transformedMovies.some(
+      (movie) => movie.showings.length > 0,
+    )
+      ? [{ cinemaId, from: new Date() }]
+      : [],
     movies: transformedMovies.flatMap((movie) => ({
       name: movie.name,
       cinemaId,

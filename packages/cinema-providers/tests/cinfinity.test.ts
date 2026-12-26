@@ -98,6 +98,33 @@ test("identity evidence: cinfinity keeps same-title native films and clean direc
   }
 });
 
+test("cinfinity distinguishes rooms and start times without a booking ID", async () => {
+  const request = spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({
+      data: {
+        screenings: ["A", "B", "A"].map((auditoriumName, index) => ({
+          auditoriumName,
+          cinema: { id: "local" },
+          movie: { title: "Film" },
+          attributes: [],
+          onlineTicketingId: null,
+          datetime:
+            index === 2 ? "2099-11-05T20:00:00Z" : "2099-11-05T18:00:00Z",
+        })),
+      },
+    }),
+  );
+  try {
+    const { showings } = await getCinfinityMovies([
+      { cinemaId: 42, cinfinityCinemaId: "local" },
+    ]);
+    expect(new Set(showings.map((s) => s.providerSessionId)).size).toBe(3);
+    expect(showings.every((s) => !s.bookingUrl)).toBe(true);
+  } finally {
+    request.mockRestore();
+  }
+});
+
 test("identity evidence: cinfinity omits invalid or absent metadata without dropping screenings", async () => {
   const request = spyOn(globalThis, "fetch").mockResolvedValue(
     Response.json({

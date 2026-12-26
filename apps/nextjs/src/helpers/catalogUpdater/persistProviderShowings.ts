@@ -4,27 +4,13 @@ import { db } from "@waslaeuftin/db/client";
 import { noNativeCinemaProvider } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
 import { providerSourceKey } from "@waslaeuftin/helpers/catalogUpdater/providerSourceKey";
 
-export const showingSlotKey = (
-  row: Pick<
-    Prisma.ShowingCreateManyInput,
-    "cinemaId" | "movieId" | "dateTime" | "providerSessionId"
-  >,
-) =>
-  JSON.stringify([
-    row.cinemaId,
-    row.movieId,
-    new Date(row.dateTime).toISOString(),
-    row.providerSessionId ?? "",
-  ]);
+type Promotions = Map<Prisma.ShowingCreateManyInput, number>;
 
 /** Exact-slot refresh: a session must never reactivate another auditorium. */
-export const refreshShowingBatch = async (
+const refreshShowingBatch = async (
   tx: Prisma.TransactionClient,
-  batch: Prisma.ShowingCreateManyInput[],
+  rows: Prisma.ShowingCreateManyInput[],
 ) => {
-  const rows = [
-    ...new Map(batch.map((row) => [showingSlotKey(row), row])).values(),
-  ];
   const result = await tx.showing.createMany({
     data: rows,
     skipDuplicates: true,
@@ -62,6 +48,7 @@ export const persistProviderShowings = async (
   catalogs: ProviderCatalog[],
   showings: Prisma.ShowingCreateManyInput[],
   assertOwner?: (tx: Prisma.TransactionClient) => Promise<void>,
+  promotions?: Promotions,
 ) => {
   const modern = catalogs.some(
     (catalog) => catalog.cinemaSourceKeys || catalog.completeCinemaPrograms,
@@ -75,23 +62,6 @@ export const persistProviderShowings = async (
     ),
   ];
   if (!ids.length) return { createdCount: 0, heldShowings: 0 };
-  const windows = catalogs.flatMap((catalog) =>
-    (catalog.completeCinemaPrograms ?? []).map((window) => ({
-      ...window,
-      provider: catalog.provider,
-    })),
-  );
-  for (const window of windows) {
-    if (
-      !ids.includes(window.cinemaId) ||
-      !Number.isFinite(window.from.getTime()) ||
-      (window.to &&
-        (!Number.isFinite(window.to.getTime()) || window.to <= window.from)) ||
-      !window.provider ||
-      !catalogs.some((catalog) => catalog.cinemaSourceKeys?.[window.cinemaId])
-    )
-      throw new Error("Invalid complete cinema programme window");
-  }
   return db.$transaction(
     async (tx) => {
       await assertOwner?.(tx);
@@ -150,128 +120,220 @@ export const persistProviderShowings = async (
           "Kinoheld cinema switched to a native provider during refresh",
         );
 
-      const select = {
-        cinemaId: true,
-        movieId: true,
-        dateTime: true,
-        providerSessionId: true,
-        isListed: true,
-        rawMovieName: true,
-        sourceProvider: true,
-        providerFilmId: true,
-      } as const;
-      type Slot = Pick<Prisma.ShowingCreateManyInput, keyof typeof select>;
-      const slotKey = (row: Slot) =>
-        JSON.stringify([
-          row.cinemaId,
-          new Date(row.dateTime).toISOString(),
-          row.providerSessionId ?? "",
-        ]);
-      const slots = new Map<string, Slot[]>();
-      const timesByCinema = new Map<number, Set<number>>();
-      for (const row of showings) {
-        const times = timesByCinema.get(row.cinemaId) ?? new Set<number>();
-        times.add(new Date(row.dateTime).getTime());
-        timesByCinema.set(row.cinemaId, times);
-      }
-      for (const [cinemaId, values] of timesByCinema) {
-        const times = [...values];
-        for (let offset = 0; offset < times.length; offset += 500) {
-          const occupied = await tx.showing.findMany({
-            where: {
-              cinemaId,
-              dateTime: {
-                in: times
-                  .slice(offset, offset + 500)
-                  .map((time) => new Date(time)),
-              },
-            },
-            select,
-          });
-          for (const row of occupied) {
-            const key = slotKey(row);
-            const group = slots.get(key) ?? [];
-            group.push(row);
-            slots.set(key, group);
-          }
-        }
-      }
-      const heldCinemas = new Set<number>();
-      const candidates: typeof showings = [];
-      for (const row of showings) {
-        const key = slotKey(row);
-        const group = slots.get(key) ?? [];
-        const conflict = group.some(
-          (existing) =>
-            existing.isListed !== false &&
-            existing.movieId !== row.movieId &&
-            !(
-              existing.sourceProvider === row.sourceProvider &&
-              existing.providerFilmId &&
-              row.providerFilmId &&
-              existing.providerFilmId !== row.providerFilmId
-            ) &&
-            (existing.rawMovieName === row.rawMovieName ||
-              (existing.sourceProvider === row.sourceProvider &&
-                !!row.providerFilmId &&
-                existing.providerFilmId === row.providerFilmId)),
-        );
-        if (conflict) {
-          heldCinemas.add(row.cinemaId);
-          if (!modern) continue;
-        }
-        candidates.push(row);
-        group.push(row);
-        slots.set(key, group);
-      }
-      // A held identity makes the venue's refresh incomplete. Do not withdraw any
-      // of its previous sessions or advance its freshness.
-      const admitted = candidates.filter(
-        (row) => !modern || !heldCinemas.has(row.cinemaId),
-      );
-      for (const window of windows) {
-        if (heldCinemas.has(window.cinemaId)) continue;
-        const providers =
-          window.provider === "ComtradaCineOrder"
-            ? [window.provider, "KinoHeld", "Cinfinity"]
-            : [window.provider!];
-        await tx.showing.updateMany({
-          where: {
-            cinemaId: window.cinemaId,
-            OR: [
-              { sourceProvider: { in: providers } },
-              { sourceProvider: null },
-            ],
-            dateTime: {
-              gte: new Date(Math.max(window.from.getTime(), Date.now())),
-              ...(window.to ? { lt: window.to } : {}),
-            },
-          },
-          data: { isListed: false },
-        });
-      }
-      let createdCount = 0;
-      for (let offset = 0; offset < admitted.length; offset += 1000)
-        createdCount += await refreshShowingBatch(
-          tx,
-          admitted.slice(offset, offset + 1000),
-        );
-      // Fetch success is not the same as replacement completeness. A valid source
-      // without a certified window may advance freshness, but never withdraw slots.
-      const fresh = [
-        ...new Set(
-          catalogs.flatMap((catalog) =>
-            catalog.cinemaSourceKeys ? (catalog.fetchedCinemaIds ?? []) : [],
-          ),
-        ),
-      ].filter((id) => !heldCinemas.has(id));
-      if (fresh.length)
-        await tx.cinema.updateMany({
-          where: { id: { in: fresh } },
-          data: { lastFetchedAt: new Date() },
-        });
-      return { createdCount, heldShowings: showings.length - admitted.length };
+      return reconcileProgramme(tx, catalogs, showings, promotions);
     },
     { timeout: 30_000 },
   );
+};
+
+// All adapters have already locked the cinemas and checked their source mapping.
+export const reconcileProgramme = async (
+  tx: Prisma.TransactionClient,
+  catalogs: ProviderCatalog[],
+  showings: Prisma.ShowingCreateManyInput[],
+  promotions: Promotions = new Map(),
+  scope: "provider" | "venue" | "activation" = "provider",
+) => {
+  const windows = catalogs.flatMap((catalog) =>
+    (catalog.completeCinemaPrograms ?? []).map((window) => {
+      if (
+        !catalog.provider ||
+        !catalog.fetchedCinemaIds?.includes(window.cinemaId) ||
+        !catalog.cinemaSourceKeys?.[window.cinemaId] ||
+        !Number.isFinite(window.from.getTime()) ||
+        (window.to &&
+          (!Number.isFinite(window.to.getTime()) || window.to <= window.from))
+      )
+        throw new Error("Invalid complete cinema programme window");
+      return {
+        ...window,
+        provider: catalog.provider,
+        from: new Date(Math.max(window.from.getTime(), Date.now())),
+      };
+    }),
+  );
+
+  const select = {
+    cinemaId: true,
+    movieId: true,
+    dateTime: true,
+    providerSessionId: true,
+    isListed: true,
+    rawMovieName: true,
+    sourceProvider: true,
+    providerFilmId: true,
+  } as const;
+  type Slot = Pick<Prisma.ShowingCreateManyInput, keyof typeof select>;
+  // Legacy rows may lack a session ID, so compare all parallel sessions at
+  // one venue/time before choosing which rows can safely replace the old ones.
+  type SlotGroup = { incoming: typeof showings; previous: Slot[] };
+  const byCinema = new Map<number, Map<number, SlotGroup>>();
+  for (const row of showings) {
+    const times = byCinema.get(row.cinemaId) ?? new Map<number, SlotGroup>();
+    const time = new Date(row.dateTime).getTime();
+    const group = times.get(time) ?? { incoming: [], previous: [] };
+    group.incoming.push(row);
+    times.set(time, group);
+    byCinema.set(row.cinemaId, times);
+  }
+  const held = new Map<number, Date[]>();
+  const admitted: typeof showings = [];
+  let heldShowings = 0;
+  for (const [cinemaId, groups] of byCinema) {
+    const times = [...groups.keys()];
+    const coverage = windows.filter((w) => w.cinemaId === cinemaId);
+    for (let offset = 0; offset < times.length; offset += 500) {
+      const occupied = await tx.showing.findMany({
+        where: {
+          cinemaId,
+          dateTime: {
+            in: times.slice(offset, offset + 500).map((time) => new Date(time)),
+          },
+        },
+        select,
+      });
+      for (const row of occupied) {
+        if (row.isListed === false) continue;
+        groups.get(row.dateTime.getTime())!.previous.push(row);
+      }
+    }
+    const protectedTimes: Date[] = [];
+    for (const [timestamp, { incoming: group, previous }] of groups) {
+      const time = new Date(timestamp);
+      const unique: typeof showings = [];
+      const conflict = group.some((row) => {
+        const covered = coverage.some(
+          (w) =>
+            w.provider === row.sourceProvider &&
+            time >= w.from &&
+            (!w.to || time < w.to),
+        );
+        const sameFilm = (other: Slot) =>
+          other.sourceProvider === row.sourceProvider &&
+          other.providerFilmId &&
+          row.providerFilmId
+            ? other.providerFilmId === row.providerFilmId
+            : other.rawMovieName === row.rawMovieName;
+        const session = row.providerSessionId || "";
+        for (const other of unique) {
+          if (
+            session &&
+            other.providerSessionId &&
+            other.providerSessionId !== session
+          )
+            continue;
+          if (
+            (!session || !other.providerSessionId) &&
+            other.movieId !== row.movieId &&
+            !sameFilm(other)
+          )
+            continue;
+          // Missing IDs cannot distinguish simultaneous screenings. Never let
+          // array order choose the winning auditorium or film.
+          return !session || JSON.stringify(other) !== JSON.stringify(row);
+        }
+        unique.push(row);
+        return previous.some((old) => {
+          const sameSession =
+            session &&
+            old.providerSessionId === session &&
+            old.sourceProvider === row.sourceProvider;
+          if (
+            sameSession &&
+            old.providerFilmId &&
+            row.providerFilmId &&
+            !sameFilm(old)
+          )
+            return true;
+          if (
+            session &&
+            old.providerSessionId &&
+            old.providerSessionId !== session
+          ) {
+            if (
+              group.some((s) => s.providerSessionId === old.providerSessionId)
+            )
+              return false;
+            if (old.movieId !== row.movieId) return sameFilm(old);
+            // A partial feed cannot distinguish a renamed session from an
+            // extra auditorium. Known sessions can still refresh their URLs.
+            return (
+              !covered &&
+              !previous.some(
+                (s) =>
+                  s.providerSessionId === session &&
+                  s.sourceProvider === row.sourceProvider &&
+                  s.movieId === row.movieId,
+              )
+            );
+          }
+          if (old.movieId === row.movieId)
+            return (
+              (old.providerSessionId ?? "") !== session &&
+              (!session || !covered)
+            );
+          if (!sameSession && !sameFilm(old)) return false;
+          return !(
+            covered &&
+            sameSession &&
+            old.providerFilmId === row.providerFilmId &&
+            promotions.get(row) === old.movieId
+          );
+        });
+      });
+      if (!conflict) {
+        admitted.push(...unique);
+        continue;
+      }
+      if (scope === "activation")
+        throw new Error("Ambiguous programme during provider activation");
+      protectedTimes.push(time);
+      heldShowings += group.length;
+    }
+    if (protectedTimes.length) held.set(cinemaId, protectedTimes);
+  }
+  for (const window of windows) {
+    const providers =
+      window.provider === "ComtradaCineOrder"
+        ? [window.provider, "KinoHeld", "Cinfinity"]
+        : window.provider === "CinemaxxVue"
+          ? [window.provider, "KinoHeld"]
+          : [window.provider];
+    await tx.showing.updateMany({
+      where: {
+        cinemaId: window.cinemaId,
+        OR:
+          scope === "provider"
+            ? [{ sourceProvider: { in: providers } }, { sourceProvider: null }]
+            : undefined,
+        dateTime: {
+          gte: window.from,
+          notIn: held.get(window.cinemaId),
+          ...(window.to ? { lt: window.to } : {}),
+        },
+      },
+      data: { isListed: false },
+    });
+  }
+  let createdCount = 0;
+  for (let offset = 0; offset < admitted.length; offset += 1000)
+    createdCount += await refreshShowingBatch(
+      tx,
+      admitted.slice(offset, offset + 1000),
+    );
+  // Fetch success is not the same as replacement completeness. A valid source
+  // without a certified window may advance freshness, but never withdraw slots.
+  const fresh = [
+    ...new Set(
+      catalogs.flatMap((catalog) =>
+        catalog.cinemaSourceKeys ? (catalog.fetchedCinemaIds ?? []) : [],
+      ),
+    ),
+  ].filter((id) => !held.has(id));
+  if (fresh.length)
+    await tx.cinema.updateMany({
+      where: { id: { in: fresh } },
+      data: { lastFetchedAt: new Date() },
+    });
+  return { createdCount, heldShowings };
 };

@@ -8,7 +8,7 @@ import {
   nativeProviderNames,
   nativeProviderWhere,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
-import { refreshShowingBatch } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
+import { reconcileProgramme } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
 import { resolveAndPersistCatalog } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 
 export type NativeCinemaMapping = Pick<
@@ -71,12 +71,12 @@ export const persistNativeCatalog = async (
   return resolveAndPersistCatalog(
     catalogs,
     progress,
-    async (showings, activeCatalogs) => {
+    async (showings, activeCatalogs, promotions) => {
       const activeCinemaIds = new Set(
         activeCatalogs.flatMap((catalog) => catalog.fetchedCinemaIds ?? []),
       );
       const cinemaIds = [...activeCinemaIds];
-      if (!cinemaIds.length) return 0;
+      if (!cinemaIds.length) return { createdCount: 0, heldShowings: 0 };
       return db.$transaction(
         async (tx) => {
           await progress?.assertOwner?.(tx);
@@ -135,37 +135,13 @@ export const persistNativeCatalog = async (
             })
           )
             throw new Error("Native provider mapping changed during refresh");
-          for (const catalog of activeCatalogs)
-            for (const window of catalog.completeCinemaPrograms ?? []) {
-              if (
-                !cinemaIds.includes(window.cinemaId) ||
-                !Number.isFinite(window.from.getTime()) ||
-                (window.to &&
-                  (!Number.isFinite(window.to.getTime()) ||
-                    window.to <= window.from))
-              )
-                throw new Error("Invalid native programme coverage");
-              await tx.showing.updateMany({
-                where: {
-                  cinemaId: window.cinemaId,
-                  dateTime: {
-                    gte: new Date(Math.max(window.from.getTime(), Date.now())),
-                    ...(window.to ? { lt: window.to } : {}),
-                  },
-                },
-                data: { isListed: false },
-              });
-            }
-          let count = 0;
-          for (let offset = 0; offset < showings.length; offset += 1000) {
-            const batch = showings.slice(offset, offset + 1000);
-            count += await refreshShowingBatch(tx, batch);
-          }
-          await tx.cinema.updateMany({
-            where: { id: { in: cinemaIds } },
-            data: { lastFetchedAt: new Date() },
-          });
-          return count;
+          return reconcileProgramme(
+            tx,
+            activeCatalogs,
+            showings,
+            promotions,
+            mappings.length ? "activation" : "venue",
+          );
         },
         { timeout: 30_000 },
       );

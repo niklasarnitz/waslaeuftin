@@ -30,7 +30,9 @@ export const storeTmdbPosterObject = async (
   client: S3Client,
   posterPath: string,
   objectKey: string,
+  assertActive?: () => void,
 ) => {
+  assertActive?.();
   // Keys are derived from the TMDB poster path, so an existing object already
   // holds this exact poster and neither download nor upload is needed.
   if (await objectExists(client, objectKey)) {
@@ -45,6 +47,7 @@ export const storeTmdbPosterObject = async (
   if (!posterUrl) {
     throw new Error("Invalid poster path");
   }
+  assertActive?.();
   const posterResponse = await fetch(posterUrl, {
     signal: AbortSignal.timeout(30_000),
   });
@@ -85,6 +88,7 @@ export const storeTmdbPosterObject = async (
     }),
   );
 
+  assertActive?.();
   await new Upload({
     client,
     params: {

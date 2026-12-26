@@ -12,6 +12,214 @@ const moviacKinoMetadata = {
   id: -2,
 };
 
+const validShowing = {
+  id: "session-id",
+  urlSlug: "show-slug",
+  beginning: "2026-11-05T18:00:00Z",
+  flags: [null, { name: "OV" }, { name: "OV" }],
+  auditorium: { name: "Saal 1" },
+  deeplink: null,
+};
+
+const validGroup = {
+  movie: { title: "  Film  " },
+  cinema: { urlSlug: "cinema", city: { urlSlug: "city" } },
+  shows: { data: [validShowing] },
+};
+
+async function withKinoHeldPages(pages: unknown[], check: () => Promise<void>) {
+  const respond = (
+    _: Parameters<typeof fetch>[0],
+    init?: Parameters<typeof fetch>[1],
+  ) => {
+    if (typeof init?.body !== "string")
+      throw new Error("Expected a JSON request body");
+    const { query, variables } = JSON.parse(init.body) as {
+      query: string;
+      variables: { page: number };
+    };
+    return Promise.resolve(
+      Response.json({
+        data: query.includes("FetchCinemaAuditoriumCount")
+          ? {
+              cinema: {
+                auditoriums: { data: [{ id: "one" }, { id: "two" }] },
+              },
+            }
+          : pages[variables.page - 1],
+      }),
+    );
+  };
+  const request = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(respond, { preconnect: fetch.preconnect }),
+  );
+  try {
+    await check();
+  } finally {
+    request.mockRestore();
+  }
+}
+
+const invalidGroups = [
+  ["null group", null],
+  ["null movie", { ...validGroup, movie: null }],
+  ["missing title", { ...validGroup, movie: {} }],
+  ["blank title", { ...validGroup, movie: { title: " \t " } }],
+  ["non-string title", { ...validGroup, movie: { title: 123 } }],
+  ["null shows", { ...validGroup, shows: null }],
+  ["missing shows data", { ...validGroup, shows: {} }],
+  ["non-array shows", { ...validGroup, shows: { data: {} } }],
+  ["null session", { ...validGroup, shows: { data: [null] } }],
+  ...[undefined, null, "", "  ", 0, "invalid", "2026-02-30T18:00:00Z"].map(
+    (beginning) => [
+      `invalid beginning ${String(beginning)}`,
+      {
+        ...validGroup,
+        shows: { data: [{ ...validShowing, beginning }] },
+      },
+    ],
+  ),
+  ...[undefined, null, "", "  ", 123].map((urlSlug) => [
+    `invalid show slug ${String(urlSlug)}`,
+    {
+      ...validGroup,
+      shows: { data: [{ ...validShowing, urlSlug }] },
+    },
+  ]),
+  ...[
+    null,
+    {},
+    { urlSlug: "", city: { urlSlug: "city" } },
+    { urlSlug: "cinema", city: null },
+    { urlSlug: "cinema", city: { urlSlug: " " } },
+  ].map((cinema) => ["invalid cinema slugs", { ...validGroup, cinema }]),
+];
+
+for (const [name, group] of invalidGroups) {
+  test(`kinoheld rejects incomplete programmes: ${JSON.stringify(name)}`, async () => {
+    await withKinoHeldPages(
+      [
+        {
+          showGroups: {
+            paginatorInfo: { hasMorePages: false },
+            data: [validGroup, group],
+          },
+        },
+      ],
+      async () => {
+        // No catalog may escape to persistence, even alongside a valid session.
+        const result: unknown = await getKinoHeldMovies(
+          42,
+          moviacKinoMetadata,
+        ).catch((error: unknown) => error);
+        expect(result).toBeInstanceOf(Error);
+        expect(result instanceof Error ? result.message : "").toContain(
+          "Incomplete KinoHeld",
+        );
+      },
+    );
+  });
+}
+
+for (const page of [
+  null,
+  {},
+  { showGroups: null },
+  { showGroups: { data: null, paginatorInfo: { hasMorePages: false } } },
+  { showGroups: { data: [] } },
+  { showGroups: { data: [], paginatorInfo: {} } },
+  { showGroups: { data: [], paginatorInfo: { hasMorePages: null } } },
+  { showGroups: { data: [], paginatorInfo: { hasMorePages: "false" } } },
+]) {
+  test(`kinoheld rejects incomplete final pages: ${JSON.stringify(page)}`, async () => {
+    await withKinoHeldPages(
+      [
+        {
+          showGroups: {
+            paginatorInfo: { hasMorePages: true },
+            data: [validGroup],
+          },
+        },
+        page,
+      ],
+      async () => {
+        const result: unknown = await getKinoHeldMovies(
+          42,
+          moviacKinoMetadata,
+        ).catch((error: unknown) => error);
+        expect(result).toBeInstanceOf(Error);
+      },
+    );
+  });
+}
+
+test("kinoheld preserves valid paginated sessions and optional-field fallbacks", async () => {
+  const beginnings = [
+    "2026-11-05T18:00:00Z",
+    "2026-11-05T19:00:00+01:00",
+    "2026-11-05 18:00:00",
+  ];
+  await withKinoHeldPages(
+    beginnings.map((beginning, index) => ({
+      showGroups: {
+        paginatorInfo: { hasMorePages: index < beginnings.length - 1 },
+        data: [
+          {
+            ...validGroup,
+            shows: {
+              data: [
+                index === 0
+                  ? { ...validShowing, beginning }
+                  : { urlSlug: "fallback", beginning },
+              ],
+            },
+          },
+        ],
+      },
+    })),
+    async () => {
+      const catalog = await getKinoHeldMovies(42, moviacKinoMetadata);
+      expect(catalog.movies.map((movie) => movie.name)).toEqual([
+        "  Film  ",
+        "  Film  ",
+        "  Film  ",
+      ]);
+      expect(catalog.showings).toHaveLength(3);
+      expect(catalog.showings[0]).toMatchObject({
+        movieName: "  Film  ",
+        providerSessionId: "session-id",
+        dateTime: new Date("2026-11-05T18:00:00Z"),
+        showingAdditionalData: ["OV", "Saal 1"],
+      });
+      expect(catalog.showings[1]).toMatchObject({
+        providerSessionId: "fallback",
+        dateTime: new Date("2026-11-05T18:00:00Z"),
+        showingAdditionalData: [],
+      });
+      expect(
+        catalog.showings.every((show) =>
+          Number.isFinite(show.dateTime.getTime()),
+        ),
+      ).toBe(true);
+      expect(catalog.completeCinemaPrograms).toHaveLength(1);
+      expect(catalog.completeCinemaPrograms[0]).toMatchObject({ cinemaId: 42 });
+    },
+  );
+});
+
+test("kinoheld empty programmes do not authorize withdrawals", async () => {
+  for (const data of [[], [{ ...validGroup, shows: { data: [] } }]]) {
+    await withKinoHeldPages(
+      [{ showGroups: { data, paginatorInfo: { hasMorePages: false } } }],
+      async () => {
+        const catalog = await getKinoHeldMovies(42, moviacKinoMetadata);
+        expect(catalog.showings).toEqual([]);
+        expect(catalog.completeCinemaPrograms).toEqual([]);
+      },
+    );
+  }
+});
+
 test("identity evidence: kinoheld retains production metadata and same-title film IDs", async () => {
   const queries: string[] = [];
   const respond = (

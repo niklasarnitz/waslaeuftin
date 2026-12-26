@@ -47,7 +47,8 @@ type ShowingWhere = {
   movieId?: number;
   rawMovieName?: string;
   isListed?: boolean;
-  dateTime?: Date | string | { gte?: Date; lt?: Date; in?: Date[] };
+  dateTime?:
+    Date | string | { gte?: Date; lt?: Date; in?: Date[]; notIn?: Date[] };
   sourceProvider?: string | null | { in: string[] };
   providerFilmId?: string | null;
   providerSessionId?: string;
@@ -97,6 +98,7 @@ const matchesShowing = (
   } else if (filter) {
     if (filter.gte && date < filter.gte.getTime()) return false;
     if (filter.lt && date >= filter.lt.getTime()) return false;
+    if (filter.notIn?.some((value) => value.getTime() === date)) return false;
     if (filter.in && !filter.in.some((value) => value.getTime() === date))
       return false;
   }
@@ -630,9 +632,9 @@ describe("resolveAndPersistCatalog", () => {
         })),
       },
     ]);
-    expect(storedShowings).toHaveLength(1);
-    expect(storedShowings[0]!.sourceEvidence).toEqual({ productionYear: 2003 });
-    expect(result.heldShowings).toBe(1);
+    // Neither candidate is authoritative just because it arrived first.
+    expect(storedShowings).toHaveLength(0);
+    expect(result.heldShowings).toBe(2);
   });
 
   test("reuses both cached decisions when only provider evidence differs", async () => {
@@ -1606,6 +1608,157 @@ describe("resolveAndPersistCatalog", () => {
     };
   };
 
+  test.each([
+    "legacy",
+    "same session",
+    "lost sessions",
+    "changed session",
+    "changed film ID",
+  ])(
+    "protects %s conflicts but imports an independent time",
+    async (scenario) => {
+      const { persistProviderShowings } =
+        await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+      const catalog = standardCatalog();
+      const original = catalog.showings.map((s) => ({
+        cinemaId: 10,
+        sourceProvider: catalog.provider,
+        rawMovieName: s.movieName,
+        providerFilmId: s.providerFilmId,
+        movieId: 4,
+        dateTime: s.dateTime,
+        providerSessionId: s.providerSessionId,
+        bookingUrl: s.bookingUrl,
+        showingAdditionalData: [],
+      }));
+      storedShowings =
+        scenario === "lost sessions"
+          ? original
+          : [
+              {
+                ...original[0]!,
+                providerSessionId: scenario === "legacy" ? "" : "session-a",
+              },
+            ];
+      const before = structuredClone(storedShowings);
+      const incoming =
+        scenario === "lost sessions"
+          ? original.map((s) => ({ ...s, providerSessionId: "" }))
+          : [
+              {
+                ...original[0]!,
+                movieId: 5,
+                providerSessionId:
+                  scenario === "changed session" ? "replacement" : "session-a",
+                providerFilmId:
+                  scenario === "changed film ID" ? "film-b" : "film-a",
+              },
+            ];
+      const later = {
+        ...original[0]!,
+        dateTime: new Date("2099-12-01T20:00:00Z"),
+        providerSessionId: "later",
+      };
+      const result = await persistProviderShowings(
+        [catalog],
+        [...incoming, later],
+      );
+      expect(result).toEqual({
+        heldShowings: incoming.length,
+        createdCount: 1,
+      });
+      expect(storedShowings.slice(0, before.length)).toEqual(before);
+      expect(storedShowings.at(-1)).toMatchObject({
+        providerSessionId: "later",
+        isListed: true,
+      });
+    },
+  );
+
+  test("a new session cannot authorize a fallback change on the next regular import", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    catalog.showings[1]!.dateTime = new Date("2099-12-02T18:00:00Z");
+    await resolveAndPersistCatalog([
+      { ...catalog, showings: catalog.showings.slice(0, 1) },
+    ]);
+    storedShowings[0]!.matchEvaluatedAt = new Date(
+      Date.now() - 25 * 60 * 60 * 1000,
+    );
+    const fallback = storedShowings[0]!.movieId;
+    acceptedCandidate = {
+      tmdbMovieId: 670,
+      title: "Film",
+      posterPath: null,
+      confidence: 0.99,
+    };
+    storedTmdbMetadataIds.add(670);
+    for (let i = 0; i < 2; i++) {
+      const result = await resolveAndPersistCatalog([catalog]);
+      expect(result.heldShowings).toBe(1);
+      expect(storedShowings[0]).toMatchObject({
+        movieId: fallback,
+        isListed: true,
+      });
+      expect(storedShowings[1]!.movieId).not.toBe(fallback);
+    }
+  });
+
+  test("explicit retry promotes only a verified source fallback inside complete coverage", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    const tomorrow = new Date("2099-12-02T18:00:00Z");
+    catalog.showings[1]!.dateTime = tomorrow;
+    await resolveAndPersistCatalog([catalog]);
+    const fallback = storedShowings[0]!.movieId;
+    for (const row of storedShowings)
+      row.matchEvaluatedAt = new Date(Date.now() - 1000);
+    acceptedCandidate = {
+      tmdbMovieId: 670,
+      title: "Film",
+      posterPath: null,
+      confidence: 0.99,
+    };
+    storedTmdbMetadataIds.add(670);
+    const retry = {
+      retryUnmatched: true,
+      onPhase: () => {},
+      onProgress: () => {},
+    };
+    const partial = await resolveAndPersistCatalog(
+      [{ ...catalog, completeCinemaPrograms: [] }],
+      retry,
+    );
+    expect(partial.heldShowings).toBe(2);
+    const firstDay = await resolveAndPersistCatalog(
+      [
+        {
+          ...catalog,
+          showings: catalog.showings.slice(0, 1),
+          completeCinemaPrograms: [
+            { cinemaId: 10, from: new Date(), to: tomorrow },
+          ],
+        },
+      ],
+      retry,
+    );
+    expect(firstDay.heldShowings).toBe(0);
+    expect(
+      storedShowings.filter((row) => row.isListed && row.movieId === fallback),
+    ).toHaveLength(1);
+    const result = await resolveAndPersistCatalog([catalog]);
+    expect(result.heldShowings).toBe(0);
+    const listed = storedShowings.filter((row) => row.isListed);
+    expect(listed).toHaveLength(2);
+    expect(listed.every((row) => row.movieId !== fallback)).toBe(true);
+    expect(
+      existingMovies.find((movie) => movie.id === listed[0]!.movieId)
+        ?.tmdbMovieId,
+    ).toBe(670);
+  });
+
   test("complete standard refresh updates URLs and withdraws only the missing session within coverage", async () => {
     const { resolveAndPersistCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
@@ -1663,6 +1816,18 @@ describe("resolveAndPersistCatalog", () => {
     expect(
       replacementTransaction.cinema.updateMany.mock.calls.at(-1)?.[0],
     ).toMatchObject({ where: { id: { in: [10] } } });
+    const changed = await resolveAndPersistCatalog([
+      {
+        ...catalog,
+        completeCinemaPrograms: [],
+        showings: [{ ...catalog.showings[0]!, providerSessionId: "renamed" }],
+      },
+    ]);
+    expect(changed.heldShowings).toBe(1);
+    expect(storedShowings).toHaveLength(2);
+    expect(replacementTransaction.cinema.updateMany.mock.calls.length).toBe(
+      calls + 1,
+    );
   });
 
   test("standard refresh rolls back withdrawals on write failure and refuses changed mappings", async () => {

@@ -14,6 +14,8 @@ export type ProviderUpdateTrigger = "cron" | "manual" | "cli";
 // lease. Heartbeats include queued providers, even during a long fetch.
 const STALE_RUN_MS = 30 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
+// Heartbeats must not keep a stuck fetch/enrichment alive indefinitely.
+const MAX_BATCH_RUNTIME_MS = 2 * 60 * 60 * 1000;
 
 const ACTIVE_STATUSES = ["QUEUED", "RUNNING"] as const;
 
@@ -47,7 +49,7 @@ const withReservationLock = <T>(
     { maxWait: 5_000, timeout: 10_000 },
   );
 
-const updateRun = async (
+const updateActiveRun = async (
   id: number,
   data: Prisma.ProviderUpdateRunUpdateManyMutationInput,
 ) => {
@@ -95,12 +97,15 @@ const failStaleBatches = async (tx: Prisma.TransactionClient) => {
 // Safe on any instance; startup is deliberately not evidence of abandonment.
 export const failInterruptedRuns = () => withReservationLock(failStaleBatches);
 
-const renewBatchLease = (batchId: string) =>
+const renewBatchLease = (batchId: string, isActive: () => boolean) =>
   withReservationLock((tx) =>
-    tx.providerUpdateRun.updateMany({
-      where: { batchId, status: { in: [...ACTIVE_STATUSES] } },
-      data: { updatedAt: new Date() },
-    }),
+    // Check inside the lock too: acquiring it may outlive the deadline.
+    isActive()
+      ? tx.providerUpdateRun.updateMany({
+          where: { batchId, status: { in: [...ACTIVE_STATUSES] } },
+          data: { updatedAt: new Date() },
+        })
+      : Promise.resolve({ count: 0 }),
   );
 
 const selectProviders = (providers?: string[]) => {
@@ -126,10 +131,13 @@ const executeRun = async (
   run: ProviderUpdateRun,
   fetcher: ProviderFetcher,
   retryUnmatched: boolean,
+  isActive: () => boolean,
 ) => {
+  const updateRun = (data: Prisma.ProviderUpdateRunUpdateManyMutationInput) =>
+    isActive() ? updateActiveRun(run.id, data) : Promise.resolve();
   console.info(`[ProviderUpdate] ${fetcher.name}: starting (run ${run.id})`);
 
-  await updateRun(run.id, {
+  await updateRun({
     status: "RUNNING",
     phase: "FETCHING",
     startedAt: new Date(),
@@ -139,10 +147,11 @@ const executeRun = async (
   let cinemasFailed = 0;
 
   try {
+    if (!isActive()) return false;
     const catalog = await fetcher.fetch(
       {
         onCinemasSelected: (total) =>
-          updateRun(run.id, {
+          updateRun({
             cinemasTotal: total,
             phaseTotal: total,
             phaseDone: 0,
@@ -150,7 +159,7 @@ const executeRun = async (
         onChunkProcessed: (processed, failed) => {
           cinemasProcessed += processed;
           cinemasFailed += failed;
-          return updateRun(run.id, {
+          return updateRun({
             cinemasProcessed,
             cinemasFailed,
             phaseDone: cinemasProcessed,
@@ -161,19 +170,22 @@ const executeRun = async (
     );
     // A suspended owner may resume after another instance recovered its lease.
     // Do not persist its fetched result or resurrect the recovered rows.
-    if ((await renewBatchLease(run.batchId)).count === 0) {
+    if (!isActive()) return false;
+    if ((await renewBatchLease(run.batchId, isActive)).count === 0) {
       throw new Error("Batch lease expired before persistence.");
     }
+    if (!isActive()) return false;
     catalog.provider = fetcher.name;
 
     console.info(
       `[ProviderUpdate] ${fetcher.name}: fetched ${catalog.movies.length} movies, ${catalog.showings.length} showings`,
     );
 
-    await updateRun(run.id, {
+    await updateRun({
       moviesFetched: catalog.movies.length,
       showingsFetched: catalog.showings.length,
     });
+    if (!isActive()) return false;
 
     // Persistence owns freshness and confirmed-empty programme reconciliation.
     // A failed/held venue must never be stamped fresh by this outer runner.
@@ -186,25 +198,31 @@ const executeRun = async (
         [catalog],
         {
           retryUnmatched,
+          assertActive: () => {
+            if (!isActive()) throw new Error("Batch runtime limit exceeded");
+          },
           assertOwner: async (tx) => {
+            if (!isActive()) throw new Error("Batch runtime limit exceeded");
             // Recovery must wait for the programme transaction to commit.
             const rows = await tx.$queryRaw<{ id: number }[]>`
               SELECT id FROM "ProviderUpdateRun"
               WHERE id = ${run.id} AND "batchId" = ${run.batchId} AND status = 'RUNNING'
               FOR UPDATE`;
-            if (!rows.length) throw new Error("Lost provider run ownership");
+            if (!rows.length || !isActive())
+              throw new Error("Lost provider run ownership");
           },
           onPhase: (phase, total) =>
-            updateRun(run.id, {
+            updateRun({
               phase: RESOLVE_PHASES[phase],
               phaseTotal: total,
               phaseDone: 0,
             }),
-          onProgress: (done) => updateRun(run.id, { phaseDone: done }),
+          onProgress: (done) => updateRun({ phaseDone: done }),
         },
       );
+      if (!isActive()) return false;
 
-      await updateRun(run.id, {
+      await updateRun({
         showingsCreated: result.totalShowings,
         canonicalMovies: result.canonicalMovies,
         tmdbMatched: result.tmdbMatched,
@@ -218,10 +236,10 @@ const executeRun = async (
       catalog.failedCinemaIds?.length ?? 0,
     );
     if (cinemasFailed > 0) {
-      await updateRun(run.id, { cinemasFailed });
+      await updateRun({ cinemasFailed });
       throw new Error("Incomplete provider fetch");
     }
-    await updateRun(run.id, {
+    await updateRun({
       status: "SUCCEEDED",
       phase: "DONE",
       finishedAt: new Date(),
@@ -229,12 +247,13 @@ const executeRun = async (
     console.info(`[ProviderUpdate] ${fetcher.name}: done`);
     return true;
   } catch (error) {
+    if (!isActive()) return false;
     const errorOutput = errorToString(error);
     console.error(
       `[ProviderUpdate] ${fetcher.name}, run ${run.id}: ${errorOutput}`,
     );
 
-    await updateRun(run.id, {
+    await updateRun({
       status: "FAILED",
       error: errorOutput,
       finishedAt: new Date(),
@@ -277,10 +296,23 @@ const executeBatch = async (
   retryUnmatched = false,
 ) => {
   const failedProviders: string[] = [];
+  const deadline = Date.now() + MAX_BATCH_RUNTIME_MS;
+  let closed = false;
+  // The clock check also fences a suspended owner before its timer can fire.
+  const isActive = () => !closed && Date.now() < deadline;
+  let expire = () => {};
+  const expired = new Promise<false>((resolve) => {
+    expire = () => {
+      closed = true;
+      resolve(false);
+    };
+  });
+  const deadlineTimer = setTimeout(expire, MAX_BATCH_RUNTIME_MS);
+  deadlineTimer.unref();
   let heartbeatPending: Promise<unknown> | undefined;
   const heartbeat = () => {
-    if (heartbeatPending) return;
-    heartbeatPending = renewBatchLease(batchId)
+    if (!isActive() || heartbeatPending) return;
+    heartbeatPending = renewBatchLease(batchId, isActive)
       .catch((error: unknown) => {
         console.warn(
           `[ProviderUpdate] Batch ${batchId} heartbeat: ${errorToString(error)}`,
@@ -302,7 +334,12 @@ const executeBatch = async (
       const run = runs.find((r) => r.provider === fetcher.name);
       if (!run) continue;
 
-      const succeeded = await executeRun(run, fetcher, retryUnmatched);
+      const succeeded = isActive()
+        ? await Promise.race([
+            executeRun(run, fetcher, retryUnmatched, isActive),
+            expired,
+          ])
+        : false;
       if (!succeeded) failedProviders.push(fetcher.name);
     }
 
@@ -312,6 +349,9 @@ const executeBatch = async (
         : `[ProviderUpdate] Batch ${batchId} finished successfully`,
     );
   } finally {
+    const runtimeExceeded = !isActive();
+    closed = true;
+    clearTimeout(deadlineTimer);
     clearInterval(heartbeatTimer);
     await heartbeatPending;
     // Anything still queued (e.g. an unexpected throw) must not stay active.
@@ -320,7 +360,9 @@ const executeBatch = async (
         where: { batchId, status: { in: [...ACTIVE_STATUSES] } },
         data: {
           status: "FAILED",
-          error: "Batch aborted before this run finished.",
+          error: runtimeExceeded
+            ? "Batch runtime limit exceeded (2 hours)."
+            : "Batch aborted before this run finished.",
           finishedAt: new Date(),
         },
       })

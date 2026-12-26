@@ -79,6 +79,7 @@ const createResolvedMovie = (
 export type ResolvePhase = "matching" | "tmdb" | "persisting";
 
 export type ResolveProgressReporter = {
+  assertActive?: () => void;
   assertOwner?: (tx: Prisma.TransactionClient) => Promise<void>;
   retryUnmatched?: boolean;
   onPhase: (phase: ResolvePhase, total: number) => Promise<void> | void;
@@ -91,7 +92,8 @@ export const resolveAndPersistCatalog = async (
   persistShowings?: (
     showings: Prisma.ShowingCreateManyInput[],
     activeCatalogs: ProviderCatalog[],
-  ) => Promise<number>,
+    promotions: Map<Prisma.ShowingCreateManyInput, number>,
+  ) => ReturnType<typeof persistProviderShowings>,
 ) => {
   const sources = new Map<string, RawProviderMovie>();
   const allShowings: ProviderCatalog["showings"] = [];
@@ -241,6 +243,9 @@ export const resolveAndPersistCatalog = async (
       matcherVersion: number | null;
     }
   >();
+  // A later positive decision can cover only part of the programme. Retain
+  // the evaluated fallback for remaining sessions on later imports.
+  const fallbackIds = new Map<string, number>();
   for (const row of cacheRows) {
     const evidence = MovieIdentityEvidenceSchema.safeParse(
       row.sourceEvidence ?? {},
@@ -261,6 +266,12 @@ export const resolveAndPersistCatalog = async (
       providerFilmId: row.providerFilmId ?? undefined,
       evidence: evidence.data,
     });
+    if (
+      !evaluation.data.acceptedCandidate &&
+      movie?.tmdbMovieId === null &&
+      movie.canonicalKey.startsWith("source:")
+    )
+      fallbackIds.set(key, movie.id);
     const previous = confirmedSources.get(key);
     if (
       !previous ||
@@ -437,6 +448,7 @@ export const resolveAndPersistCatalog = async (
   await progress?.onPhase("tmdb", pendingSourceKeys.length);
 
   for (let i = 0; i < pendingSourceKeys.length; i += TMDB_BATCH_SIZE) {
+    progress?.assertActive?.();
     const batchSourceKeys = pendingSourceKeys.slice(i, i + TMDB_BATCH_SIZE);
     const batchProgress = `${Math.min(i + TMDB_BATCH_SIZE, pendingSourceKeys.length)}/${pendingSourceKeys.length}`;
 
@@ -454,6 +466,7 @@ export const resolveAndPersistCatalog = async (
     });
 
     const batchResults = await Promise.allSettled(batchPromises);
+    progress?.assertActive?.();
     allEvaluationResults.push(...batchResults);
     await progress?.onProgress(allEvaluationResults.length);
   }
@@ -504,6 +517,7 @@ export const resolveAndPersistCatalog = async (
             match,
             normalizedPrefix,
             uploadedPosterCache,
+            progress?.assertActive,
           ),
         )
         .catch(() => {
@@ -517,6 +531,7 @@ export const resolveAndPersistCatalog = async (
 
   // Phase 3c: Process evaluation results sequentially
   for (const [index, evaluationResult] of allEvaluationResults.entries()) {
+    progress?.assertActive?.();
     const sourceKey = pendingSourceKeys[index]!;
     const source = sources.get(sourceKey)!;
     const rawTitle = source.name;
@@ -608,9 +623,16 @@ export const resolveAndPersistCatalog = async (
 
       try {
         const details = await fetchTmdbMovieDetails(match.tmdbMovieId);
-        await upsertTmdbMetadata(details);
+        const assertOwner = progress?.assertOwner;
+        if (assertOwner) {
+          await db.$transaction(async (tx) => {
+            await assertOwner(tx);
+            await upsertTmdbMetadata(details, tx);
+          });
+        } else await upsertTmdbMetadata(details);
         tmdbMetadataStored = true;
       } catch {
+        progress?.assertActive?.();
         console.warn(
           `[Resolver] Could not fetch/store TMDB metadata for ${match.tmdbMovieId}`,
         );
@@ -796,6 +818,7 @@ export const resolveAndPersistCatalog = async (
 
   // Create all showings
   const showingData: Prisma.ShowingCreateManyInput[] = [];
+  const promotions = new Map<Prisma.ShowingCreateManyInput, number>();
 
   for (const showing of activeShowings) {
     const sourceKey = sourceKeyFor({ ...showing, name: showing.movieName });
@@ -842,7 +865,7 @@ export const resolveAndPersistCatalog = async (
     }
 
     const decision = decisions.get(sourceKey);
-    showingData.push({
+    const row: Prisma.ShowingCreateManyInput = {
       cinemaId: showing.cinemaId,
       movieId,
       rawMovieName: showing.movieName,
@@ -866,29 +889,40 @@ export const resolveAndPersistCatalog = async (
         : null,
       matchEvaluatedAt: decision?.evaluatedAt ?? null,
       matchEvaluation: decision?.evaluation,
-    });
+    };
+    showingData.push(row);
+    // A normal import may finish a previously confirmed promotion, never
+    // initiate one based on a fresh match alone.
+    const fallbackId = fallbackIds.get(sourceKey);
+    const confirmed = confirmedSources.get(sourceKey);
+    if (
+      fallbackId &&
+      resolved.tmdbMovieId &&
+      (progress?.retryUnmatched ||
+        (confirmed?.evaluation.approvedFallbackMovieId === fallbackId &&
+          confirmed.movie?.tmdbMovieId === resolved.tmdbMovieId)) &&
+      storedTmdbMovieIds.has(resolved.tmdbMovieId) &&
+      decision?.evaluation.acceptedCandidate?.tmdbMovieId ===
+        resolved.tmdbMovieId
+    ) {
+      row.matchEvaluation = {
+        ...decision.evaluation,
+        approvedFallbackMovieId: fallbackId,
+      };
+      promotions.set(row, fallbackId);
+    }
   }
 
-  let createdCount = 0;
-  let heldShowings = 0;
-  if (persistShowings) {
-    if (showingData.length !== activeShowings.length) {
-      throw new Error(
-        "Cannot replace a cinema catalog with unresolved showings",
+  if (showingData.length !== activeShowings.length)
+    throw new Error("Cannot refresh an unresolved cinema programme");
+  const { createdCount, heldShowings } = persistShowings
+    ? await persistShowings(showingData, activeCatalogs, promotions)
+    : await persistProviderShowings(
+        activeCatalogs,
+        showingData,
+        progress?.assertOwner,
+        promotions,
       );
-    }
-    createdCount = await persistShowings(showingData, activeCatalogs);
-  } else {
-    if (showingData.length !== activeShowings.length)
-      throw new Error("Cannot refresh an unresolved cinema programme");
-    const result = await persistProviderShowings(
-      activeCatalogs,
-      showingData,
-      progress?.assertOwner,
-    );
-    createdCount = result.createdCount;
-    heldShowings = result.heldShowings;
-  }
 
   console.info(
     `[Resolver] Created ${createdCount} new showings (${showingData.length - createdCount - heldShowings} duplicates skipped, ${heldShowings} identity changes held for review)`,

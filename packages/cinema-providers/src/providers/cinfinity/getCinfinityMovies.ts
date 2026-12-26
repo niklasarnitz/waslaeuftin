@@ -149,7 +149,11 @@ export const getCinfinityMovies = async (
         cinemaId: cinema.cinemaId,
         movieName,
         provider: "Cinfinity",
-        providerSessionId: screening.onlineTicketingId?.trim() || undefined,
+        providerSessionId:
+          screening.onlineTicketingId?.trim() ||
+          (screening.auditoriumName?.trim()
+            ? `auditorium:${Date.parse(screening.datetime)}:${screening.auditoriumName.trim()}`
+            : undefined),
         providerFilmId:
           typeof movie?.id === "string" && movie.id.trim()
             ? movie.id

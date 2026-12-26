@@ -1,7 +1,11 @@
+import type { Prisma } from "@waslaeuftin/db";
 import { db } from "@waslaeuftin/db/client";
 import { TmdbMovieDetailsResponse } from "@waslaeuftin/types/TmdbMovieDetailsResponse";
 
-export const upsertTmdbMetadata = async (details: TmdbMovieDetailsResponse) => {
+export const upsertTmdbMetadata = async (
+  details: TmdbMovieDetailsResponse,
+  tx: Prisma.TransactionClient = db,
+) => {
   const genresString = details.genres.map((g) => g.name).join(", ");
   const budget = BigInt(details.budget);
   const revenue = BigInt(details.revenue);
@@ -150,7 +154,7 @@ export const upsertTmdbMetadata = async (details: TmdbMovieDetailsResponse) => {
     keywordsJson: keywordsJson.length > 0 ? keywordsJson : undefined,
   };
 
-  await db.tmdbMetadata.upsert({
+  await tx.tmdbMetadata.upsert({
     where: { tmdbId: details.id },
     create: payloadData,
     update: payloadData,

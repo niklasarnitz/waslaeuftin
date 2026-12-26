@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { mock, spyOn } from "bun:test";
 
 import type { ProviderUpdateRun } from "@waslaeuftin/db";
+import type { FetchProgressReporter } from "@waslaeuftin/helpers/catalogUpdater/fetchHelpers";
+import type { ResolveProgressReporter } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 
 // No network calls: the fetch replacement is installed before using even the
 // real Pushover transport, and the provider registry below is entirely fake.
@@ -163,22 +165,63 @@ mock.module("@waslaeuftin/db/client", () => ({ db: mockDb }));
 let releaseFetch = () => {};
 let fetchGate = Promise.resolve();
 let fetchError: unknown;
+let fetchProgress: FetchProgressReporter | undefined;
+let persistProgress: ResolveProgressReporter | undefined;
+let includeCatalog = false;
+let persistCalls = 0;
+let catalogueWrites = 0;
+let persistGate = Promise.resolve();
+let ownerGate = Promise.resolve();
 mock.module("@waslaeuftin/helpers/catalogUpdater/providerFetchers", () => ({
   providerFetchers: ["One", "Two"].map((name) => ({
     name,
     cinemaWhere: {},
-    fetch: async () => {
+    fetch: async (progress?: FetchProgressReporter) => {
+      fetchProgress = progress;
       await fetchGate;
       if (fetchError) throw fetchError;
-      return { movies: [], showings: [] };
+      return {
+        movies: [],
+        showings: [],
+        fetchedCinemaIds: includeCatalog ? [1] : [],
+      };
     },
   })),
 }));
 mock.module(
   "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog",
   () => ({
-    resolveAndPersistCatalog: async () => {
-      throw new Error("Unexpected persistence");
+    resolveAndPersistCatalog: async (
+      _catalogs: unknown,
+      progress?: ResolveProgressReporter,
+    ) => {
+      if (!includeCatalog) throw new Error("Unexpected persistence");
+      persistCalls++;
+      persistProgress = progress;
+      await persistGate;
+      const owner = rows.find((row) => row.status === "RUNNING");
+      await progress?.assertOwner?.({
+        $queryRaw: async (
+          strings: TemplateStringsArray,
+          id: number,
+          batchId: string,
+        ) => {
+          assert.match(strings.join("?"), /status = 'RUNNING'\s+FOR UPDATE/);
+          assert.equal(id, owner?.id);
+          assert.equal(batchId, owner?.batchId);
+          await ownerGate;
+          return owner ? [{ id: owner.id }] : [];
+        },
+      } as unknown as Parameters<
+        NonNullable<ResolveProgressReporter["assertOwner"]>
+      >[0]);
+      catalogueWrites++;
+      return {
+        totalShowings: 0,
+        canonicalMovies: 0,
+        tmdbMatched: 0,
+        tmdbUnmatched: 0,
+      };
     },
   }),
 );
@@ -288,6 +331,146 @@ assert.equal(
   rows.at(-1)?.error,
   "Abandoned: no batch heartbeat for 30 minutes.",
 );
+
+// A fetch that never settles cannot keep either running or queued rows alive.
+// Capture only the long deadline; short scheduling waits keep using real timers.
+const realSetTimeout = globalThis.setTimeout;
+let expireBatch: (() => void) | undefined;
+const deadlineSpy = spyOn(globalThis, "setTimeout").mockImplementation(((
+  callback: () => void,
+  delay: number,
+) => {
+  if (delay < 60_000) return realSetTimeout(callback, delay);
+  assert.equal(delay, 2 * 60 * 60_000);
+  expireBatch = callback;
+  return { unref() {} };
+}) as unknown as typeof setTimeout);
+const boundedHeartbeatSpy = spyOn(globalThis, "setInterval").mockImplementation(
+  ((callback: () => void) => {
+    heartbeat = callback;
+    return { unref() {} };
+  }) as unknown as typeof setInterval,
+);
+fetchGate = new Promise<void>((resolve) => {
+  releaseFetch = resolve;
+});
+const stuck = runner.runProviderUpdates({});
+await new Promise((resolve) => setTimeout(resolve, 0));
+const lateProgress = fetchProgress;
+const lateHeartbeat = heartbeat;
+const releaseLateFetch = releaseFetch;
+const fetchRows = rows.slice(-2);
+assert.deepEqual(
+  fetchRows.map((row) => row.status),
+  ["RUNNING", "QUEUED"],
+);
+assert.ok(expireBatch);
+// A heartbeat already waiting for the reservation lock must not renew later.
+let releaseHeartbeatLock = () => {};
+transactionTail = new Promise<void>((resolve) => {
+  releaseHeartbeatLock = resolve;
+});
+heartbeat?.();
+const beforeExpiredHeartbeat = writes.length;
+expireBatch();
+releaseHeartbeatLock();
+assert.deepEqual((await stuck).failedProviders, ["One", "Two"]);
+assert.ok(fetchRows.every((row) => row.status === "FAILED"));
+assert.ok(
+  fetchRows.every(
+    (row) => row.error === "Batch runtime limit exceeded (2 hours).",
+  ),
+);
+assert.ok(
+  writes.slice(beforeExpiredHeartbeat).every(({ data }) => !data.updatedAt),
+);
+
+// A replacement can reserve immediately, while the old fetch is still pending.
+fetchGate = new Promise<void>((resolve) => {
+  releaseFetch = resolve;
+});
+const replacement = runner.runProviderUpdates({ providers: ["One"] });
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(rows.at(-1)?.status, "RUNNING");
+assert.notEqual(rows.at(-1)?.batchId, fetchRows[0]?.batchId);
+const beforeLateReturn = writes.length;
+await lateProgress?.onCinemasSelected(100);
+await lateProgress?.onChunkProcessed(100, 0);
+lateHeartbeat?.();
+includeCatalog = true;
+releaseLateFetch();
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(writes.length, beforeLateReturn);
+assert.equal(persistCalls, 0);
+assert.ok(fetchRows.every((row) => row.status === "FAILED"));
+assert.equal(rows.at(-1)?.status, "RUNNING");
+includeCatalog = false;
+releaseFetch();
+assert.deepEqual((await replacement).failedProviders, []);
+
+// Existing row-token/status/lock fencing still admits a healthy persistence.
+fetchGate = Promise.resolve();
+includeCatalog = true;
+assert.deepEqual(
+  (await runner.runProviderUpdates({ providers: ["One"] })).failedProviders,
+  [],
+);
+assert.equal(catalogueWrites, 1);
+
+// Enrichment that returns after the deadline cannot start a programme write;
+// even its saved phase/progress callbacks must not renew the old lease.
+let releasePersist = () => {};
+persistGate = new Promise<void>((resolve) => {
+  releasePersist = resolve;
+});
+const enriching = runner.runProviderUpdates({ providers: ["One"] });
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(persistCalls, 2);
+expireBatch();
+assert.deepEqual((await enriching).failedProviders, ["One"]);
+const beforeLatePersist = writes.length;
+await persistProgress?.onPhase("persisting", 1);
+await persistProgress?.onProgress(1);
+releasePersist();
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(catalogueWrites, 1);
+assert.equal(writes.length, beforeLatePersist);
+
+// A lock acquired just after expiry must not authorize the pending write.
+persistGate = Promise.resolve();
+let releaseOwner = () => {};
+ownerGate = new Promise<void>((resolve) => {
+  releaseOwner = resolve;
+});
+const waitingForOwner = runner.runProviderUpdates({ providers: ["One"] });
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(persistCalls, 3);
+expireBatch();
+assert.deepEqual((await waitingForOwner).failedProviders, ["One"]);
+releaseOwner();
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(catalogueWrites, 1);
+ownerGate = Promise.resolve();
+
+// The clock guard works before the deadline timer fires (suspended process).
+fetchGate = new Promise<void>((resolve) => {
+  releaseFetch = resolve;
+});
+const suspended = runner.runProviderUpdates({ providers: ["One"] });
+await new Promise((resolve) => setTimeout(resolve, 0));
+const clock = spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60_000);
+const beforeSuspended = writes.length;
+heartbeat?.();
+await fetchProgress?.onChunkProcessed(1, 0);
+assert.equal(writes.length, beforeSuspended);
+releaseFetch();
+assert.deepEqual((await suspended).failedProviders, ["One"]);
+assert.equal(catalogueWrites, 1);
+clock.mockRestore();
+deadlineSpy.mockRestore();
+boundedHeartbeatSpy.mockRestore();
+includeCatalog = false;
+persistGate = Promise.resolve();
 
 const secretError = new Error(
   "secret URL https://user:password@example.invalid/?token=secret",
