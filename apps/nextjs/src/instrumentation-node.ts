@@ -39,12 +39,13 @@ export async function registerNodeJobs() {
       const result = await runReminderMatching(db, sender);
       if (result.matched > 0) {
         console.log(
-          `[reminder-cron] notified ${result.matched}/${result.candidates} reminder(s).`,
+          `[reminder-cron] Expo accepted ${result.matched}/${result.candidates} reminder(s).`,
         );
       }
-    } catch (error) {
-      console.error("[reminder-cron] run failed:", error);
-      captureException(error);
+    } catch {
+      // Database exceptions can include device IDs and push tokens.
+      console.error("[reminder-cron] run failed");
+      captureException(new Error("Reminder processing failed"));
     }
   };
 
@@ -62,21 +63,27 @@ async function scheduleMovieUpdates(
   const { sendPushoverNotification } =
     await import("@waslaeuftin/helpers/notifications/sendPushoverNotification");
 
-  try {
-    const failed = await failInterruptedRuns({ serverBoot: true });
-    if (failed > 0) {
-      console.warn(
-        `[movie-update-cron] marked ${failed} interrupted run(s) as failed.`,
-      );
-    }
-  } catch (error) {
-    console.error("[movie-update-cron] could not clean up runs:", error);
-    captureException(error);
-    await sendPushoverNotification(
-      "Movie Update Setup Failed",
-      `Could not clean up interrupted update runs on server start:\n${errorToString(error)}`,
-    );
-  }
+  // Another instance may own a healthy batch. Lease recovery happens only
+  // under the shared lock, never as global boot cleanup. Periodic recovery
+  // also unlocks the admin buttons after a dead owner stops heartbeating.
+  cron.schedule(
+    "*/5 * * * *",
+    async () => {
+      try {
+        const failed = await failInterruptedRuns();
+        if (failed > 0) {
+          console.warn(
+            `[movie-update-cron] recovered ${failed} abandoned run(s).`,
+          );
+        }
+      } catch (error) {
+        console.warn(
+          `[movie-update-cron] lease recovery failed: ${errorToString(error)}`,
+        );
+      }
+    },
+    { name: "movie-update-recovery" },
+  );
 
   if (MOVIE_UPDATE_CRON === "off") {
     console.log("[movie-update-cron] disabled.");
@@ -98,7 +105,9 @@ async function scheduleMovieUpdates(
           );
         }
       } catch (error) {
-        console.error("[movie-update-cron] could not start updates:", error);
+        console.error(
+          `[movie-update-cron] could not start updates: ${errorToString(error)}`,
+        );
         captureException(error);
         await sendPushoverNotification(
           "Movie Update Failed",

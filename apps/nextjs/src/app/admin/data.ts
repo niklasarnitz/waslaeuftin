@@ -1,0 +1,67 @@
+import { unstable_cache } from "next/cache";
+
+import type { ProviderUpdateRun } from "@waslaeuftin/db";
+import { db } from "@waslaeuftin/db/client";
+import { providerFetchers } from "@waslaeuftin/helpers/catalogUpdater/providerFetchers";
+
+// Inventory changes much less often than run progress. Authentication stays
+// outside this cache, in the page/action that calls it.
+export const getAdminInventory = unstable_cache(
+  async () => {
+    const [
+      movieCount,
+      showingCount,
+      cinemaCount,
+      cityCount,
+      cinemaCountries,
+      providers,
+    ] = await Promise.all([
+      db.movie.count(),
+      db.showing.count(),
+      db.cinema.count(),
+      db.city.count(),
+      db.cinema.groupBy({ by: ["country"], orderBy: { country: "asc" } }),
+      Promise.all(
+        providerFetchers.map(async ({ name, cinemaWhere }) => ({
+          provider: name,
+          cinemasByCountry: await db.cinema.groupBy({
+            by: ["country"],
+            where: cinemaWhere,
+            _count: { _all: true },
+          }),
+        })),
+      ),
+    ]);
+    return {
+      movieCount,
+      showingCount,
+      cinemaCount,
+      cityCount,
+      cinemaCountries,
+      providers,
+    };
+  },
+  ["admin-inventory-v1"],
+  { revalidate: 60 },
+);
+
+export const getAdminRuns = async () => {
+  // Seek into (provider, queuedAt) rather than ranking the entire history.
+  const providers = providerFetchers.map(({ name }) => name);
+  const runs = await db.$queryRaw<ProviderUpdateRun[]>`
+    SELECT run.* FROM unnest(${providers}::text[]) AS configured(name)
+    CROSS JOIN LATERAL (
+      SELECT * FROM "ProviderUpdateRun" WHERE provider = configured.name
+      ORDER BY "queuedAt" DESC, id DESC LIMIT 10
+    ) run
+    ORDER BY run."queuedAt" DESC, run.id DESC
+  `;
+  const latestRun = runs[0];
+  const latestBatch = latestRun
+    ? await db.providerUpdateRun.findMany({
+        where: { batchId: latestRun.batchId },
+        orderBy: { id: "asc" },
+      })
+    : [];
+  return { runs, latestRun, latestBatch };
+};

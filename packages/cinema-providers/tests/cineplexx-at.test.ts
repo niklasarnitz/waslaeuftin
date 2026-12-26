@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { getCineplexxATMovies } from "@waslaeuftin/cinema-providers/server";
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "cineplexx-at: Apollo - Das Kino",
   async () => {
     const { movies, showings } = await getCineplexxATMovies(-1, "1001");

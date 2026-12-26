@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { createCinemaxxVueClient } from "@waslaeuftin/cinema-providers/server";
 import { db } from "@waslaeuftin/db/client";
 import { matchCinemaxxVueCinema } from "@waslaeuftin/helpers/catalogUpdater/matchCinemaxxVueCinema";
+import { providerSourceKey } from "@waslaeuftin/helpers/catalogUpdater/providerSourceKey";
 
 try {
   const client = createCinemaxxVueClient();
@@ -19,12 +20,18 @@ try {
         { cinemaxxVueCinemasMetadataId: { not: null } },
       ],
     },
-    include: { city: true, cinemaxxVueCinemasMetadata: true },
+    include: {
+      city: true,
+      cinemaxxVueCinemasMetadata: true,
+      kinoHeldCinemasMetadata: true,
+      comtradaCineOrderMetadata: true,
+    },
     orderBy: { id: "asc" },
   });
   const mappings = cinemas.map((cinema) => ({
     id: cinema.id,
     providerCinemaId: matchCinemaxxVueCinema(cinema, directory),
+    previousSourceKey: providerSourceKey("CinemaxxVue", cinema),
   }));
   for (const [index, mapping] of mappings.entries())
     console.info(
@@ -89,7 +96,12 @@ try {
     console.info(`[CinemaxxVue] Rollback snapshot: ${backup}`);
     const { persistCinemaxxVueCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/persistCinemaxxVueCatalog");
-    const result = await persistCinemaxxVueCatalog(catalogs, mappings);
+    const result = await persistCinemaxxVueCatalog(
+      catalogs,
+      mappings,
+      undefined,
+      { activate: true },
+    );
     console.info(
       `[CinemaxxVue] Migrated ${mappings.length} cinemas and saved ${result.totalShowings} direct showings`,
     );

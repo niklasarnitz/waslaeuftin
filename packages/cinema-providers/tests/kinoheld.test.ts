@@ -291,7 +291,7 @@ test("kinoheld: builds widget booking URLs", () => {
   );
 });
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "kinoheld: Traumpalast Leonberg",
   async () => {
     const { movies, showings } = await getKinoHeldMovies(-1, {
@@ -312,7 +312,7 @@ test(
   { timeout: 20000 },
 );
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "kinoheld: moviac - Kino im Kaiserhof booking URLs",
   async () => {
     const { showings } = await getKinoHeldMovies(-1, moviacKinoMetadata);
@@ -325,7 +325,7 @@ test(
   { timeout: 20000 },
 );
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "kinoheld: IMAX Traumpalast Leonberg",
   async () => {
     const { movies, showings } = await getKinoHeldMovies(-1, {

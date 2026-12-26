@@ -144,7 +144,7 @@ test("identity evidence: cinfinity omits invalid or absent metadata without drop
   }
 });
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "cinfinity: fetches cinemas",
   async () => {
     const cinemas = await getCinfinityCinemas();
@@ -157,7 +157,7 @@ test(
   { timeout: 20000 },
 );
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "cinfinity: Kinopark Aalen",
   async () => {
     const { movies, showings } = await getCinfinityMovies([

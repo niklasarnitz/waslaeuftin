@@ -139,7 +139,7 @@ export const parseCinemaxxVueFilms = (
   films: CinemaxxVueFilm[],
 ): ProviderCatalog => {
   const showings: ProviderCatalog["showings"] = [];
-  const sessions = new Set<string>();
+  const sessions = new Map<string, string>();
   for (const film of films) {
     if (!film.filmTitle.trim())
       throw new Error("CinemaxX/Vue: empty film title");
@@ -159,7 +159,20 @@ export const parseCinemaxxVueFilms = (
     };
     for (const group of film.showingGroups) {
       for (const session of group.sessions) {
-        if (sessions.has(session.sessionId)) continue;
+        if (typeof session.sessionId !== "string" || !session.sessionId.trim())
+          throw new Error("CinemaxX/Vue: missing session identity");
+        const fingerprint = JSON.stringify([
+          film.filmTitle,
+          film.filmUrl,
+          evidence,
+          session,
+        ]);
+        const previous = sessions.get(session.sessionId);
+        if (previous && previous !== fingerprint)
+          throw new Error(
+            `CinemaxX/Vue: conflicting session ${session.sessionId}`,
+          );
+        if (previous) continue;
         const dateTime = new Date(session.showTimeWithTimeZone);
         if (
           !/(?:Z|[+-]\d{2}:\d{2})$/.test(session.showTimeWithTimeZone) ||
@@ -172,6 +185,10 @@ export const parseCinemaxxVueFilms = (
         const bookingUrl = new URL(session.bookingUrl, ORIGIN);
         if (
           bookingUrl.origin !== ORIGIN ||
+          bookingUrl.username ||
+          bookingUrl.password ||
+          !bookingUrl.pathname.split("/")[4] ||
+          bookingUrl.pathname.split("/")[5] !== session.sessionId ||
           !bookingUrl.pathname.startsWith(
             `/buchtickets/zusammenfassung/${providerCinemaId}/`,
           )
@@ -180,11 +197,12 @@ export const parseCinemaxxVueFilms = (
             `CinemaxX/Vue: wrong cinema booking URL for session ${session.sessionId}`,
           );
         }
-        sessions.add(session.sessionId);
+        sessions.set(session.sessionId, fingerprint);
         showings.push({
           cinemaId,
           movieName: film.filmTitle,
           provider: "CinemaxxVue",
+          providerSessionId: session.sessionId,
           providerFilmId: bookingUrl.pathname.split("/")[4] || undefined,
           ...(Object.keys(evidence).length ? { evidence } : {}),
           dateTime,
@@ -206,6 +224,9 @@ export const parseCinemaxxVueFilms = (
   }
   return {
     provider: "CinemaxxVue",
+    fetchedCinemaIds: [cinemaId],
+    cinemaSourceKeys: { [cinemaId]: String(providerCinemaId) },
+    completeCinemaPrograms: [{ cinemaId, from: new Date() }],
     movies: [
       ...new Map(
         showings.map((showing) => [

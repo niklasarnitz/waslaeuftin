@@ -70,8 +70,11 @@ export const fetchNativeCinema = async (
   provider: NativeProviderName,
   cinema: Cinema,
 ) => {
+  const from = new Date();
   const catalog = await fetchConfiguredCinema(provider, cinema);
   catalog.cinemaSourceKeys = { [cinema.id]: nativeCinemaSourceKey(cinema) };
+  catalog.completeCinemaPrograms = [{ cinemaId: cinema.id, from }];
+  catalog.fetchedCinemaIds = [cinema.id];
   return catalog;
 };
 

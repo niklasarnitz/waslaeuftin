@@ -38,6 +38,7 @@ export const FETCH_SHOW_GROUPS_FOR_CINEMA = gql`
         }
         shows {
           data {
+            id
             beginning
             auditorium {
               name

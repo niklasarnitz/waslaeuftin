@@ -9,6 +9,7 @@ import {
 import { AutoRefresh } from "@waslaeuftin/app/admin/_components/AutoRefresh";
 import { ProgressBar } from "@waslaeuftin/app/admin/_components/ProgressBar";
 import { StartUpdateButton } from "@waslaeuftin/app/admin/_components/StartUpdateButton";
+import { getAdminInventory, getAdminRuns } from "@waslaeuftin/app/admin/data";
 import {
   Card,
   CardContent,
@@ -16,10 +17,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@waslaeuftin/components/ui/card";
-import { db } from "@waslaeuftin/db/client";
 import { isAdminAuthConfigured } from "@waslaeuftin/helpers/auth/authOptions";
 import { getAdminSession } from "@waslaeuftin/helpers/auth/getAdminSession";
-import { providerFetchers } from "@waslaeuftin/helpers/catalogUpdater/providerFetchers";
 import { cn } from "@waslaeuftin/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +27,6 @@ export const metadata: Metadata = {
   title: "Admin – wasläuft․in",
   robots: { index: false, follow: false },
 };
-
-const RUNS_PER_PROVIDER = 10;
 
 const movieUpdateCron = process.env.MOVIE_UPDATE_CRON || "0 3 * * *";
 
@@ -334,36 +331,19 @@ export default async function AdminPage({
     );
   }
 
-  const [movieCount, showingCount, cinemaCount, cityCount, cinemaCountries] =
-    await Promise.all([
-      db.movie.count(),
-      db.showing.count(),
-      db.cinema.count(),
-      db.city.count(),
-      db.cinema.groupBy({ by: ["country"], orderBy: { country: "asc" } }),
-    ]);
-
-  const providers = await Promise.all(
-    providerFetchers.map(async ({ name, cinemaWhere }) => {
-      const [runs, cinemasByCountry] = await Promise.all([
-        db.providerUpdateRun.findMany({
-          where: { provider: name },
-          orderBy: { queuedAt: "desc" },
-          take: RUNS_PER_PROVIDER,
-        }),
-        db.cinema.groupBy({
-          by: ["country"],
-          where: cinemaWhere,
-          _count: { _all: true },
-        }),
-      ]);
-      return {
-        provider: name,
-        runs,
-        cinemasByCountry: new Map(
-          cinemasByCountry.map((row) => [row.country, row._count._all]),
-        ),
-      };
+  const [inventory, { runs, latestRun, latestBatch }] = await Promise.all([
+    getAdminInventory(),
+    getAdminRuns(),
+  ]);
+  const { movieCount, showingCount, cinemaCount, cityCount, cinemaCountries } =
+    inventory;
+  const providers = inventory.providers.map(
+    ({ provider, cinemasByCountry }) => ({
+      provider,
+      runs: runs.filter((run) => run.provider === provider),
+      cinemasByCountry: new Map(
+        cinemasByCountry.map((row) => [row.country, row._count._all]),
+      ),
     }),
   );
 
@@ -377,16 +357,6 @@ export default async function AdminPage({
   const providersWithoutCinemas = providers.filter(
     ({ cinemasByCountry }) => cinemasByCountry.size === 0,
   );
-
-  const latestRun = await db.providerUpdateRun.findFirst({
-    orderBy: { queuedAt: "desc" },
-  });
-  const latestBatch = latestRun
-    ? await db.providerUpdateRun.findMany({
-        where: { batchId: latestRun.batchId },
-        orderBy: { id: "asc" },
-      })
-    : [];
 
   const now = new Date();
   const updateActive = latestBatch.some(isActive);
@@ -419,7 +389,8 @@ export default async function AdminPage({
                 Scheduled <code>{movieUpdateCron}</code> (Europe/Berlin).
               </>
             )}{" "}
-            Refreshes every {updateActive ? "3" : "30"} seconds.
+            Progress refreshes every {updateActive ? "3" : "30"} seconds;
+            inventory counts are cached for 60 seconds.
           </p>
         </div>
         <div className="flex items-center gap-2">

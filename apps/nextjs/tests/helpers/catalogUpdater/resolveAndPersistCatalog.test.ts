@@ -8,7 +8,9 @@ import {
   test,
 } from "bun:test";
 
-import type { Prisma } from "@waslaeuftin/db";
+import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/server";
+import type { Cinema, Prisma } from "@waslaeuftin/db";
+import { providerSourceKey } from "@waslaeuftin/helpers/catalogUpdater/providerSourceKey";
 
 const upsertedMovies: unknown[] = [];
 const createdShowings: unknown[] = [];
@@ -34,9 +36,11 @@ type AcceptedCandidate = {
 let acceptedCandidate: AcceptedCandidate | null = null;
 let fetchTmdbMovieDetailsError: Error | null = null;
 let evaluationError: Error | null = null;
+const evaluationErrorsByTitle = new Map<string, Error>();
 const acceptedCandidatesByYear = new Map<number, AcceptedCandidate>();
 let cachedShowings: object[] = [];
 const storedMappings = new Map<number, number>();
+let providerCinemas: Cinema[] = [];
 
 type ShowingWhere = {
   cinemaId?: number | { in: number[] };
@@ -44,7 +48,7 @@ type ShowingWhere = {
   rawMovieName?: string;
   isListed?: boolean;
   dateTime?: Date | string | { gte?: Date; lt?: Date; in?: Date[] };
-  sourceProvider?: string | null;
+  sourceProvider?: string | null | { in: string[] };
   providerFilmId?: string | null;
   providerSessionId?: string;
   sourceEvidence?: { equals: unknown };
@@ -58,14 +62,24 @@ const matchesShowing = (
   for (const field of [
     "movieId",
     "rawMovieName",
-    "sourceProvider",
     "providerFilmId",
-    "providerSessionId",
     "matcherVersion",
   ] as const) {
     if (where[field] !== undefined && (row[field] ?? null) !== where[field])
       return false;
   }
+  if (
+    where.providerSessionId !== undefined &&
+    (row.providerSessionId ?? "") !== where.providerSessionId
+  )
+    return false;
+  if (
+    where.sourceProvider !== undefined &&
+    (typeof where.sourceProvider === "object" && where.sourceProvider !== null
+      ? !where.sourceProvider.in.includes(row.sourceProvider ?? "")
+      : (row.sourceProvider ?? null) !== where.sourceProvider)
+  )
+    return false;
   if (where.isListed !== undefined && (row.isListed ?? true) !== where.isListed)
     return false;
   if (
@@ -125,6 +139,7 @@ const createShowings = async (params: {
       continue;
     const stored = {
       ...row,
+      providerSessionId: row.providerSessionId ?? "",
       id:
         Math.max(0, ...storedShowings.map((existing) => existing.id ?? 0)) + 1,
       isListed: row.isListed ?? true,
@@ -137,10 +152,14 @@ const createShowings = async (params: {
 };
 const findShowings = async (params: {
   where: {
+    cinemaId?: number;
+    dateTime?: { in: Date[] };
     OR?: { cinemaId: number; dateTime: Date | string }[];
   };
   distinct?: string[];
 }) => {
+  if (typeof params.where.cinemaId === "number")
+    return storedShowings.filter((row) => matchesShowing(row, params.where));
   if (params.where.OR) {
     const slots = params.where.OR;
     return storedShowings.filter((row) =>
@@ -204,21 +223,33 @@ const replacementTransaction = {
       async (params: { where: { id: { in: number[] } } }) =>
         params.where.id.in.length,
     ),
-    findMany: mock(async () => [
-      {
-        id: 42,
-        yorckCinemaId: "1001",
-        yorckCinemaSlug: "delphi-lux",
-        cinetixxCinemaId: null,
-        cineprogBaseUrl: null,
-        uciCinemaId: null,
-        uciCinemaSlug: null,
-        dieselKinoSlug: null,
-        starMovieSlug: null,
-        megaplexSlug: null,
-      },
-    ]),
-    updateMany: mock(async () => ({ count: 1 })),
+    findMany: mock(async (params?: { where?: { id?: { in: number[] } } }) =>
+      [
+        {
+          id: 42,
+          yorckCinemaId: "1001",
+          yorckCinemaSlug: "delphi-lux",
+          cinetixxCinemaId: null,
+          cineprogBaseUrl: null,
+          uciCinemaId: null,
+          uciCinemaSlug: null,
+          dieselKinoSlug: null,
+          starMovieSlug: null,
+          megaplexSlug: null,
+        },
+        ...[...storedMappings].map(([id, cinemaId]) => ({
+          id,
+          cinemaxxVueCinemasMetadata: { cinemaId },
+        })),
+        ...providerCinemas,
+      ].filter(
+        (cinema) =>
+          !params?.where?.id || params.where.id.in.includes(cinema.id),
+      ),
+    ),
+    updateMany: mock(async (_params: Prisma.CinemaUpdateManyArgs) => ({
+      count: 1,
+    })),
     update: mock(
       async (params: {
         where: { id: number };
@@ -291,6 +322,7 @@ const db = {
     createMany: mock(createShowings),
     deleteMany: mock(deleteShowings),
   },
+  cinema: { findMany: mock(async () => providerCinemas) },
 };
 
 mock.module("@waslaeuftin/db/client", () => ({ db }));
@@ -308,9 +340,6 @@ mock.module("@waslaeuftin/env", () => ({
 }));
 mock.module("@waslaeuftin/helpers/fileStorage/createS3Client", () => ({
   createS3Client: mock(() => ({})),
-}));
-mock.module("@waslaeuftin/helpers/fileStorage/assertBucketAccessible", () => ({
-  assertBucketAccessible: mock(async () => undefined),
 }));
 mock.module("@waslaeuftin/helpers/tmdb/fetchTmdbMovieDetails", () => ({
   fetchTmdbMovieDetails: mock(async (tmdbMovieId: number) => {
@@ -363,6 +392,8 @@ describe("resolveAndPersistCatalog", () => {
       "evaluate",
     ).mockImplementation(async (title, evidence) => {
       if (evaluationError) throw evaluationError;
+      const sourceError = evaluationErrorsByTitle.get(title);
+      if (sourceError) throw sourceError;
       const year =
         evidence?.productionYear ?? Number(title.match(/\((\d{4})\)/)?.[1]);
       const candidate = acceptedCandidatesByYear.get(year) ?? acceptedCandidate;
@@ -394,9 +425,11 @@ describe("resolveAndPersistCatalog", () => {
     acceptedCandidate = null;
     fetchTmdbMovieDetailsError = null;
     evaluationError = null;
+    evaluationErrorsByTitle.clear();
     acceptedCandidatesByYear.clear();
     cachedShowings = [];
     storedMappings.clear();
+    providerCinemas = [];
     db.movie.findMany.mockClear();
     db.movie.upsert.mockClear();
     db.tmdbMetadata.findMany.mockClear();
@@ -1280,6 +1313,7 @@ describe("resolveAndPersistCatalog", () => {
     const catalog = {
       provider: "Yorck",
       fetchedCinemaIds: [42],
+      completeCinemaPrograms: [{ cinemaId: 42, from: new Date() }],
       cinemaSourceKeys: {
         42: JSON.stringify([
           "1001",
@@ -1405,29 +1439,45 @@ describe("resolveAndPersistCatalog", () => {
     const { persistCinemaxxVueCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/persistCinemaxxVueCatalog");
     const mappings = [{ id: 1490, providerCinemaId: 1931 }];
+    storedMappings.set(1490, 1931);
+    const catalogFor = (
+      showings: ProviderCatalog["showings"],
+    ): ProviderCatalog => ({
+      provider: "CinemaxxVue",
+      fetchedCinemaIds: [1490],
+      cinemaSourceKeys: { 1490: "1931" },
+      completeCinemaPrograms: [{ cinemaId: 1490, from: new Date() }],
+      movies: [],
+      showings,
+    });
     const current = {
       cinemaId: 1490,
       movieName: "  *Direct   Movie (OV)* | CinemaxX  ",
+      provider: "CinemaxxVue",
+      providerSessionId: "session-1",
       dateTime: new Date("2099-12-01T18:00:00Z"),
       bookingUrl: "https://www.cinemaxx.de/new-booking",
     };
     const duplicateSlot = {
       ...current,
+      providerSessionId: "session-2",
       bookingUrl: "https://www.cinemaxx.de/second-room",
       showingAdditionalData: ["Saal 2"],
     };
     const withdrawn = {
       cinemaId: 1490,
       movieName: "Withdrawn Movie",
+      provider: "CinemaxxVue",
+      providerSessionId: "session-3",
       dateTime: new Date("2099-12-02T18:00:00Z"),
     };
     const result = await persistCinemaxxVueCatalog(
-      [{ movies: [], showings: [current, duplicateSlot, withdrawn] }],
+      [catalogFor([current, duplicateSlot, duplicateSlot, withdrawn])],
       mappings,
     );
-    expect(result.totalShowings).toBe(2);
+    expect(result.totalShowings).toBe(3);
     const currentId = storedShowings[0]!.id;
-    const withdrawnId = storedShowings[1]!.id;
+    const withdrawnId = storedShowings[2]!.id;
     storedShowings[0]!.bookingUrl = "https://www.cinemaxx.de/old-booking";
     const historic = {
       ...storedShowings[0]!,
@@ -1439,11 +1489,11 @@ describe("resolveAndPersistCatalog", () => {
     const untouched = structuredClone([historic, otherCinema]);
 
     const refreshed = await persistCinemaxxVueCatalog(
-      [{ movies: [], showings: [current, duplicateSlot] }],
+      [catalogFor([current, duplicateSlot])],
       mappings,
     );
     expect(refreshed.totalShowings).toBe(0);
-    expect(storedShowings).toHaveLength(4);
+    expect(storedShowings).toHaveLength(5);
     expect(storedShowings[0]).toMatchObject({
       id: currentId,
       isListed: true,
@@ -1451,24 +1501,28 @@ describe("resolveAndPersistCatalog", () => {
       bookingUrl: current.bookingUrl,
       showingAdditionalData: ["OV"],
     });
-    expect(storedShowings[1]).toMatchObject({
+    expect(storedShowings[2]).toMatchObject({
       id: withdrawnId,
       isListed: false,
       rawMovieName: withdrawn.movieName,
     });
-    expect(storedShowings.slice(2)).toEqual(untouched);
+    expect(storedShowings.slice(3)).toEqual(untouched);
     expect(storedMappings.get(1490)).toBe(1931);
 
     await persistCinemaxxVueCatalog(
-      [{ movies: [], showings: [current, withdrawn] }],
+      [catalogFor([current, withdrawn])],
       mappings,
     );
-    expect(storedShowings).toHaveLength(4);
+    expect(storedShowings).toHaveLength(5);
     expect(storedShowings[1]).toMatchObject({
+      providerSessionId: "session-2",
+      isListed: false,
+    });
+    expect(storedShowings[2]).toMatchObject({
       id: withdrawnId,
       isListed: true,
     });
-    expect(storedShowings.slice(2)).toEqual(untouched);
+    expect(storedShowings.slice(3)).toEqual(untouched);
   });
 
   test("refuses empty direct catalogs before touching stored sources or showings", async () => {
@@ -1486,6 +1540,466 @@ describe("resolveAndPersistCatalog", () => {
     expect(db.$transaction.mock.calls.length).toBe(calls);
   });
 
+  test("CinemaxX refuses a stale fetched mapping and never rewrites configuration on refresh", async () => {
+    const { persistCinemaxxVueCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/persistCinemaxxVueCatalog");
+    storedMappings.set(1490, 999);
+    const previousWrites =
+      replacementTransaction.cinema.update.mock.calls.length;
+    await expect(
+      persistCinemaxxVueCatalog(
+        [
+          {
+            provider: "CinemaxxVue",
+            fetchedCinemaIds: [1490],
+            cinemaSourceKeys: { 1490: "101" },
+            completeCinemaPrograms: [{ cinemaId: 1490, from: new Date() }],
+            movies: [],
+            showings: [],
+          },
+        ],
+        [{ id: 1490, providerCinemaId: 101 }],
+      ),
+    ).rejects.toThrow("mapping changed");
+    expect(storedMappings.get(1490)).toBe(999);
+    expect(replacementTransaction.cinema.update.mock.calls.length).toBe(
+      previousWrites,
+    );
+    expect(storedShowings).toHaveLength(0);
+  });
+
+  const standardCatalog = (): ProviderCatalog => {
+    const cinema = { id: 10, cineStarCinemaId: 101 } as Cinema;
+    providerCinemas = [cinema];
+    return {
+      provider: "CineStar",
+      fetchedCinemaIds: [10],
+      cinemaSourceKeys: { 10: providerSourceKey("CineStar", cinema) },
+      completeCinemaPrograms: [
+        {
+          cinemaId: 10,
+          from: new Date("2099-12-01T00:00:00Z"),
+          to: new Date("2099-12-03T00:00:00Z"),
+        },
+      ],
+      movies: [],
+      showings: [
+        {
+          cinemaId: 10,
+          provider: "CineStar",
+          providerFilmId: "film-a",
+          providerSessionId: "session-a",
+          movieName: "Film",
+          dateTime: new Date("2099-12-01T18:00:00Z"),
+          bookingUrl: "https://example.test/old",
+        },
+        {
+          cinemaId: 10,
+          provider: "CineStar",
+          providerFilmId: "film-a",
+          providerSessionId: "session-b",
+          movieName: "Film",
+          dateTime: new Date("2099-12-01T18:00:00Z"),
+          bookingUrl: "https://example.test/second",
+        },
+      ],
+    };
+  };
+
+  test("complete standard refresh updates URLs and withdraws only the missing session within coverage", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    await resolveAndPersistCatalog([catalog]);
+    const ids = storedShowings.map((row) => row.id);
+    storedShowings.push({
+      ...storedShowings[0]!,
+      dateTime: new Date("2100-01-01T18:00:00Z"),
+      id: 99,
+    });
+    await resolveAndPersistCatalog([
+      {
+        ...catalog,
+        showings: [
+          { ...catalog.showings[0]!, bookingUrl: "https://example.test/new" },
+        ],
+      },
+    ]);
+    expect(storedShowings.map((row) => row.id)).toEqual([...ids, 99]);
+    expect(storedShowings[0]).toMatchObject({
+      isListed: true,
+      bookingUrl: "https://example.test/new",
+    });
+    expect(storedShowings[1]).toMatchObject({
+      isListed: false,
+      providerSessionId: "session-b",
+    });
+    expect(storedShowings[2]).toMatchObject({ isListed: true });
+    // A confirmed empty window is a successful refresh, not a broken response.
+    await resolveAndPersistCatalog([{ ...catalog, movies: [], showings: [] }]);
+    expect(storedShowings[0]!.isListed).toBe(false);
+    expect(storedShowings[2]!.isListed).toBe(true);
+  });
+
+  test("partial standard feeds update admitted URLs without withdrawing or losing successful freshness", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    await resolveAndPersistCatalog([catalog]);
+    const calls = replacementTransaction.cinema.updateMany.mock.calls.length;
+    await resolveAndPersistCatalog([
+      {
+        ...catalog,
+        completeCinemaPrograms: [],
+        showings: [{ ...catalog.showings[0]!, bookingUrl: null }],
+        failedCinemaIds: [11],
+      },
+    ]);
+    expect(storedShowings.every((row) => row.isListed)).toBe(true);
+    expect(storedShowings[0]!.bookingUrl).toBeNull();
+    expect(replacementTransaction.cinema.updateMany.mock.calls.length).toBe(
+      calls + 1,
+    );
+    expect(
+      replacementTransaction.cinema.updateMany.mock.calls.at(-1)?.[0],
+    ).toMatchObject({ where: { id: { in: [10] } } });
+  });
+
+  test("standard refresh rolls back withdrawals on write failure and refuses changed mappings", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    await resolveAndPersistCatalog([catalog]);
+    const previous = structuredClone(storedShowings);
+    replacementTransaction.showing.createMany.mockImplementationOnce(() =>
+      Promise.reject(new Error("write failure")),
+    );
+    await expect(
+      resolveAndPersistCatalog([
+        { ...catalog, showings: [catalog.showings[0]!] },
+      ]),
+    ).rejects.toThrow("write failure");
+    expect(storedShowings).toEqual(previous);
+    providerCinemas[0]!.cineStarCinemaId = 999;
+    await expect(resolveAndPersistCatalog([catalog])).rejects.toThrow(
+      "mapping changed",
+    );
+    expect(storedShowings).toEqual(previous);
+  });
+
+  test("expired confirmed source survives a TMDB outage; changed evidence is deferred without withdrawals", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    acceptedCandidate = {
+      tmdbMovieId: 670,
+      title: "Film",
+      posterPath: null,
+      confidence: 0.99,
+    };
+    storedTmdbMetadataIds.add(670);
+    await resolveAndPersistCatalog([catalog]);
+    const originalId = storedShowings[0]!.movieId;
+    for (const row of storedShowings)
+      row.matchEvaluatedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    const evaluatedAt = storedShowings[0]!.matchEvaluatedAt;
+    evaluationError = new Error("TMDB HTTP 503");
+    await resolveAndPersistCatalog([
+      { ...catalog, showings: [catalog.showings[0]!] },
+    ]);
+    expect(storedShowings[0]).toMatchObject({
+      movieId: originalId,
+      isListed: true,
+      matchEvaluatedAt: evaluatedAt,
+    });
+    const previous = structuredClone(storedShowings);
+    const changed = {
+      ...catalog,
+      showings: [
+        { ...catalog.showings[0]!, evidence: { productionYear: 2020 } },
+      ],
+    };
+    const writes = replacementTransaction.cinema.updateMany.mock.calls.length;
+    await resolveAndPersistCatalog([changed]);
+    expect(changed.failedCinemaIds).toEqual([10]);
+    expect(changed.fetchedCinemaIds).toEqual([]);
+    expect(changed.completeCinemaPrograms).toEqual([]);
+    expect(replacementTransaction.cinema.updateMany.mock.calls.length).toBe(
+      writes,
+    );
+    expect(storedShowings).toEqual(previous);
+  });
+
+  test.each([
+    { reverse: false, inconsistentMovie: false },
+    { reverse: true, inconsistentMovie: false },
+    { reverse: false, inconsistentMovie: true },
+    { reverse: true, inconsistentMovie: true },
+  ])(
+    "a newer negative vetoes older positive outage fallback (reverse=$reverse, inconsistentMovie=$inconsistentMovie)",
+    async ({ reverse, inconsistentMovie }) => {
+      const { MOVIE_MATCHER_VERSION } =
+        await import("@waslaeuftin/helpers/tmdb/TmdbMovieMatcher");
+      const { resolveAndPersistCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+      const catalog = standardCatalog();
+      acceptedCandidate = {
+        tmdbMovieId: 670,
+        title: "Film",
+        posterPath: null,
+        confidence: 0.99,
+      };
+      storedTmdbMetadataIds.add(670);
+      await resolveAndPersistCatalog([catalog]);
+      const positive = storedShowings[0]!;
+      for (const row of storedShowings)
+        row.matchEvaluatedAt = new Date(Date.now() - 26 * 60 * 60 * 1000);
+      const negativeMovie = {
+        ...existingMovies[0]!,
+        id: 99,
+        canonicalKey: "source:negative",
+        tmdbMovieId: null,
+        coverUrl: null,
+      };
+      existingMovies.push(negativeMovie);
+      const negative = {
+        ...positive,
+        movieId: inconsistentMovie ? positive.movieId : negativeMovie.id,
+        sourceEvidence: {},
+        matcherVersion: MOVIE_MATCHER_VERSION,
+        matchEvaluatedAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+        matchEvaluation: {
+          requestedTitle: "Film",
+          normalizedTitle: "Film",
+          threshold: 0.68,
+          bestCandidate: null,
+          acceptedCandidate: null,
+        },
+      };
+      cachedShowings = reverse ? [negative, positive] : [positive, negative];
+      const previous = structuredClone(storedShowings);
+      const writes = replacementTransaction.cinema.updateMany.mock.calls.length;
+      evaluationError = new Error("TMDB HTTP 503");
+      const result = await resolveAndPersistCatalog([catalog]);
+      expect(result.totalShowings).toBe(0);
+      expect(result.tmdbMatched).toBe(0);
+      expect(catalog.failedCinemaIds).toEqual([10]);
+      expect(storedShowings).toEqual(previous);
+      expect(replacementTransaction.cinema.updateMany.mock.calls.length).toBe(
+        writes,
+      );
+    },
+  );
+
+  test.each(["CineStar", "Yorck", "CinemaxxVue"])(
+    "TMDB failure defers only its cinema, including replacement and freshness (%s)",
+    async (provider) => {
+      const { nativeCinemaSourceKey } =
+        await import("@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders");
+      const { persistNativeCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/persistNativeCatalog");
+      const { persistCinemaxxVueCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/persistCinemaxxVueCatalog");
+      const { resolveAndPersistCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+      const ids =
+        provider === "Yorck"
+          ? [42, 43]
+          : provider === "CinemaxxVue"
+            ? [1490, 1491]
+            : [10, 11];
+      const [firstId, secondId] = ids as [number, number];
+      const mappings = ids.map((id, index) => ({
+        id,
+        providerCinemaId: 1931 + index,
+      }));
+      const nativeCinema = (id: number, index: number) =>
+        ({
+          id,
+          yorckCinemaId: String(1001 + index),
+          yorckCinemaSlug: index ? "other" : "delphi-lux",
+          cinetixxCinemaId: null,
+          cineprogBaseUrl: null,
+          uciCinemaId: null,
+          uciCinemaSlug: null,
+          dieselKinoSlug: null,
+          starMovieSlug: null,
+          megaplexSlug: null,
+        }) as Cinema;
+      providerCinemas =
+        provider === "Yorck"
+          ? [nativeCinema(secondId, 1)]
+          : provider === "CineStar"
+            ? ids.map(
+                (id, index) =>
+                  ({ id, cineStarCinemaId: 101 + index }) as Cinema,
+              )
+            : [];
+      for (const mapping of provider === "CinemaxxVue" ? mappings : [])
+        storedMappings.set(mapping.id, mapping.providerCinemaId);
+      const catalog: ProviderCatalog = {
+        provider,
+        fetchedCinemaIds: [...ids],
+        cinemaSourceKeys: Object.fromEntries(
+          ids.map((id, index) => [
+            id,
+            provider === "Yorck"
+              ? nativeCinemaSourceKey(nativeCinema(id, index))
+              : provider === "CinemaxxVue"
+                ? String(1931 + index)
+                : providerSourceKey(provider, providerCinemas[index]!),
+          ]),
+        ),
+        completeCinemaPrograms: ids.map((cinemaId) => ({
+          cinemaId,
+          from: new Date(),
+        })),
+        movies: [],
+        showings: ids.flatMap((cinemaId, index) =>
+          [0, 1].map((session) => ({
+            cinemaId,
+            provider,
+            providerFilmId: `film-${index}`,
+            providerSessionId: `${cinemaId}-${session}`,
+            movieName: index ? "Other Film" : "Film",
+            dateTime: new Date("2099-12-01T18:00:00Z"),
+            bookingUrl: "https://example.test/old",
+          })),
+        ),
+      };
+      const persist = (catalog: ProviderCatalog) =>
+        provider === "Yorck"
+          ? persistNativeCatalog([catalog])
+          : provider === "CinemaxxVue"
+            ? persistCinemaxxVueCatalog([catalog], mappings)
+            : resolveAndPersistCatalog([catalog]);
+      await persist(catalog);
+      const previousFirst = structuredClone(
+        storedShowings.filter((row) => row.cinemaId === firstId),
+      );
+      const update: ProviderCatalog = {
+        ...catalog,
+        showings: catalog.showings
+          .filter((row) => row.providerSessionId?.endsWith("-0"))
+          .map((row) => ({
+            ...row,
+            bookingUrl: "https://example.test/new",
+            evidence: row.cinemaId === firstId ? { productionYear: 2020 } : {},
+          })),
+      };
+      evaluationErrorsByTitle.set("Film", new Error("TMDB HTTP 503"));
+      await persist(update);
+      expect(update.failedCinemaIds).toEqual([firstId]);
+      expect(update.fetchedCinemaIds).toEqual([secondId]);
+      expect(
+        update.completeCinemaPrograms?.map((window) => window.cinemaId),
+      ).toEqual([secondId]);
+      expect(storedShowings.filter((row) => row.cinemaId === firstId)).toEqual(
+        previousFirst,
+      );
+      expect(
+        storedShowings.find((row) => row.providerSessionId === `${secondId}-0`),
+      ).toMatchObject({
+        isListed: true,
+        bookingUrl: "https://example.test/new",
+      });
+      expect(
+        storedShowings.find((row) => row.providerSessionId === `${secondId}-1`),
+      ).toMatchObject({ isListed: false });
+      expect(
+        replacementTransaction.cinema.updateMany.mock.calls.at(-1)?.[0],
+      ).toMatchObject({ where: { id: { in: [secondId] } } });
+    },
+  );
+
+  test("slot checks use a narrow projection in batches of at most 500 timestamps", async () => {
+    const { persistProviderShowings } =
+      await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+    const catalog = standardCatalog();
+    const before = replacementTransaction.showing.findMany.mock.calls.length;
+    const rows = Array.from({ length: 1201 }, (_, index) => ({
+      cinemaId: 10,
+      movieId: 1,
+      rawMovieName: "Film",
+      sourceProvider: "CineStar",
+      providerSessionId: String(index),
+      dateTime: new Date(Date.UTC(2099, 11, 1, 0, index)),
+      showingAdditionalData: [],
+    }));
+    await persistProviderShowings([catalog], rows);
+    const calls =
+      replacementTransaction.showing.findMany.mock.calls.slice(before);
+    expect(calls).toHaveLength(3);
+    for (const [query] of calls) {
+      expect(query.where.OR).toBeUndefined();
+      expect(query.where.dateTime!.in.length).toBeLessThanOrEqual(500);
+      expect(Reflect.get(query, "select")).toMatchObject({
+        providerSessionId: true,
+        movieId: true,
+      });
+      expect(
+        Reflect.get(Reflect.get(query, "select"), "sourceMetadata"),
+      ).toBeUndefined();
+    }
+  });
+
+  test.each(["CineStar", "native"])(
+    "%s keeps successful venues when another venue fails",
+    async (provider) => {
+      const providers = await import("@waslaeuftin/cinema-providers/server");
+      const natives =
+        await import("@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders");
+      const { fetchCineStarCatalog, fetchNativeCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/fetchProviderCatalogs");
+      providerCinemas = [
+        { id: 10, lastFetchedAt: null, cineStarCinemaId: 101 },
+        { id: 11, lastFetchedAt: null, cineStarCinemaId: 102 },
+      ] as Cinema[];
+      const fetch = async (cinemaId: number) => {
+        if (cinemaId === 11) throw new Error("fixture outage");
+        return {
+          movies: [],
+          showings: [
+            {
+              cinemaId: 10,
+              movieName: "Film",
+              providerSessionId: "a",
+              dateTime: new Date("2099-12-01T18:00:00Z"),
+            },
+          ],
+          cinemaSourceKeys: { 10: "native-key" },
+        };
+      };
+      const spy =
+        provider === "CineStar"
+          ? spyOn(providers, "getCineStarMovies").mockImplementation(
+              fetch as never,
+            )
+          : spyOn(natives, "fetchNativeCinema").mockImplementation(
+              (_, cinema) => fetch(cinema.id),
+            );
+      const chunks: number[][] = [];
+      const progress = {
+        onCinemasSelected: () => undefined,
+        onChunkProcessed: (processed: number, failed: number) => {
+          chunks.push([processed, failed]);
+        },
+      };
+      try {
+        const catalog =
+          provider === "CineStar"
+            ? await fetchCineStarCatalog(progress)
+            : await fetchNativeCatalog("Yorck", progress);
+        expect(catalog.fetchedCinemaIds).toEqual([10]);
+        expect(catalog.failedCinemaIds).toEqual([11]);
+        expect(catalog.showings).toHaveLength(1);
+        expect(chunks).toEqual([[2, 1]]);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
   test("rolls back withdrawals and source mappings if refreshing the schedule fails", async () => {
     const { persistCinemaxxVueCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/persistCinemaxxVueCatalog");
@@ -1499,7 +2013,7 @@ describe("resolveAndPersistCatalog", () => {
         isListed: true,
       },
     ];
-    storedMappings.set(1490, 1234);
+    storedMappings.set(1490, 1931);
     const previous = structuredClone(storedShowings);
     replacementTransaction.showing.createMany.mockImplementationOnce(() =>
       Promise.reject(new Error("insert failed")),
@@ -1508,11 +2022,17 @@ describe("resolveAndPersistCatalog", () => {
       persistCinemaxxVueCatalog(
         [
           {
+            provider: "CinemaxxVue",
+            fetchedCinemaIds: [1490],
+            cinemaSourceKeys: { 1490: "1931" },
+            completeCinemaPrograms: [{ cinemaId: 1490, from: new Date() }],
             movies: [{ cinemaId: 1490, name: "Film" }],
             showings: [
               {
                 cinemaId: 1490,
                 movieName: "Film",
+                provider: "CinemaxxVue",
+                providerSessionId: "session-1",
                 dateTime: new Date("2026-10-06T18:00:00Z"),
               },
             ],
@@ -1522,6 +2042,6 @@ describe("resolveAndPersistCatalog", () => {
       ),
     ).rejects.toThrow("insert failed");
     expect(storedShowings).toEqual(previous);
-    expect(storedMappings.get(1490)).toBe(1234);
+    expect(storedMappings.get(1490)).toBe(1931);
   });
 });

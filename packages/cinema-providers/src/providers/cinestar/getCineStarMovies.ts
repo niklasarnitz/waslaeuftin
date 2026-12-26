@@ -66,8 +66,12 @@ export const getCineStarMovies = async (
       movieName: movie.title,
       provider: movies[index]!.provider,
       providerFilmId: movies[index]!.providerFilmId,
+      providerSessionId: showtime.id ? String(showtime.id) : undefined,
       dateTime: parseCineStarDateTime(showtime.datetime),
-      bookingUrl: `https://webticketing3.cinestar.de/?cinemaId=${cinestarCinemaId}&movieSessionId=120216`,
+      bookingUrl:
+        showtime.systemId && /^\d+$/.test(showtime.systemId)
+          ? `https://webticketing3.cinestar.de/?cinemaId=${cinestarCinemaId}&movieSessionId=${showtime.systemId}`
+          : null,
       showingAdditionalData: ArrayHelper.noUndefined(
         showtime.attributes.map((attribute) => attributes[attribute]),
       )
@@ -80,6 +84,7 @@ export const getCineStarMovies = async (
 
   return {
     provider: "CineStar",
+    completeCinemaPrograms: [{ cinemaId, from: new Date() }],
     movies,
     showings,
   };

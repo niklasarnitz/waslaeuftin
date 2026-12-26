@@ -110,6 +110,7 @@ test("direct sessions use zoned time, booking URL, and distinct attributes", () 
     movieName: "Film",
     provider: "CinemaxxVue",
     providerFilmId: "HO00001610",
+    providerSessionId: "27874",
     evidence: { originalTitle: "Original Film" },
     dateTime: new Date("2026-12-15T23:01:00Z"),
     bookingUrl:
@@ -133,6 +134,45 @@ test("retains distinct provider films sharing the same display title", () => {
   expect(catalog.showings[1]?.evidence).toEqual({
     originalTitle: "Another Film",
   });
+});
+
+test("same film and time in two auditoriums retains both sessions and rejects inconsistent duplicates", () => {
+  const films = fixture();
+  const first = films[0]!.showingGroups[0]!.sessions[0]!;
+  films[0]!.showingGroups[0]!.sessions.push({
+    ...first,
+    sessionId: "27875",
+    screenName: "Kino 02",
+    bookingUrl: "/buchtickets/zusammenfassung/1931/HO00001610/27875",
+  });
+  expect(
+    parseCinemaxxVueFilms(1490, 1931, films).showings.map(
+      (showing) => showing.providerSessionId,
+    ),
+  ).toEqual(["27874", "27875"]);
+  films[0]!.showingGroups[0]!.sessions.push({
+    ...first,
+    screenName: "Conflicting room",
+  });
+  expect(() => parseCinemaxxVueFilms(1490, 1931, films)).toThrow(
+    "conflicting session",
+  );
+});
+
+test("valid empty API results carry coverage, unlike broken result objects", async () => {
+  const catalog = parseCinemaxxVueFilms(1490, 1931, []);
+  expect(catalog.showings).toEqual([]);
+  expect(catalog.fetchedCinemaIds).toEqual([1490]);
+  expect(catalog.cinemaSourceKeys).toEqual({ 1490: "1931" });
+  expect(catalog.completeCinemaPrograms).toHaveLength(1);
+  expect(catalog.completeCinemaPrograms?.[0]?.cinemaId).toBe(1490);
+  expect(catalog.completeCinemaPrograms?.[0]?.from).toBeInstanceOf(Date);
+  const client = createCinemaxxVueClient(async (url) =>
+    url.endsWith("/auth/token")
+      ? { ...response({}), cookies: ["guest=test"] }
+      : response({}),
+  );
+  await expect(client.getMovies(1490, 1931)).rejects.toThrow();
 });
 
 test("summer time is independent of the host timezone", () => {

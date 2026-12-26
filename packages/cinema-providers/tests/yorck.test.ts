@@ -6,7 +6,6 @@ import { expect, test } from "bun:test";
 import type { fetchTextWithBun } from "@waslaeuftin/cinema-providers/internal/fetchText";
 import { getYorckMovies } from "@waslaeuftin/cinema-providers/internal/providers/yorck/getYorckMovies";
 
-// eslint-disable-next-line no-restricted-imports -- Test-only fixture, not a package API.
 import { yorckFixture } from "./fixtures/yorck";
 
 const config = { vistaId: "1001", slug: "delphi-lux" };

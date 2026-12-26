@@ -82,6 +82,8 @@ export async function getKinoHeldMoviesInner(
   page = 1,
   allData: ShowGroup[] = [],
 ): Promise<ShowGroup[]> {
+  if (page > 1000)
+    throw new Error("KinoHeld show-group pagination did not finish");
   const { data } = await client.query({
     fetchPolicy: "no-cache",
     query: FETCH_SHOW_GROUPS_FOR_CINEMA,
@@ -173,6 +175,7 @@ export async function getKinoHeldMovies(
 
       return {
         ...identity,
+        providerSessionId: showing?.id || showing?.urlSlug || undefined,
         dateTime: moment(showing?.beginning).toDate(),
         bookingUrl: getKinoHeldBookingUrl(movie, showing),
         showingAdditionalData,
@@ -189,6 +192,8 @@ export async function getKinoHeldMovies(
 
   return {
     provider: "KinoHeld",
+    // showGroups is paginated above; shows is an unpaginated ShowListWrapper.
+    completeCinemaPrograms: [{ cinemaId, from: new Date() }],
     movies: transformedMovies.flatMap((movie) => ({
       name: movie.name,
       cinemaId,

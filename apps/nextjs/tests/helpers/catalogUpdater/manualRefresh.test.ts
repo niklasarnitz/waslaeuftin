@@ -3,43 +3,63 @@ import { expect, mock, test } from "bun:test";
 import type {
   FetchProgressReporter,
   ProviderFetchOptions,
-} from "@waslaeuftin/scripts/update-movies/helpers";
+} from "@waslaeuftin/helpers/catalogUpdater/fetchHelpers";
 
 let trigger = "manual";
 let finish: (() => void) | undefined;
 const optionsSeen: ProviderFetchOptions[] = [];
 const selectedCounts: number[] = [];
 let includeSchedule = false;
+let confirmedEmpty = false;
 let failPersistence = false;
+let partialFetch = false;
 let finalStatus = "";
 const operations: string[] = [];
 
+const mockDb = {
+  $executeRaw: async () => 0,
+  cinema: {
+    updateMany: async () => {
+      operations.push("outside-freshness");
+      return { count: 1 };
+    },
+  },
+  providerUpdateRun: {
+    groupBy: async () => [],
+    updateMany: async ({
+      where,
+      data,
+    }: {
+      where: { id?: number };
+      data: { status?: string };
+    }) => {
+      if (
+        where.id &&
+        (data.status === "SUCCEEDED" || data.status === "FAILED")
+      ) {
+        finalStatus = data.status;
+        finish?.();
+      }
+      return { count: 1 };
+    },
+    findFirst: async () => null,
+    createManyAndReturn: async ({
+      data,
+    }: {
+      data: { trigger: string; batchId: string }[];
+    }) => {
+      trigger = data[0]?.trigger ?? "";
+      return [
+        { id: 1, provider: "TestProvider", trigger, batchId: data[0]?.batchId },
+      ];
+    },
+  },
+};
 mock.module("@waslaeuftin/db/client", () => ({
   db: {
-    cinema: {
-      updateMany: async () => {
-        operations.push("freshness");
-        return { count: 1 };
-      },
-    },
-    providerUpdateRun: {
-      updateMany: async () => ({ count: 0 }),
-      findFirst: async () => null,
-      createManyAndReturn: async ({
-        data,
-      }: {
-        data: { trigger: string }[];
-      }) => {
-        trigger = data[0]?.trigger ?? "";
-        return [{ id: 1, provider: "TestProvider", trigger }];
-      },
-      update: async ({ data }: { data: { status?: string } }) => {
-        if (data.status === "SUCCEEDED" || data.status === "FAILED") {
-          finalStatus = data.status;
-          finish?.();
-        }
-      },
-    },
+    ...mockDb,
+    $transaction: async (callback: (tx: typeof mockDb) => Promise<unknown>) =>
+      callback(mockDb),
   },
 }));
 mock.module(
@@ -55,7 +75,7 @@ mock.module("@waslaeuftin/helpers/catalogUpdater/providerFetchers", () => ({
         options?: ProviderFetchOptions,
       ) => {
         const { shouldFetchCinema } =
-          await import("@waslaeuftin/scripts/update-movies/helpers");
+          await import("@waslaeuftin/helpers/catalogUpdater/fetchHelpers");
         const count = [new Date()].filter((date) =>
           shouldFetchCinema(date, options),
         ).length;
@@ -65,15 +85,18 @@ mock.module("@waslaeuftin/helpers/catalogUpdater/providerFetchers", () => ({
         return includeSchedule
           ? {
               fetchedCinemaIds: [1],
+              failedCinemaIds: partialFetch ? [2] : [],
               movies: [],
-              showings: [
-                {
-                  cinemaId: 1,
-                  movieName: "Film",
-                  dateTime: new Date(),
-                  showingAdditionalData: [],
-                },
-              ],
+              showings: confirmedEmpty
+                ? []
+                : [
+                    {
+                      cinemaId: 1,
+                      movieName: "Film",
+                      dateTime: new Date(),
+                      showingAdditionalData: [],
+                    },
+                  ],
             }
           : { movies: [], showings: [] };
       },
@@ -89,6 +112,8 @@ mock.module(
       if (!includeSchedule) throw new Error("Unexpected persistence");
       operations.push("persistence");
       if (failPersistence) throw new Error("Schedule could not be saved");
+      // The persister, not the runner, owns the transactional freshness stamp.
+      operations.push("freshness");
       return {
         totalShowings: 1,
         canonicalMovies: 1,
@@ -115,18 +140,24 @@ test("manual Run selects recently fetched cinemas; cron keeps the freshness filt
       ).started,
     ).toBe(true);
     await done;
-    // Let executeBatch release its per-process lock after the success update.
+    // Let executeBatch finish its bookkeeping after the success update.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   expect(optionsSeen).toEqual([{ force: true }, { force: false }]);
   expect(selectedCounts).toEqual([1, 0]);
 });
 
-test("freshness advances only after a programme is successfully persisted", async () => {
+test("persistence owns freshness, including confirmed-empty programmes", async () => {
   const { startProviderUpdates } =
     await import("@waslaeuftin/helpers/catalogUpdater/providerUpdateRunner");
   includeSchedule = true;
-  for (const fail of [false, true]) {
+  for (const [empty, fail] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const) {
+    confirmedEmpty = empty;
     failPersistence = fail;
     operations.length = 0;
     const done = new Promise<void>((resolve) => {
@@ -148,5 +179,22 @@ test("freshness advances only after a programme is successfully persisted", asyn
     expect(finalStatus).toBe(fail ? "FAILED" : "SUCCEEDED");
   }
   includeSchedule = false;
+  confirmedEmpty = false;
   failPersistence = false;
+});
+
+test("CLI persists successful venues but reports an incomplete provider", async () => {
+  const { runProviderUpdates } =
+    await import("@waslaeuftin/helpers/catalogUpdater/providerUpdateRunner");
+  includeSchedule = partialFetch = true;
+  operations.length = 0;
+  try {
+    const result = await runProviderUpdates({ retryUnmatched: true });
+    expect(result.failedProviders).toEqual(["TestProvider"]);
+    expect(operations).toEqual(["persistence", "freshness"]);
+    expect(finalStatus).toBe("FAILED");
+    expect(optionsSeen.at(-1)?.force).toBe(true);
+  } finally {
+    includeSchedule = partialFetch = false;
+  }
 });

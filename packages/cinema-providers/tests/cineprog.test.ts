@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import type { fetchTextWithBun } from "@waslaeuftin/cinema-providers/internal/fetchText";
 import { getCineprogMovies } from "@waslaeuftin/cinema-providers/internal/providers/cineprog/getCineprogMovies";
 
-// eslint-disable-next-line no-restricted-imports -- Test fixtures have no source-package export alias.
 import {
   cineprogGroupFacts,
   cineprogParkSession,

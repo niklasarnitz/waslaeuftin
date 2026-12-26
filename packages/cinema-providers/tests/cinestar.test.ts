@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { getCineStarMovies } from "@waslaeuftin/cinema-providers/server";
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "cinestar: Cinestar Augsburg",
   async () => {
     try {

@@ -5,7 +5,6 @@ import {
   normalizeTitleOrdinals,
   sanitizeWhitespace,
 } from "@waslaeuftin/core";
-import { clampScore } from "@waslaeuftin/helpers/similarity/clampScore";
 import { getDiceSimilarity } from "@waslaeuftin/helpers/similarity/getDiceSimilarity";
 import { getTokenOverlapScore } from "@waslaeuftin/helpers/similarity/getTokenOverlapScore";
 import { TmdbMovieSearchResult } from "@waslaeuftin/types/TmdbMovieSearchResult";
@@ -73,7 +72,11 @@ export const scoreTmdbCandidate = (
   // A cinema may omit a subtitle, but not a sequel number. Compare each
   // localized/original title independently so unrelated variants cannot
   // contribute different parts of the same score.
-  const requestedTitles = getMovieTitleCandidates(requestedNormalizedTitle);
+  // Shortened requests are search queries, not identity evidence.
+  const requestedTitle = normalizeTitleOrdinals(
+    getMovieTitleCandidates(requestedNormalizedTitle)[0] ?? "",
+  );
+  const requestedNumbers = requestedTitle.match(/\b\d+\b/g) ?? [];
   const candidateTitles = [
     result.title,
     result.original_title,
@@ -101,39 +104,37 @@ export const scoreTmdbCandidate = (
     ).entries()) {
       const candidate = normalizeTitleOrdinals(variant);
       const candidateNumbers = candidate.match(/\b\d+\b/g) ?? [];
-      // Shortened requests are search queries, not identity evidence.
-      for (const requestedVariant of requestedTitles.slice(0, 1)) {
-        let requested = normalizeTitleOrdinals(requestedVariant);
-        const requestedNumbers = requested.match(/\b\d+\b/g) ?? [];
-        if (requestedNumbers.join(" ") !== candidateNumbers.join(" ")) {
-          // Some official localized titles omit a franchise ordinal. Only
-          // tolerate it when the entire remaining title matches, including
-          // the named subtitle and any split-part number (Mockingjay Teil 1).
-          const withoutFranchiseOrdinal = sanitizeWhitespace(
-            requested.replace(/(?<=\S\s)\b([1-9]|10)\b(?=\s+\S)/, ""),
-          );
-          if (candidateIndex !== 0 || withoutFranchiseOrdinal !== candidate)
-            continue;
-          requested = withoutFranchiseOrdinal;
-        }
-        if (!candidate || !requested) continue;
-
-        const inclusionBoost =
-          candidate.includes(requested) || requested.includes(candidate)
-            ? 0.04
-            : 0;
-        const exactMatchBoost = candidate === requested ? 0.02 : 0;
-
-        titleScore = Math.max(
-          titleScore,
-          0.58 * getDiceSimilarity(requested, candidate) +
-            0.28 * getTokenOverlapScore(requested, candidate) +
-            inclusionBoost +
-            exactMatchBoost -
-            (candidateIndex > 0 ? 0.02 : 0) -
-            (aliasIndex === 1 ? 0.04 : 0),
+      let requested = requestedTitle;
+      const hasOrdinalConflict =
+        requestedNumbers.join(" ") !== candidateNumbers.join(" ");
+      if (hasOrdinalConflict) {
+        // Some official localized titles omit a franchise ordinal. Only
+        // tolerate it when the entire remaining title matches, including
+        // the named subtitle and any split-part number (Mockingjay Teil 1).
+        const withoutFranchiseOrdinal = sanitizeWhitespace(
+          requested.replace(/(?<=\S\s)\b([1-9]|10)\b(?=\s+\S)/, ""),
         );
+        if (candidateIndex !== 0 || withoutFranchiseOrdinal !== candidate)
+          continue;
+        requested = withoutFranchiseOrdinal;
       }
+      if (!candidate || !requested) continue;
+
+      const inclusionBoost =
+        candidate.includes(requested) || requested.includes(candidate)
+          ? 0.04
+          : 0;
+      const exactMatchBoost = candidate === requested ? 0.02 : 0;
+
+      titleScore = Math.max(
+        titleScore,
+        0.58 * getDiceSimilarity(requested, candidate) +
+          0.28 * getTokenOverlapScore(requested, candidate) +
+          inclusionBoost +
+          exactMatchBoost -
+          (candidateIndex > 0 ? 0.02 : 0) -
+          (aliasIndex === 1 ? 0.04 : 0),
+      );
     }
   }
 
@@ -147,5 +148,5 @@ export const scoreTmdbCandidate = (
 
   const score = titleScore + releaseYearBoost + popularityBoost + posterPenalty;
 
-  return clampScore(score);
+  return Math.max(0, Math.min(1, score));
 };

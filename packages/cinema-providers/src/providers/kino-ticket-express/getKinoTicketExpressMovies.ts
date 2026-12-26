@@ -2,6 +2,7 @@ import { load } from "cheerio";
 import moment from "moment-timezone";
 import xior from "xior";
 
+import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import type {
   ProviderMovieWithShowings,
   ProviderShowing as Showing,
@@ -181,7 +182,7 @@ const parseNewFormatShowings = (
 export const getKinoTicketsExpressMovies = async (
   cinemaId: number,
   slug: string,
-) => {
+): Promise<ProviderCatalog> => {
   const xiorInstance = xior.create();
   const { data } = await xiorInstance.get<string>(
     `https://kinotickets.express/${slug}/movies`,
@@ -399,6 +400,7 @@ export const getKinoTicketsExpressMovies = async (
       movieName: movie.name,
       provider: "KinoTicketsExpress",
       providerFilmId: movie.providerFilmId,
+      providerSessionId: showing.bookingUrl || undefined,
       ...(movie.evidence ? { evidence: movie.evidence } : {}),
       ...(details.has(movie.providerFilmId ?? "")
         ? {
@@ -422,8 +424,21 @@ export const getKinoTicketsExpressMovies = async (
     })),
   );
 
+  const parsedLinks = new Set(showings.map((showing) => showing.bookingUrl));
+  const links = $("a[href*='/booking/']")
+    .toArray()
+    .map(
+      (anchor) =>
+        new URL($(anchor).attr("href")!, "https://kinotickets.express").href,
+    );
+  const complete =
+    rawData.length === movieContainers.length &&
+    movieContainers.length > 0 &&
+    links.length > 0 &&
+    links.every((link) => parsedLinks.has(link));
   return {
     provider: "KinoTicketsExpress",
+    completeCinemaPrograms: complete ? [{ cinemaId, from: new Date() }] : [],
     movies,
     showings,
   };

@@ -14,12 +14,21 @@ export const getCineplexxATMovies = async (
   const { data: availableDates } = await xiorInstance.get<string[]>(
     "https://app.cineplexx.at/api/v2/movies/filters/dates/list?location=all",
   );
+  if (
+    !Array.isArray(availableDates) ||
+    availableDates.some(
+      (date) =>
+        typeof date !== "string" ||
+        !moment(date, moment.ISO_8601, true).isValid(),
+    )
+  )
+    throw new Error("Invalid Cineplexx AT programme dates");
 
   const data = (
     await Promise.all(
       availableDates.flatMap((date) =>
         xiorInstance.get<CineplexxATMovie[]>(
-          `https://app.cineplexx.at/api/v1/cinemasweb/${cineplexxATCinemaId}/movies?date=${moment(date).format("YYYY-MM-DD")}`,
+          `https://app.cineplexx.at/api/v1/cinemasweb/${cineplexxATCinemaId}/movies?date=${moment.tz(date, "Europe/Vienna").format("YYYY-MM-DD")}`,
         ),
       ),
     )
@@ -72,6 +81,7 @@ export const getCineplexxATMovies = async (
           movieName: movies[index]!.name,
           provider: movies[index]!.provider,
           providerFilmId: movies[index]!.providerFilmId,
+          providerSessionId: s.id,
           evidence: movies[index]!.evidence,
         }) satisfies RawProviderShowing,
     ),
@@ -79,6 +89,15 @@ export const getCineplexxATMovies = async (
 
   return {
     provider: "CineplexxAT",
+    completeCinemaPrograms: availableDates.map((date) => ({
+      cinemaId,
+      from: moment.tz(date, "Europe/Vienna").startOf("day").toDate(),
+      to: moment
+        .tz(date, "Europe/Vienna")
+        .startOf("day")
+        .add(1, "day")
+        .toDate(),
+    })),
     movies,
     showings,
   };

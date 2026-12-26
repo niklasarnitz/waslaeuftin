@@ -1,12 +1,13 @@
 import moment from "moment-timezone";
 import xior from "xior";
 
+import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import { type PremiumKinoApiResponse } from "@waslaeuftin/cinema-providers/internal/providers/premiumkino/PremiumKinoTypes";
 
 export const getPremiumKinoMovies = async (
   cinemaId: number,
   subdomain: string,
-) => {
+): Promise<ProviderCatalog> => {
   const xiorInstance = xior.create();
 
   const { data } = await xiorInstance.get<PremiumKinoApiResponse>(
@@ -42,16 +43,16 @@ export const getPremiumKinoMovies = async (
     .map((performance) => {
       const movie = moviesById.get(performance.movieId);
       if (!movie) {
-        console.warn(
-          `No movie found for performance with movieId: ${performance.movieId}`,
+        throw new Error(
+          `Missing PremiumKino movie for performance ${performance.id}`,
         );
-        return null;
       }
 
       return {
         cinemaId,
         movieName: movie.name,
         provider: movie.provider,
+        providerSessionId: String(performance.id),
         providerFilmId: movie.providerFilmId,
         evidence: movie.evidence,
         dateTime: moment(performance.begin).toDate(),
@@ -67,6 +68,7 @@ export const getPremiumKinoMovies = async (
 
   return {
     provider: "PremiumKino",
+    completeCinemaPrograms: [{ cinemaId, from: new Date() }],
     movies,
     showings,
   };

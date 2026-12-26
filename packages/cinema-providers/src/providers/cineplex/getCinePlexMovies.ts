@@ -51,7 +51,6 @@ const client = new ApolloClient({
         via: error.response.headers.get("via"),
         requestId: error.response.headers.get("x-request-id"),
         cfRay: error.response.headers.get("cf-ray"),
-        responseBody: error.bodyText.slice(0, 1000),
       };
       if (retry) {
         console.warn("[Cineplex] API request failed; retrying", details);
@@ -70,13 +69,15 @@ const client = new ApolloClient({
 
 const getQuery = (
   cineplexCinemaIds: string[],
+  from: Date,
+  to: Date,
 ): TypedDocumentNode<CineplexScreeningsResponse> =>
   gql`
     query {
       screenedMovies(
         cinemaIds: [${cineplexCinemaIds.map((cinemaId) => `"${cinemaId}"`).join(", ")}]
-        from: "${moment().subtract(1, "day").toISOString()}"
-        to: "${moment().add(10, "days").toISOString()}"
+        from: "${from.toISOString()}"
+        to: "${to.toISOString()}"
       ) {
         id
         movie {
@@ -112,9 +113,15 @@ export const getCineplexMovies = async (
     cineplexCinemaId: string;
   }[],
 ): Promise<ProviderCatalog> => {
+  const from = moment().subtract(1, "day").toDate();
+  const to = moment().add(10, "days").toDate();
   const { data } = await client.query({
     fetchPolicy: "no-cache",
-    query: getQuery(cinemas.map((cinema) => cinema.cineplexCinemaId)),
+    query: getQuery(
+      cinemas.map((cinema) => cinema.cineplexCinemaId),
+      from,
+      to,
+    ),
     context: { cinemas },
   });
 
@@ -122,11 +129,9 @@ export const getCineplexMovies = async (
     throw new Error("Could not load Cineplex screenings");
   }
 
-  const cinemasByCineplexCinemaId: Record<string, (typeof cinemas)[number]> =
-    {};
-  for (const cinema of cinemas) {
-    cinemasByCineplexCinemaId[cinema.cineplexCinemaId] = cinema;
-  }
+  const cinemaIds = new Map(
+    cinemas.map((c) => [c.cineplexCinemaId, c.cinemaId]),
+  );
 
   const showings = data.screenedMovies
     .map((screenedMovie) => screenedMovie.movie)
@@ -153,30 +158,43 @@ export const getCineplexMovies = async (
           ? { runtimeMinutes: movie.duration }
           : {}),
       };
-      return movie.screenings.map((screening) => ({
-        cinemaId: cinemasByCineplexCinemaId[screening.cinema.id]?.cinemaId,
-        movieName: movie.title,
-        provider: "Cineplex",
-        providerFilmId:
-          typeof movie.id === "string" && movie.id.trim()
-            ? movie.id
-            : undefined,
-        ...(Object.keys(evidence).length ? { evidence } : {}),
-        dateTime: moment(screening.datetime).toDate(),
-        bookingUrl: `https://buchung.cineplex.de/checkout/${screening.onlineTicketingId}init`,
-        showingAdditionalData: [
-          screening.auditoriumName,
-          ...screening.attributes
-            .map((attribute) => attribute.label)
-            .filter(Boolean),
-        ].filter((v): v is string => typeof v === "string" && v.length > 0),
-      }));
+      // The filter applies to screenedMovies, not to all nested screenings.
+      return movie.screenings.flatMap((screening) => {
+        const cinemaId = cinemaIds.get(screening.cinema.id);
+        if (cinemaId === undefined) return [];
+        return [
+          {
+            cinemaId,
+            movieName: movie.title,
+            provider: "Cineplex",
+            providerSessionId: screening.onlineTicketingId || undefined,
+            providerFilmId:
+              typeof movie.id === "string" && movie.id.trim()
+                ? movie.id
+                : undefined,
+            ...(Object.keys(evidence).length ? { evidence } : {}),
+            dateTime: moment(screening.datetime).toDate(),
+            bookingUrl: screening.onlineTicketingId
+              ? `https://buchung.cineplex.de/checkout/${screening.onlineTicketingId}init`
+              : null,
+            showingAdditionalData: [
+              screening.auditoriumName,
+              ...screening.attributes
+                .map((attribute) => attribute.label)
+                .filter(Boolean),
+            ].filter((v): v is string => typeof v === "string" && v.length > 0),
+          },
+        ];
+      });
     })
-    .flat()
-    .filter(
-      (showing): showing is typeof showing & { cinemaId: number } =>
-        !!showing.cinemaId,
-    );
+    .flat();
+
+  const observed = new Set(showings.map((row) => row.cinemaId));
+  if (
+    data.screenedMovies.length &&
+    cinemas.some((c) => !observed.has(c.cinemaId))
+  )
+    throw new Error("No Cineplex screenings for a requested cinema");
 
   const movies = showings.flatMap((showing) => ({
     name: showing.movieName,
@@ -188,6 +206,11 @@ export const getCineplexMovies = async (
 
   return {
     provider: "Cineplex",
+    completeCinemaPrograms: cinemas.map((cinema) => ({
+      cinemaId: cinema.cinemaId,
+      from,
+      to,
+    })),
     movies,
     showings,
   };

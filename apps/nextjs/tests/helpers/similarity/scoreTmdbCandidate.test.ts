@@ -24,6 +24,34 @@ const createMockResult = (
 });
 
 describe("scoreTmdbCandidate", () => {
+  test("keeps the established score weights and clamps the final score", () => {
+    const result = createMockResult({
+      title: "Matrix",
+      original_title: "Matrix",
+      popularity: 0,
+    });
+    expect(scoreTmdbCandidate("matrix", result)).toBeCloseTo(0.92);
+    expect(scoreTmdbCandidate("matrix", result, 2023)).toBeCloseTo(0.94);
+    expect(
+      scoreTmdbCandidate("matrix", { ...result, popularity: 150 }, 2023),
+    ).toBeCloseTo(1);
+    expect(
+      scoreTmdbCandidate("matrix", { ...result, popularity: 1e10 }, 2023),
+    ).toBeLessThanOrEqual(1);
+    expect(scoreTmdbCandidate("zzzzzz", { ...result, poster_path: null })).toBe(
+      0,
+    );
+  });
+
+  test("empty and whitespace-only requests retain finite bounded scores", () => {
+    for (const title of ["", "   "]) {
+      const score = scoreTmdbCandidate(title, createMockResult());
+      expect(Number.isFinite(score)).toBe(true);
+      expect(score).toBeGreaterThanOrEqual(0);
+      expect(score).toBeLessThan(0.68);
+    }
+  });
+
   test("returns high score for exact match", () => {
     const result = createMockResult({
       title: "The Matrix",

@@ -11,11 +11,12 @@ import {
 } from "@waslaeuftin/helpers/catalogUpdater/providerUpdateRunner";
 import { sendPushoverNotification } from "@waslaeuftin/helpers/notifications/sendPushoverNotification";
 
-const requestedProviders = process.argv.slice(2);
+const args = process.argv.slice(2);
 
 try {
   const { failedProviders } = await runProviderUpdates({
-    providers: requestedProviders,
+    providers: args.filter((arg) => arg !== "--retry-unmatched"),
+    retryUnmatched: args.includes("--retry-unmatched"),
   });
 
   if (failedProviders.length > 0) {
@@ -25,7 +26,7 @@ try {
     console.info("Update finished successfully.");
   }
 } catch (err) {
-  console.error("Critical error during update:", err);
+  console.error("Critical error during update:", errorToString(err));
   await sendPushoverNotification(
     "Movie Update Failed",
     `Critical error during update:\n${errorToString(err)}`,

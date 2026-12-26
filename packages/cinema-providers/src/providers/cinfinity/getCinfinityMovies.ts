@@ -1,5 +1,6 @@
 import moment from "moment-timezone";
 
+import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import { queryCinfinity } from "@waslaeuftin/cinema-providers/internal/providers/cinfinity/getCinfinityCinemas";
 
 type CinfinityScreening = {
@@ -86,13 +87,15 @@ export const getCinfinityMovies = async (
     cinemaId: number;
     cinfinityCinemaId: string;
   }[],
-) => {
+): Promise<ProviderCatalog> => {
+  const from = moment().subtract(1, "day").toDate();
+  const to = moment().add(14, "days").toDate();
   const data = await queryCinfinity<{ screenings: CinfinityScreening[] }>(
     CINFINITY_SCREENINGS_QUERY,
     {
       cinemaIds: cinemas.map((cinema) => cinema.cinfinityCinemaId),
-      after: moment().subtract(1, "day").toISOString(),
-      before: moment().add(14, "days").toISOString(),
+      after: from.toISOString(),
+      before: to.toISOString(),
     },
   );
 
@@ -102,6 +105,7 @@ export const getCinfinityMovies = async (
     cinemasByCinfinityCinemaId[cinema.cinfinityCinemaId] = cinema;
   }
 
+  let incomplete = false;
   const showings = data.screenings
     .map((screening) => {
       const cinema = screening.cinema
@@ -115,6 +119,7 @@ export const getCinfinityMovies = async (
         !screening.datetime ||
         screening.isInfoOnly === true
       ) {
+        if (screening.isInfoOnly !== true) incomplete = true;
         return null;
       }
 
@@ -144,6 +149,7 @@ export const getCinfinityMovies = async (
         cinemaId: cinema.cinemaId,
         movieName,
         provider: "Cinfinity",
+        providerSessionId: screening.onlineTicketingId?.trim() || undefined,
         providerFilmId:
           typeof movie?.id === "string" && movie.id.trim()
             ? movie.id
@@ -172,5 +178,12 @@ export const getCinfinityMovies = async (
     ...(showing.evidence ? { evidence: showing.evidence } : {}),
   }));
 
-  return { provider: "Cinfinity", movies, showings };
+  return {
+    provider: "Cinfinity",
+    movies,
+    showings,
+    completeCinemaPrograms: incomplete
+      ? []
+      : cinemas.map((cinema) => ({ cinemaId: cinema.cinemaId, from, to })),
+  };
 };

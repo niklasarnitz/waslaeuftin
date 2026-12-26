@@ -1,6 +1,15 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 
 import type { TmdbMovieSearchResult } from "@waslaeuftin/types/TmdbMovieSearchResult";
+import { RateLimitedQueue } from "@waslaeuftin/helpers/RateLimitedQueue";
 import { auditedSneakTitles } from "@waslaeuftin/tests/fixtures/auditedSneakTitles";
 
 mock.module("@waslaeuftin/env", () => ({
@@ -53,9 +62,49 @@ const evaluate = async (title: string, candidates: TmdbMovieSearchResult[]) => {
   return new TmdbMovieMatcher().evaluate(title);
 };
 
-afterEach(() => restoreFetch?.());
+let restoreQueue: (() => void) | undefined;
+beforeEach(() => {
+  // HTTP here is entirely fixture-backed. Bypass only this test's queue waits;
+  // exercise real throttling separately without changing production defaults.
+  const spy = spyOn(RateLimitedQueue.prototype, "run").mockImplementation(
+    async <T>(fn: () => Promise<T>): Promise<T> => fn(),
+  );
+  restoreQueue = () => spy.mockRestore();
+});
+afterEach(() => {
+  restoreFetch?.();
+  restoreQueue?.();
+});
 
 describe("TmdbMovieMatcher audited cinema titles", () => {
+  test("same-title conflicts anywhere on the full page are order independent", async () => {
+    const original = movie(670, "Oldboy", 2003, "올드보이", 150);
+    const remake = movie(87516, "Oldboy", 2013);
+    const unrelated = Array.from({ length: 6 }, (_, index) =>
+      movie(100 + index, `Unrelated film ${index + 10}`, 2020),
+    );
+    for (const page of [
+      [original, ...unrelated, remake],
+      [original, remake, ...unrelated],
+      [remake, ...unrelated, original],
+    ]) {
+      const result = await evaluate("Oldboy", page);
+      expect(result.acceptedCandidate).toBeNull();
+      expect(result.decisionReason).toBe("ambiguous");
+      expect(result.candidates).toHaveLength(8);
+    }
+  });
+
+  test("an unambiguous identity beyond position seven can still match", async () => {
+    const result = await evaluate("Oldboy (2003)", [
+      ...Array.from({ length: 7 }, (_, index) =>
+        movie(100 + index, `Unrelated film ${index + 10}`, 2003),
+      ),
+      movie(670, "Oldboy", 2003, "올드보이"),
+    ]);
+    expect(result.acceptedCandidate?.tmdbMovieId).toBe(670);
+  });
+
   test.each([
     {
       title: "Vaiana",

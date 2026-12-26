@@ -618,7 +618,7 @@ const testCinemaBookingUrls = async (slug: string) => {
   }
 };
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "kino tickets express: Schauburg Karlsruhe",
   async () => {
     await testCinema("karlsruhe_schauburg");
@@ -626,7 +626,7 @@ test(
   { timeout: 60000 },
 );
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "kino tickets express: Schauburg Karlsruhe booking URLs",
   async () => {
     await testCinemaBookingUrls("karlsruhe_schauburg");
@@ -634,7 +634,7 @@ test(
   { timeout: 60000 },
 );
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "kino tickets express: Kinemathek Karlsruhe",
   async () => {
     await testCinema("karlsruhe_kinemathek");

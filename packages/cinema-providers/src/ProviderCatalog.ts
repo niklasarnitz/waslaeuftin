@@ -7,6 +7,13 @@ export interface ProviderCatalog {
   fetchedCinemaIds?: number[];
   /** Source configuration observed at fetch time, checked before a native refresh. */
   cinemaSourceKeys?: Record<number, string>;
+  /** Only a validated, complete response may withdraw slots in these half-open windows.
+   * Omitted `to` means the source returned its entire future programme.
+   * Empty/partial/unrecognised responses must not invent a window.
+   */
+  completeCinemaPrograms?: { cinemaId: number; from: Date; to?: Date }[];
+  /** Failed venues are excluded from freshness and replacement, but do not discard successes. */
+  failedCinemaIds?: number[];
   movies: RawProviderMovie[];
   showings: RawProviderShowing[];
 }

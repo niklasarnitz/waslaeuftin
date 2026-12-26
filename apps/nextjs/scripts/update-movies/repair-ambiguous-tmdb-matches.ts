@@ -4,6 +4,7 @@ import {
   normalizeMovieTitle,
 } from "@waslaeuftin/core";
 import { db } from "@waslaeuftin/db/client";
+import { MovieIdentityEvidenceSchema } from "@waslaeuftin/validators";
 
 // These mappings correct verified title collisions, not all showings of the
 // source films. Explicit source release years and other titles are preserved.
@@ -21,13 +22,10 @@ const repairs = [
     targetYear: 2026,
   },
 ];
-const args = process.argv.slice(2);
-if (args.some((arg) => arg !== "--apply")) {
-  throw new Error("Usage: repair-ambiguous-tmdb-matches.ts [--apply]");
-}
-const apply = args.includes("--apply");
-
-async function repair(client: Pick<typeof db, "movie" | "showing">) {
+async function repair(
+  client: Pick<typeof db, "movie" | "showing">,
+  apply: boolean,
+) {
   for (const mapping of repairs) {
     const movies = await client.movie.findMany({
       where: {
@@ -47,6 +45,8 @@ async function repair(client: Pick<typeof db, "movie" | "showing">) {
       !sourceYear ||
       !target?.tmdbMetadata ||
       !target.coverUrl ||
+      source.canonicalKey !== `tmdb:${mapping.sourceTmdbId}` ||
+      target.canonicalKey !== `tmdb:${mapping.targetTmdbId}` ||
       extractYear(target.tmdbMetadata.releaseDate ?? "") !== mapping.targetYear
     ) {
       throw new Error(
@@ -54,6 +54,8 @@ async function repair(client: Pick<typeof db, "movie" | "showing">) {
       );
     }
 
+    const targetMetadata = target.tmdbMetadata;
+    const heldShowingIds: number[] = [];
     const showings = source.showings.filter((showing) => {
       const title = normalizeForComparison(
         normalizeMovieTitle(showing.rawMovieName).normalizedTitle,
@@ -61,20 +63,63 @@ async function repair(client: Pick<typeof db, "movie" | "showing">) {
       const year = extractYear(
         showing.rawMovieName.match(/\((?:19|20)\d{2}\)/)?.[0] ?? "",
       );
-      return (
-        title === normalizeForComparison(mapping.title) &&
-        (!year || year === mapping.targetYear)
+      if (
+        title !== normalizeForComparison(mapping.title) ||
+        (year && year !== mapping.targetYear)
+      )
+        return false;
+      const parsed = MovieIdentityEvidenceSchema.strict().safeParse(
+        showing.sourceEvidence ?? {},
       );
+      const evidence = parsed.success ? parsed.data : null;
+      // A verified title mapping is not authority to discard structured source
+      // evidence. Unknown/malformed claims or claims we cannot corroborate
+      // from stored metadata must be reviewed without network lookups.
+      const targetTitles = [
+        targetMetadata.title,
+        targetMetadata.originalTitle,
+      ].map(normalizeForComparison);
+      if (
+        !evidence ||
+        (evidence.productionYear &&
+          evidence.productionYear !== mapping.targetYear) ||
+        (evidence.tmdbId && evidence.tmdbId !== mapping.targetTmdbId) ||
+        (evidence.originalTitle &&
+          !targetTitles.includes(
+            normalizeForComparison(evidence.originalTitle),
+          )) ||
+        (evidence.runtimeMinutes &&
+          (!targetMetadata.runtime ||
+            Math.abs(evidence.runtimeMinutes - targetMetadata.runtime) > 5)) ||
+        evidence.director ||
+        evidence.directorAlternatives?.length ||
+        evidence.officialTitleAliases?.length ||
+        evidence.youtubeTrailerIds?.length ||
+        evidence.germanTheatricalReleaseDate ||
+        evidence.edition
+      ) {
+        heldShowingIds.push(showing.id);
+        return false;
+      }
+      return true;
     });
     const targetSlots = new Set(
-      target.showings.map(
-        (showing) => `${showing.cinemaId}:${showing.dateTime.toISOString()}`,
+      target.showings.map((showing) =>
+        JSON.stringify([
+          showing.cinemaId,
+          showing.dateTime.toISOString(),
+          showing.providerSessionId,
+        ]),
       ),
     );
     if (
       showings.some((showing) =>
         targetSlots.has(
-          `${showing.cinemaId}:${showing.dateTime.toISOString()}`,
+          JSON.stringify([
+            showing.cinemaId,
+            showing.dateTime.toISOString(),
+            showing.providerSessionId,
+          ]),
         ),
       )
     ) {
@@ -93,12 +138,26 @@ async function repair(client: Pick<typeof db, "movie" | "showing">) {
         sourceMovieId: source.id,
         targetMovieId: target.id,
         showingsToMove: showings.length,
+        showingIdsToMove: showings.map((showing) => showing.id),
+        sourceEvidence: source.showings.map((showing) => ({
+          showingId: showing.id,
+          rawMovieName: showing.rawMovieName,
+          providerSessionId: showing.providerSessionId,
+          evidence: showing.sourceEvidence,
+        })),
+        heldShowingIds,
+        heldReason: heldShowingIds.length
+          ? "source-evidence-review-required"
+          : null,
         sourceNormalizedTitle,
         targetNormalizedTitle: mapping.title,
       }),
     );
 
-    if (apply) {
+    // Hold the entire mapping, including title alias changes, while any source
+    // claim is unresolved. Otherwise the preview could silently relabel a film
+    // whose showings were deliberately retained for review.
+    if (apply && !heldShowingIds.length) {
       await client.showing.updateMany({
         where: {
           movieId: source.id,
@@ -124,15 +183,30 @@ async function repair(client: Pick<typeof db, "movie" | "showing">) {
   }
 }
 
-try {
+export async function runAmbiguousTmdbRepairs(
+  client: Pick<typeof db, "movie" | "showing" | "$transaction"> = db,
+  apply = false,
+) {
   if (apply) {
-    await db.$transaction(repair, { isolationLevel: "Serializable" });
+    await client.$transaction((tx) => repair(tx, true), {
+      isolationLevel: "Serializable",
+    });
   } else {
-    await repair(db);
+    await repair(client, false);
     console.info(
       "No writes performed. Run with --apply after reviewing the mappings.",
     );
   }
-} finally {
-  await db.$disconnect();
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.some((arg) => arg !== "--apply")) {
+    throw new Error("Usage: repair-ambiguous-tmdb-matches.ts [--apply]");
+  }
+  try {
+    await runAmbiguousTmdbRepairs(db, args.includes("--apply"));
+  } finally {
+    await db.$disconnect();
+  }
 }

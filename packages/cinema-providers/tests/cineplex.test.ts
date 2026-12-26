@@ -34,6 +34,13 @@ test("identity evidence: cineplex preserves native film IDs and only director cr
               ],
               screenings: [
                 {
+                  cinema: { id: "another-venue" },
+                  onlineTicketingId: "not-our-ticket",
+                  datetime: "2026-11-05T16:00:00Z",
+                  auditoriumName: "Saal 1",
+                  attributes: [],
+                },
+                {
                   cinema: { id: "identity-test" },
                   onlineTicketingId: "ticket-1",
                   datetime: "2026-11-05T18:00:00Z",
@@ -51,6 +58,8 @@ test("identity evidence: cineplex preserves native film IDs and only director cr
     const catalog = await getCineplexMovies([
       { cinemaId: 42, cineplexCinemaId: "identity-test" },
     ]);
+    expect(catalog.showings).toHaveLength(1);
+    expect(catalog.showings[0]?.providerSessionId).toBe("ticket-1");
     expect(catalog.movies[0]).toMatchObject({
       provider: "Cineplex",
       providerFilmId: "TW92aWU6MjI2MTQ=",
@@ -69,6 +78,26 @@ test("identity evidence: cineplex preserves native film IDs and only director cr
     expect(query).toContain("duration");
     expect(query).toContain("credits(departments: [DIRECTING])");
     expect(query).toContain("fullName");
+    request.mockResolvedValue(
+      Response.json({
+        data: {
+          screenedMovies: [
+            {
+              movie: {
+                title: "Rocky",
+                screenings: [{ cinema: { id: "another-venue" } }],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    const error = await getCineplexMovies([
+      { cinemaId: 42, cineplexCinemaId: "identity-test" },
+    ]).catch((error: unknown) => error);
+    expect(error).toMatchObject({
+      message: "No Cineplex screenings for a requested cinema",
+    });
   } finally {
     request.mockRestore();
   }
@@ -175,6 +204,7 @@ test.each([502, 503, 504])(
           movieName: "Recovered movie",
           provider: "Cineplex",
           providerFilmId: undefined,
+          providerSessionId: "ticket-1",
           dateTime: new Date("2026-11-05T18:00:00Z"),
           bookingUrl: "https://buchung.cineplex.de/checkout/ticket-1init",
           showingAdditionalData: ["Saal 2", "OV"],
@@ -226,7 +256,7 @@ test.each([400, 401, 403, 429, 500])(
   },
 );
 
-test(
+test.skipIf(process.env.RUN_LIVE_PROVIDER_TESTS !== "1")(
   "cineplex: Rundkino Dresden",
   async () => {
     try {

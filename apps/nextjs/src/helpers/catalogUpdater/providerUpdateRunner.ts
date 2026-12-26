@@ -7,13 +7,13 @@ import { db } from "@waslaeuftin/db/client";
 import { providerFetchers } from "@waslaeuftin/helpers/catalogUpdater/providerFetchers";
 import { resolveAndPersistCatalog } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 import { sendPushoverNotification } from "@waslaeuftin/helpers/notifications/sendPushoverNotification";
-import { markCinemasFetched } from "@waslaeuftin/scripts/update-movies/helpers";
 
 export type ProviderUpdateTrigger = "cron" | "manual" | "cli";
 
-// A run that has not reported progress for this long is considered dead
-// (e.g. the process running it was killed) and no longer blocks new runs.
+// batchId is the owner's unguessable token; updatedAt on active rows is its
+// lease. Heartbeats include queued providers, even during a long fetch.
 const STALE_RUN_MS = 30 * 60 * 1000;
+const HEARTBEAT_MS = 60 * 1000;
 
 const ACTIVE_STATUSES = ["QUEUED", "RUNNING"] as const;
 
@@ -23,82 +23,85 @@ const RESOLVE_PHASES = {
   persisting: "PERSISTING",
 } as const satisfies Record<ResolvePhase, string>;
 
-// Only one batch runs per process at a time; survives HMR reloads in dev.
-const globalForRunner = globalThis as unknown as {
-  activeProviderUpdateBatch?: string;
+// Messages/stacks may contain request URLs, credentials, bodies or SQL. Do not
+// persist or forward them, including arbitrary caller-controlled error names.
+export const errorToString = (error: unknown) => {
+  if (error instanceof TypeError) return "TypeError";
+  if (error instanceof RangeError) return "RangeError";
+  if (error instanceof SyntaxError) return "SyntaxError";
+  if (error instanceof Error) return "Error";
+  return "UnknownError";
 };
 
-export const errorToString = (error: unknown) =>
-  error instanceof Error ? (error.stack ?? error.message) : String(error);
+const withReservationLock = <T>(
+  operation: (tx: Prisma.TransactionClient) => Promise<T>,
+) =>
+  db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
+      // Shared by CLI, cron, admin, and heartbeat/lease recovery. The lock is
+      // transaction-scoped, so pooled connections cannot leak ownership.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1464617294, 1)`;
+      return operation(tx);
+    },
+    { maxWait: 5_000, timeout: 10_000 },
+  );
 
 const updateRun = async (
   id: number,
-  data: Prisma.ProviderUpdateRunUpdateInput,
+  data: Prisma.ProviderUpdateRunUpdateManyMutationInput,
 ) => {
   try {
-    await db.providerUpdateRun.update({ where: { id }, data });
+    await db.providerUpdateRun.updateMany({
+      where: { id, status: { in: [...ACTIVE_STATUSES] } },
+      data,
+    });
   } catch (error) {
     // Progress bookkeeping must never fail the actual update.
-    console.warn(`[ProviderUpdate] Could not update run ${id}:`, error);
+    console.warn(
+      `[ProviderUpdate] Could not update run ${id}: ${errorToString(error)}`,
+    );
   }
 };
 
-/**
- * Fails runs that can no longer finish. Runs started by the server (cron or
- * admin page) die with the process, so on boot they are always interrupted.
- * CLI runs live in their own process and are only failed once they go stale.
- */
-export const failInterruptedRuns = async ({
-  serverBoot,
-}: {
-  serverBoot: boolean;
-}) => {
+const failStaleBatches = async (tx: Prisma.TransactionClient) => {
   const staleBefore = new Date(Date.now() - STALE_RUN_MS);
-  const staleRuns = await db.providerUpdateRun.updateMany({
+  const batches = await tx.providerUpdateRun.groupBy({
+    by: ["batchId"],
+    where: { status: { in: [...ACTIVE_STATUSES] } },
+    _max: { updatedAt: true },
+  });
+  const staleBatchIds = batches
+    .filter(
+      (batch) => batch._max.updatedAt && batch._max.updatedAt < staleBefore,
+    )
+    .map((batch) => batch.batchId);
+  if (staleBatchIds.length === 0) return 0;
+  const { count } = await tx.providerUpdateRun.updateMany({
     where: {
       status: { in: [...ACTIVE_STATUSES] },
-      updatedAt: { lt: staleBefore },
+      batchId: { in: staleBatchIds },
     },
     data: {
       status: "FAILED",
-      error: "Abandoned: no progress reported for 30 minutes.",
+      error: "Abandoned: no batch heartbeat for 30 minutes.",
       finishedAt: new Date(),
     },
   });
 
-  const interruptedRuns = serverBoot
-    ? await db.providerUpdateRun.updateMany({
-        where: {
-          status: { in: [...ACTIVE_STATUSES] },
-          trigger: { in: ["cron", "manual"] },
-        },
-        data: {
-          status: "FAILED",
-          error: "Interrupted: the server restarted while this run was active.",
-          finishedAt: new Date(),
-        },
-      })
-    : { count: 0 };
-
-  const failed = staleRuns.count + interruptedRuns.count;
-  if (failed > 0) {
-    await sendPushoverNotification(
-      "Movie Update Interrupted",
-      `${failed} provider update run(s) did not finish and were marked as failed ` +
-        `(${interruptedRuns.count} interrupted by a server restart, ${staleRuns.count} without progress for 30 minutes).`,
-    );
-  }
-
-  return failed;
+  return count;
 };
 
-const findActiveRun = async () => {
-  await failInterruptedRuns({ serverBoot: false });
-  return db.providerUpdateRun.findFirst({
-    where: { status: { in: [...ACTIVE_STATUSES] } },
-    orderBy: { queuedAt: "desc" },
-  });
-};
+// Safe on any instance; startup is deliberately not evidence of abandonment.
+export const failInterruptedRuns = () => withReservationLock(failStaleBatches);
+
+const renewBatchLease = (batchId: string) =>
+  withReservationLock((tx) =>
+    tx.providerUpdateRun.updateMany({
+      where: { batchId, status: { in: [...ACTIVE_STATUSES] } },
+      data: { updatedAt: new Date() },
+    }),
+  );
 
 const selectProviders = (providers?: string[]) => {
   if (!providers || providers.length === 0) return providerFetchers;
@@ -119,7 +122,11 @@ const selectProviders = (providers?: string[]) => {
   return selected;
 };
 
-const executeRun = async (run: ProviderUpdateRun, fetcher: ProviderFetcher) => {
+const executeRun = async (
+  run: ProviderUpdateRun,
+  fetcher: ProviderFetcher,
+  retryUnmatched: boolean,
+) => {
   console.info(`[ProviderUpdate] ${fetcher.name}: starting (run ${run.id})`);
 
   await updateRun(run.id, {
@@ -150,8 +157,13 @@ const executeRun = async (run: ProviderUpdateRun, fetcher: ProviderFetcher) => {
           });
         },
       },
-      { force: run.trigger === "manual" },
+      { force: run.trigger === "manual" || retryUnmatched },
     );
+    // A suspended owner may resume after another instance recovered its lease.
+    // Do not persist its fetched result or resurrect the recovered rows.
+    if ((await renewBatchLease(run.batchId)).count === 0) {
+      throw new Error("Batch lease expired before persistence.");
+    }
     catalog.provider = fetcher.name;
 
     console.info(
@@ -163,10 +175,25 @@ const executeRun = async (run: ProviderUpdateRun, fetcher: ProviderFetcher) => {
       showingsFetched: catalog.showings.length,
     });
 
-    if (catalog.movies.length > 0 || catalog.showings.length > 0) {
+    // Persistence owns freshness and confirmed-empty programme reconciliation.
+    // A failed/held venue must never be stamped fresh by this outer runner.
+    if (
+      catalog.movies.length > 0 ||
+      catalog.showings.length > 0 ||
+      (catalog.fetchedCinemaIds?.length ?? 0) > 0
+    ) {
       const result = await (fetcher.persist ?? resolveAndPersistCatalog)(
         [catalog],
         {
+          retryUnmatched,
+          assertOwner: async (tx) => {
+            // Recovery must wait for the programme transaction to commit.
+            const rows = await tx.$queryRaw<{ id: number }[]>`
+              SELECT id FROM "ProviderUpdateRun"
+              WHERE id = ${run.id} AND "batchId" = ${run.batchId} AND status = 'RUNNING'
+              FOR UPDATE`;
+            if (!rows.length) throw new Error("Lost provider run ownership");
+          },
           onPhase: (phase, total) =>
             updateRun(run.id, {
               phase: RESOLVE_PHASES[phase],
@@ -183,10 +210,17 @@ const executeRun = async (run: ProviderUpdateRun, fetcher: ProviderFetcher) => {
         tmdbMatched: result.tmdbMatched,
         tmdbUnmatched: result.tmdbUnmatched,
       });
+      if (result.heldShowings) throw new Error("Programme held for review");
     }
 
-    await markCinemasFetched(catalog.fetchedCinemaIds ?? []);
-
+    cinemasFailed = Math.max(
+      cinemasFailed,
+      catalog.failedCinemaIds?.length ?? 0,
+    );
+    if (cinemasFailed > 0) {
+      await updateRun(run.id, { cinemasFailed });
+      throw new Error("Incomplete provider fetch");
+    }
     await updateRun(run.id, {
       status: "SUCCEEDED",
       phase: "DONE",
@@ -196,7 +230,9 @@ const executeRun = async (run: ProviderUpdateRun, fetcher: ProviderFetcher) => {
     return true;
   } catch (error) {
     const errorOutput = errorToString(error);
-    console.error(`[ProviderUpdate] ${fetcher.name}: failed`, error);
+    console.error(
+      `[ProviderUpdate] ${fetcher.name}, run ${run.id}: ${errorOutput}`,
+    );
 
     await updateRun(run.id, {
       status: "FAILED",
@@ -205,35 +241,57 @@ const executeRun = async (run: ProviderUpdateRun, fetcher: ProviderFetcher) => {
     });
     await sendPushoverNotification(
       "Movie Update Failed",
-      `Provider update failed: ${fetcher.name}\nOutput:\n${errorOutput}`,
+      `Provider ${fetcher.name}, run ${run.id}: ${errorOutput}`,
     );
     return false;
   }
 };
 
-const createBatch = async (
+const reserveBatch = async (
   fetchers: ProviderFetcher[],
   trigger: ProviderUpdateTrigger,
-) => {
-  const batchId = randomUUID();
-  const runs = await db.providerUpdateRun.createManyAndReturn({
-    data: fetchers.map((fetcher) => ({
-      batchId,
-      provider: fetcher.name,
-      trigger,
-    })),
-  });
+) =>
+  withReservationLock(async (tx) => {
+    await failStaleBatches(tx);
+    const activeRun = await tx.providerUpdateRun.findFirst({
+      where: { status: { in: [...ACTIVE_STATUSES] } },
+      orderBy: { queuedAt: "desc" },
+    });
+    if (activeRun) return null;
+    const batchId = randomUUID();
+    const runs = await tx.providerUpdateRun.createManyAndReturn({
+      data: fetchers.map((fetcher) => ({
+        batchId,
+        provider: fetcher.name,
+        trigger,
+      })),
+    });
 
-  return { batchId, runs };
-};
+    return { batchId, runs };
+  });
 
 const executeBatch = async (
   batchId: string,
   runs: ProviderUpdateRun[],
   fetchers: ProviderFetcher[],
+  retryUnmatched = false,
 ) => {
-  globalForRunner.activeProviderUpdateBatch = batchId;
   const failedProviders: string[] = [];
+  let heartbeatPending: Promise<unknown> | undefined;
+  const heartbeat = () => {
+    if (heartbeatPending) return;
+    heartbeatPending = renewBatchLease(batchId)
+      .catch((error: unknown) => {
+        console.warn(
+          `[ProviderUpdate] Batch ${batchId} heartbeat: ${errorToString(error)}`,
+        );
+      })
+      .finally(() => {
+        heartbeatPending = undefined;
+      });
+  };
+  const heartbeatTimer = setInterval(heartbeat, HEARTBEAT_MS);
+  heartbeatTimer.unref();
 
   try {
     console.info(
@@ -244,7 +302,7 @@ const executeBatch = async (
       const run = runs.find((r) => r.provider === fetcher.name);
       if (!run) continue;
 
-      const succeeded = await executeRun(run, fetcher);
+      const succeeded = await executeRun(run, fetcher, retryUnmatched);
       if (!succeeded) failedProviders.push(fetcher.name);
     }
 
@@ -254,6 +312,8 @@ const executeBatch = async (
         : `[ProviderUpdate] Batch ${batchId} finished successfully`,
     );
   } finally {
+    clearInterval(heartbeatTimer);
+    await heartbeatPending;
     // Anything still queued (e.g. an unexpected throw) must not stay active.
     await db.providerUpdateRun
       .updateMany({
@@ -265,9 +325,10 @@ const executeBatch = async (
         },
       })
       .catch((error: unknown) =>
-        console.warn("[ProviderUpdate] Could not close batch:", error),
+        console.warn(
+          `[ProviderUpdate] Could not close batch ${batchId}: ${errorToString(error)}`,
+        ),
       );
-    globalForRunner.activeProviderUpdateBatch = undefined;
   }
 
   return { batchId, failedProviders };
@@ -287,35 +348,16 @@ export const startProviderUpdates = async ({
   providers?: string[];
   trigger: Exclude<ProviderUpdateTrigger, "cli">;
 }): Promise<StartProviderUpdatesResult> => {
-  if (globalForRunner.activeProviderUpdateBatch) {
+  const fetchers = selectProviders(providers);
+  const batch = await reserveBatch(fetchers, trigger);
+  if (!batch)
     return { started: false, reason: "An update is already running." };
-  }
-
-  // Claim the lock before the first await so a second call can't slip in.
-  globalForRunner.activeProviderUpdateBatch = "starting";
-
-  let batch: Awaited<ReturnType<typeof createBatch>>;
-  let fetchers: ProviderFetcher[];
-  try {
-    const activeRun = await findActiveRun();
-    if (activeRun) {
-      globalForRunner.activeProviderUpdateBatch = undefined;
-      return {
-        started: false,
-        reason: `An update is already running (${activeRun.provider}, run ${activeRun.id}).`,
-      };
-    }
-
-    fetchers = selectProviders(providers);
-    batch = await createBatch(fetchers, trigger);
-  } catch (error) {
-    globalForRunner.activeProviderUpdateBatch = undefined;
-    throw error;
-  }
 
   const { batchId, runs } = batch;
   void executeBatch(batchId, runs, fetchers).catch(async (error: unknown) => {
-    console.error(`[ProviderUpdate] Batch ${batchId} crashed:`, error);
+    console.error(
+      `[ProviderUpdate] Batch ${batchId} crashed: ${errorToString(error)}`,
+    );
     await sendPushoverNotification(
       "Movie Update Crashed",
       `Update batch ${batchId} crashed:\n${errorToString(error)}`,
@@ -331,17 +373,14 @@ export const startProviderUpdates = async ({
  */
 export const runProviderUpdates = async ({
   providers,
+  retryUnmatched,
 }: {
   providers?: string[];
+  retryUnmatched?: boolean;
 }) => {
-  const activeRun = await findActiveRun();
-  if (activeRun) {
-    throw new Error(
-      `An update is already running (${activeRun.provider}, run ${activeRun.id}).`,
-    );
-  }
-
   const fetchers = selectProviders(providers);
-  const { batchId, runs } = await createBatch(fetchers, "cli");
-  return executeBatch(batchId, runs, fetchers);
+  const batch = await reserveBatch(fetchers, "cli");
+  if (!batch) throw new Error("An update is already running.");
+  const { batchId, runs } = batch;
+  return executeBatch(batchId, runs, fetchers, retryUnmatched);
 };

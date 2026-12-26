@@ -23,7 +23,7 @@ import { TmdbMovieSearchResult } from "@waslaeuftin/types/TmdbMovieSearchResult"
 import { TmdbScoredMatch } from "@waslaeuftin/types/TmdbScoredMatch";
 import { MovieIdentityEvidenceSchema } from "@waslaeuftin/validators";
 
-export const MOVIE_MATCHER_VERSION = 11;
+export const MOVIE_MATCHER_VERSION = 12;
 
 // ─── TMDB matcher ───────────────────────────────────────────────────────────
 export class TmdbMovieMatcher {
@@ -414,9 +414,9 @@ export class TmdbMovieMatcher {
     }
 
     for (const { query, result } of results) {
-      const topResults = result.results.slice(0, 7);
-
-      for (const movieResult of topResults) {
+      // A same-title remake anywhere on the page can make the match ambiguous.
+      // Limit expensive alias retrieval below, never identity discovery.
+      for (const movieResult of result.results) {
         if (performance) {
           const candidatePerformance = getScreenedPerformance(
             `${movieResult.title} ${movieResult.original_title}`,

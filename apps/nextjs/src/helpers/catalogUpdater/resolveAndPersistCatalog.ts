@@ -4,6 +4,7 @@ import type {
   ProviderCatalog,
   RawProviderMovie,
 } from "@waslaeuftin/cinema-providers/server";
+import type { Prisma } from "@waslaeuftin/db";
 import type { TmdbMatchEvaluation } from "@waslaeuftin/types/TmdbMatchEvaluation";
 import {
   classifySneakTitle,
@@ -12,11 +13,9 @@ import {
   normalizePrefix,
   prepareMovieTitle,
 } from "@waslaeuftin/core";
-import { Prisma } from "@waslaeuftin/db";
 import { db } from "@waslaeuftin/db/client";
 import { env } from "@waslaeuftin/env";
-import { noNativeCinemaProvider } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
-import { assertBucketAccessible } from "@waslaeuftin/helpers/fileStorage/assertBucketAccessible";
+import { persistProviderShowings } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
 import { createS3Client } from "@waslaeuftin/helpers/fileStorage/createS3Client";
 import { POSTER_UPLOAD_CONCURRENCY } from "@waslaeuftin/helpers/fileStorage/posterUploadConcurrency";
 import { uploadTmdbPosterToS3 } from "@waslaeuftin/helpers/fileStorage/uploadTmdbPosterToS3";
@@ -80,6 +79,8 @@ const createResolvedMovie = (
 export type ResolvePhase = "matching" | "tmdb" | "persisting";
 
 export type ResolveProgressReporter = {
+  assertOwner?: (tx: Prisma.TransactionClient) => Promise<void>;
+  retryUnmatched?: boolean;
   onPhase: (phase: ResolvePhase, total: number) => Promise<void> | void;
   onProgress: (done: number) => Promise<void> | void;
 };
@@ -89,11 +90,11 @@ export const resolveAndPersistCatalog = async (
   progress?: ResolveProgressReporter,
   persistShowings?: (
     showings: Prisma.ShowingCreateManyInput[],
+    activeCatalogs: ProviderCatalog[],
   ) => Promise<number>,
 ) => {
   const sources = new Map<string, RawProviderMovie>();
   const allShowings: ProviderCatalog["showings"] = [];
-  const allMovies: ProviderCatalog["movies"] = [];
 
   for (const catalog of catalogs) {
     const movies = catalog.movies.map((movie) => ({
@@ -103,7 +104,6 @@ export const resolveAndPersistCatalog = async (
     }));
     const moviesBySourceTitle = new Map<string, typeof movies>();
     for (const movie of movies) {
-      allMovies.push(movie);
       sources.set(sourceKeyFor(movie), movie);
       const key = JSON.stringify([movie.cinemaId, movie.provider, movie.name]);
       const group = moviesBySourceTitle.get(key) ?? [];
@@ -155,9 +155,29 @@ export const resolveAndPersistCatalog = async (
     `[Resolver] Resolving ${sourceKeys.length} source identities from ${allShowings.length} showings`,
   );
 
-  // ─── Phase 1: Load all existing movies from database ────────────────────
+  // Load only identities previously used by these source titles/venues.
+  const lookupStarted = performance.now();
+  const lookupHeap = process.memoryUsage().heapUsed;
   console.info(`[Resolver] Loading existing movies from database...`);
   const dbMovies = await db.movie.findMany({
+    where: {
+      showings: {
+        some: {
+          cinemaId: {
+            in: [
+              ...new Set(
+                [...sources.values()].map((source) => source.cinemaId),
+              ),
+            ],
+          },
+          rawMovieName: {
+            in: [
+              ...new Set([...sources.values()].map((source) => source.name)),
+            ],
+          },
+        },
+      },
+    },
     select: {
       id: true,
       canonicalKey: true,
@@ -174,9 +194,6 @@ export const resolveAndPersistCatalog = async (
   // Build lookup maps for database movies
   const dbMovieByTmdbId = new Map<number, (typeof dbMovies)[number]>();
   const dbMovieById = new Map(dbMovies.map((movie) => [movie.id, movie]));
-  // ⚡ Bolt Optimization: Replaced `.filter().map()` with a single `for...of` loop.
-  // This avoids intermediate array allocations and improves processing speed by ~2x
-  // when mapping thousands of database movies into lookup maps.
   for (const movie of dbMovies) {
     if (movie.tmdbMovieId) {
       dbMovieByTmdbId.set(movie.tmdbMovieId, movie);
@@ -190,8 +207,9 @@ export const resolveAndPersistCatalog = async (
           ...new Set([...sources.values()].map((source) => source.cinemaId)),
         ],
       },
-      matcherVersion: MOVIE_MATCHER_VERSION,
-      matchEvaluatedAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+      rawMovieName: {
+        in: [...new Set([...sources.values()].map((source) => source.name))],
+      },
     },
     orderBy: { matchEvaluatedAt: "desc" },
     select: {
@@ -214,6 +232,15 @@ export const resolveAndPersistCatalog = async (
       evaluatedAt: Date;
     }
   >();
+  const confirmedSources = new Map<
+    string,
+    {
+      movie: (typeof dbMovies)[number] | undefined;
+      evaluation: TmdbMatchEvaluation;
+      evaluatedAt: Date;
+      matcherVersion: number | null;
+    }
+  >();
   for (const row of cacheRows) {
     const evidence = MovieIdentityEvidenceSchema.safeParse(
       row.sourceEvidence ?? {},
@@ -223,18 +250,10 @@ export const resolveAndPersistCatalog = async (
     if (
       !evidence.success ||
       !evaluation.success ||
-      !movie ||
       !row.matchEvaluatedAt ||
-      row.matcherVersion !== MOVIE_MATCHER_VERSION ||
-      evaluation.data.threshold !== env.TMDB_MIN_CONFIDENCE_SCORE ||
-      evaluation.data.requestedTitle !== row.rawMovieName ||
-      (evaluation.data.acceptedCandidate?.tmdbMovieId ?? null) !==
-        movie.tmdbMovieId
+      evaluation.data.requestedTitle !== row.rawMovieName
     )
       continue;
-    const maxAge =
-      (evaluation.data.acceptedCandidate ? 7 : 1) * 24 * 60 * 60 * 1000;
-    if (Date.now() - row.matchEvaluatedAt.getTime() > maxAge) continue;
     const key = sourceKeyFor({
       cinemaId: row.cinemaId,
       name: row.rawMovieName,
@@ -242,16 +261,46 @@ export const resolveAndPersistCatalog = async (
       providerFilmId: row.providerFilmId ?? undefined,
       evidence: evidence.data,
     });
-    if (!cachedSources.has(key))
-      cachedSources.set(key, {
-        movie,
+    const previous = confirmedSources.get(key);
+    if (
+      !previous ||
+      row.matchEvaluatedAt > previous.evaluatedAt ||
+      (row.matchEvaluatedAt.getTime() === previous.evaluatedAt.getTime() &&
+        !evaluation.data.acceptedCandidate)
+    )
+      confirmedSources.set(key, {
+        movie:
+          (evaluation.data.acceptedCandidate?.tmdbMovieId ?? null) ===
+          movie?.tmdbMovieId
+            ? movie
+            : undefined,
         evaluation: evaluation.data,
         evaluatedAt: row.matchEvaluatedAt,
+        matcherVersion: row.matcherVersion,
       });
+  }
+  // Select the latest valid decision before applying TTL/version rules. In
+  // particular, an expired negative must still veto an older positive fallback.
+  for (const [key, decision] of confirmedSources) {
+    const maxAge =
+      (decision.evaluation.acceptedCandidate ? 7 : 1) * 24 * 60 * 60 * 1000;
+    if (
+      !decision.movie ||
+      decision.matcherVersion !== MOVIE_MATCHER_VERSION ||
+      decision.evaluation.threshold !== env.TMDB_MIN_CONFIDENCE_SCORE ||
+      Date.now() - decision.evaluatedAt.getTime() > maxAge
+    )
+      continue;
+    cachedSources.set(key, { ...decision, movie: decision.movie });
   }
 
   console.info(
     `[Resolver] Loaded ${dbMovies.length} existing movies from database`,
+    {
+      cacheRows: cacheRows.length,
+      lookupMs: Math.round(performance.now() - lookupStarted),
+      heapDeltaBytes: process.memoryUsage().heapUsed - lookupHeap,
+    },
   );
 
   // ─── Phase 2: Match raw titles to existing database movies or mark as new ──
@@ -260,15 +309,17 @@ export const resolveAndPersistCatalog = async (
   const normalizedPrefix = normalizePrefix(env.S3_MOVIE_COVERS_PREFIX);
   const uploadedPosterCache = new Map<string, Promise<UploadedCover>>();
 
-  await assertBucketAccessible(s3Client);
-
   // Map: provider/cinema/film/evidence context -> ResolvedMovie
   const resolutionBySourceKey = new Map<string, ResolvedMovie>();
   // Map: canonicalKey -> ResolvedMovie (deduplicated)
   const canonicalMovieMap = new Map<string, ResolvedMovie>();
   const decisions = new Map<
     string,
-    { evaluation: TmdbMatchEvaluation; evaluatedAt: Date }
+    {
+      evaluation: TmdbMatchEvaluation;
+      evaluatedAt: Date;
+      matcherVersion?: number | null;
+    }
   >();
 
   // Track which movies need TMDB data
@@ -312,6 +363,7 @@ export const resolveAndPersistCatalog = async (
 
   let tmdbMatched = 0;
   let tmdbUnmatched = 0;
+  const deferredCinemaIds = new Set<number>();
 
   console.info(`[Resolver] Phase 2: Matching raw titles to database movies...`);
   await progress?.onPhase("matching", sourceKeys.length);
@@ -341,7 +393,9 @@ export const resolveAndPersistCatalog = async (
     const cached = cachedSources.get(sourceKey);
     if (
       cached &&
-      (!cached.evaluation.acceptedCandidate || cached.movie.coverUrl)
+      (cached.evaluation.acceptedCandidate
+        ? cached.movie.coverUrl
+        : !progress?.retryUnmatched)
     ) {
       const resolved = createResolvedMovie(cached.movie);
       resolutionBySourceKey.set(sourceKey, resolved);
@@ -404,6 +458,25 @@ export const resolveAndPersistCatalog = async (
     await progress?.onProgress(allEvaluationResults.length);
   }
 
+  // Fetch accepted TMDB keys together instead of loading the entire movie table.
+  const acceptedIds = [
+    ...new Set(
+      allEvaluationResults.flatMap((result) =>
+        result.status === "fulfilled" &&
+        result.value.evaluation.acceptedCandidate
+          ? [result.value.evaluation.acceptedCandidate.tmdbMovieId]
+          : [],
+      ),
+    ),
+  ];
+  if (acceptedIds.length) {
+    const matchedMovies = await db.movie.findMany({
+      where: { tmdbMovieId: { in: acceptedIds } },
+    });
+    for (const movie of matchedMovies)
+      if (movie.tmdbMovieId) dbMovieByTmdbId.set(movie.tmdbMovieId, movie);
+  }
+
   // Phase 3b: Start poster uploads for new TMDB matches in parallel; the
   // sequential processing below only awaits them.
   const posterUploadQueue = new RateLimitedQueue(POSTER_UPLOAD_CONCURRENCY, 0);
@@ -433,10 +506,9 @@ export const resolveAndPersistCatalog = async (
             uploadedPosterCache,
           ),
         )
-        .catch((error: unknown) => {
+        .catch(() => {
           console.warn(
-            `[Resolver]   → Warning: Could not upload poster for ${match.tmdbMovieId}:`,
-            error,
+            `[Resolver] Could not upload poster for ${match.tmdbMovieId}`,
           );
           return null;
         }),
@@ -451,11 +523,31 @@ export const resolveAndPersistCatalog = async (
 
     if (evaluationResult.status === "rejected") {
       console.warn(
-        `[Resolver] [${index + 1}/${allEvaluationResults.length}] TMDB evaluation failed for "${rawTitle}":`,
-        evaluationResult.reason,
+        `[Resolver] [${index + 1}/${allEvaluationResults.length}] TMDB evaluation failed for "${rawTitle}"`,
       );
-      resolveWithFallback(sourceKey);
-      tmdbUnmatched++;
+      const confirmed = confirmedSources.get(sourceKey);
+      if (!confirmed?.movie || !confirmed.evaluation.acceptedCandidate) {
+        if (
+          persistShowings ||
+          catalogs.some((catalog) => catalog.cinemaSourceKeys)
+        ) {
+          deferredCinemaIds.add(source.cinemaId);
+          continue;
+        }
+        // Legacy append-only callers cannot withdraw or replace an identity.
+        resolveWithFallback(sourceKey);
+        tmdbUnmatched++;
+        continue;
+      }
+      const resolved = createResolvedMovie(confirmed.movie);
+      resolutionBySourceKey.set(sourceKey, resolved);
+      canonicalMovieMap.set(resolved.canonicalKey, resolved);
+      decisions.set(sourceKey, {
+        evaluation: confirmed.evaluation,
+        evaluatedAt: confirmed.evaluatedAt,
+        matcherVersion: confirmed.matcherVersion,
+      });
+      tmdbMatched++;
       continue;
     }
 
@@ -476,7 +568,7 @@ export const resolveAndPersistCatalog = async (
       const match = evaluation.acceptedCandidate;
 
       // ─── Phase 3d: Re-check against database with TMDB ID ─────────────────
-      let dbMatchByTmbd = dbMovieByTmdbId.get(match.tmdbMovieId);
+      const dbMatchByTmbd = dbMovieByTmdbId.get(match.tmdbMovieId);
 
       if (dbMatchByTmbd) {
         // TMDB ID already exists in database
@@ -518,10 +610,9 @@ export const resolveAndPersistCatalog = async (
         const details = await fetchTmdbMovieDetails(match.tmdbMovieId);
         await upsertTmdbMetadata(details);
         tmdbMetadataStored = true;
-      } catch (error) {
+      } catch {
         console.warn(
-          `[Resolver]   → Warning: Could not fetch/store TMDB metadata for ${match.tmdbMovieId}:`,
-          error,
+          `[Resolver] Could not fetch/store TMDB metadata for ${match.tmdbMovieId}`,
         );
       }
 
@@ -580,13 +671,50 @@ export const resolveAndPersistCatalog = async (
   console.info(`[Resolver] Phase 4: Writing to database...`);
   await progress?.onPhase("persisting", 0);
 
-  // Upsert all canonical movies. Keep these outside a transaction: each upsert
-  // is idempotent, and the inserted IDs are only used for the later createMany.
-  // A batch transaction adds a timeout failure mode under load without giving
-  // us useful atomicity across the catalog update.
+  // A failed identity makes only its cinema incomplete. Remove its coverage and
+  // freshness from the same catalogs the runner inspects after persistence.
+  for (const catalog of catalogs) {
+    const affected = new Set([
+      ...(catalog.fetchedCinemaIds ?? []),
+      ...catalog.movies.map((movie) => movie.cinemaId),
+      ...catalog.showings.map((showing) => showing.cinemaId),
+    ]);
+    const failed = [...deferredCinemaIds].filter((id) => affected.has(id));
+    if (!failed.length) continue;
+    catalog.failedCinemaIds = [
+      ...new Set([...(catalog.failedCinemaIds ?? []), ...failed]),
+    ];
+    catalog.fetchedCinemaIds = catalog.fetchedCinemaIds?.filter(
+      (id) => !deferredCinemaIds.has(id),
+    );
+    catalog.completeCinemaPrograms = catalog.completeCinemaPrograms?.filter(
+      (window) => !deferredCinemaIds.has(window.cinemaId),
+    );
+  }
+  const activeCatalogs = catalogs.map((catalog) => ({
+    ...catalog,
+    movies: catalog.movies.filter(
+      (movie) => !deferredCinemaIds.has(movie.cinemaId),
+    ),
+    showings: catalog.showings.filter(
+      (showing) => !deferredCinemaIds.has(showing.cinemaId),
+    ),
+  }));
+  const activeShowings = allShowings.filter(
+    (showing) => !deferredCinemaIds.has(showing.cinemaId),
+  );
+  const activeKeys = new Set(
+    [...sources].flatMap(([key, source]) =>
+      deferredCinemaIds.has(source.cinemaId)
+        ? []
+        : [resolutionBySourceKey.get(key)?.canonicalKey],
+    ),
+  );
+  for (const key of canonicalMovieMap.keys())
+    if (!activeKeys.has(key)) canonicalMovieMap.delete(key);
+
   const movieIdByCanonicalKey = new Map<string, number>();
   const canonicalMoviesList = Array.from(canonicalMovieMap.values());
-  const upsertedMovies: { id: number; canonicalKey: string }[] = [];
   const BATCH_SIZE_UPSERT = 10;
   const requestedTmdbMovieIds = Array.from(
     new Set(
@@ -609,52 +737,57 @@ export const resolveAndPersistCatalog = async (
 
   for (let i = 0; i < canonicalMoviesList.length; i += BATCH_SIZE_UPSERT) {
     const batch = canonicalMoviesList.slice(i, i + BATCH_SIZE_UPSERT);
-    const upsertPromises = batch.map((canonicalMovie) => {
-      const tmdbMovieId =
-        canonicalMovie.tmdbMovieId === null ||
-        storedTmdbMovieIds.has(canonicalMovie.tmdbMovieId)
-          ? canonicalMovie.tmdbMovieId
-          : null;
+    const writeBatch = async (tx: Prisma.TransactionClient) => {
+      await progress?.assertOwner?.(tx);
+      return Promise.all(
+        batch.map((canonicalMovie) => {
+          const tmdbMovieId =
+            canonicalMovie.tmdbMovieId === null ||
+            storedTmdbMovieIds.has(canonicalMovie.tmdbMovieId)
+              ? canonicalMovie.tmdbMovieId
+              : null;
 
-      if (canonicalMovie.tmdbMovieId !== null && tmdbMovieId === null) {
-        console.warn(
-          `[Resolver]   → Warning: TMDB metadata ${canonicalMovie.tmdbMovieId} is missing; storing movie without TMDB foreign key`,
-        );
-      }
+          if (canonicalMovie.tmdbMovieId !== null && tmdbMovieId === null) {
+            console.warn(
+              `[Resolver]   → Warning: TMDB metadata ${canonicalMovie.tmdbMovieId} is missing; storing movie without TMDB foreign key`,
+            );
+          }
 
-      return db.movie.upsert({
-        where: { canonicalKey: canonicalMovie.canonicalKey },
-        update: {
-          name: canonicalMovie.name,
-          normalizedTitle: canonicalMovie.normalizedTitle,
-          coverUrl: canonicalMovie.coverUrl,
-          coverStorageKey: canonicalMovie.coverStorageKey,
-          coverConfidence: canonicalMovie.coverConfidence,
-          tmdbMovieId,
-          tmdbSearchFailedOn: canonicalMovie.tmdbSearchFailedOn,
-        },
-        create: {
-          canonicalKey: canonicalMovie.canonicalKey,
-          name: canonicalMovie.name,
-          normalizedTitle: canonicalMovie.normalizedTitle,
-          coverUrl: canonicalMovie.coverUrl,
-          coverStorageKey: canonicalMovie.coverStorageKey,
-          coverConfidence: canonicalMovie.coverConfidence,
-          tmdbMovieId,
-          tmdbSearchFailedOn: canonicalMovie.tmdbSearchFailedOn,
-        },
-        select: { id: true, canonicalKey: true },
-      });
-    });
+          return tx.movie.upsert({
+            where: { canonicalKey: canonicalMovie.canonicalKey },
+            update: {
+              name: canonicalMovie.name,
+              normalizedTitle: canonicalMovie.normalizedTitle,
+              // A source-local lookup can miss an existing film at another cinema.
+              // Unavailable enrichment must not clear its poster or TMDB relation.
+              coverUrl: canonicalMovie.coverUrl ?? undefined,
+              coverStorageKey: canonicalMovie.coverStorageKey ?? undefined,
+              coverConfidence: canonicalMovie.coverConfidence ?? undefined,
+              tmdbMovieId: tmdbMovieId ?? undefined,
+              tmdbSearchFailedOn: canonicalMovie.tmdbSearchFailedOn,
+            },
+            create: {
+              canonicalKey: canonicalMovie.canonicalKey,
+              name: canonicalMovie.name,
+              normalizedTitle: canonicalMovie.normalizedTitle,
+              coverUrl: canonicalMovie.coverUrl,
+              coverStorageKey: canonicalMovie.coverStorageKey,
+              coverConfidence: canonicalMovie.coverConfidence,
+              tmdbMovieId,
+              tmdbSearchFailedOn: canonicalMovie.tmdbSearchFailedOn,
+            },
+            select: { id: true, canonicalKey: true },
+          });
+        }),
+      );
+    };
 
-    const batchResult = await Promise.all(upsertPromises);
+    const batchResult = progress?.assertOwner
+      ? await db.$transaction(writeBatch)
+      : await writeBatch(db);
     for (const movie of batchResult) {
-      upsertedMovies.push(movie);
+      movieIdByCanonicalKey.set(movie.canonicalKey, movie.id);
     }
-  }
-
-  for (const movie of upsertedMovies) {
-    movieIdByCanonicalKey.set(movie.canonicalKey, movie.id);
   }
 
   console.info(
@@ -662,12 +795,9 @@ export const resolveAndPersistCatalog = async (
   );
 
   // Create all showings
-  // ⚡ Bolt Optimization: Combined `.map().filter()` into a single `for...of` loop.
-  // This eliminates intermediate array allocations, reducing garbage collection
-  // overhead and improving performance by ~35% when processing thousands of showings.
   const showingData: Prisma.ShowingCreateManyInput[] = [];
 
-  for (const showing of allShowings) {
+  for (const showing of activeShowings) {
     const sourceKey = sourceKeyFor({ ...showing, name: showing.movieName });
     const resolved = resolutionBySourceKey.get(sourceKey);
     if (!resolved) {
@@ -729,189 +859,35 @@ export const resolveAndPersistCatalog = async (
           ) as Prisma.InputJsonObject)
         : undefined,
       sourceEvidence: showing.evidence ?? {},
-      matcherVersion: decision ? MOVIE_MATCHER_VERSION : null,
+      matcherVersion: decision
+        ? decision.matcherVersion === undefined
+          ? MOVIE_MATCHER_VERSION
+          : decision.matcherVersion
+        : null,
       matchEvaluatedAt: decision?.evaluatedAt ?? null,
       matchEvaluation: decision?.evaluation,
     });
   }
 
-  // createMany in batches of 1000, skipping duplicates
-  const BATCH_SIZE = 1000;
   let createdCount = 0;
   let heldShowings = 0;
   if (persistShowings) {
-    if (showingData.length !== allShowings.length) {
+    if (showingData.length !== activeShowings.length) {
       throw new Error(
         "Cannot replace a cinema catalog with unresolved showings",
       );
     }
-    createdCount = await persistShowings(showingData);
+    createdCount = await persistShowings(showingData, activeCatalogs);
   } else {
-    const admittedShowings: typeof showingData = [];
-    for (let i = 0; i < showingData.length; i += BATCH_SIZE) {
-      const batch = showingData.slice(i, i + BATCH_SIZE);
-      const result = await db.$transaction(async (tx) => {
-        // Serialize the source-slot check and insert across importer processes.
-        // movieId-dependent uniqueness alone cannot guard identity changes.
-        const cinemaIds = [...new Set(batch.map((row) => row.cinemaId))];
-        await tx.$queryRaw`
-          SELECT "id" FROM "Cinema"
-          WHERE "id" IN (${Prisma.join(cinemaIds)}) ORDER BY "id" FOR UPDATE
-        `;
-        const kinoheldIds = [
-          ...new Set(
-            batch
-              .filter((row) => row.sourceProvider === "KinoHeld")
-              .map((row) => row.cinemaId),
-          ),
-        ];
-        if (
-          kinoheldIds.length &&
-          (await tx.cinema.count({
-            where: {
-              id: { in: kinoheldIds },
-              comtradaCineOrderMetadataId: null,
-              ...noNativeCinemaProvider,
-            },
-          })) !== kinoheldIds.length
-        )
-          throw new Error(
-            "Kinoheld cinema switched to a native provider during refresh",
-          );
-        const occupied = await tx.showing.findMany({
-          where: {
-            OR: batch.map((row) => ({
-              cinemaId: row.cinemaId,
-              dateTime: row.dateTime,
-            })),
-          },
-          select: {
-            cinemaId: true,
-            movieId: true,
-            isListed: true,
-            dateTime: true,
-            rawMovieName: true,
-            sourceProvider: true,
-            providerFilmId: true,
-          },
-        });
-        const slots = new Map<string, typeof batch>();
-        for (const row of occupied) {
-          const key = `${row.cinemaId}:${row.dateTime.toISOString()}`;
-          const group = slots.get(key) ?? [];
-          group.push(row);
-          slots.set(key, group);
-        }
-        const admitted = batch.filter((row) => {
-          const key = `${row.cinemaId}:${new Date(row.dateTime).toISOString()}`;
-          const group = slots.get(key) ?? [];
-          const conflict = group.find((existing) => {
-            if (existing.isListed === false) return false;
-            if (existing.movieId === row.movieId) return false;
-            const sameProvider = existing.sourceProvider === row.sourceProvider;
-            if (
-              sameProvider &&
-              existing.providerFilmId &&
-              row.providerFilmId &&
-              existing.providerFilmId !== row.providerFilmId
-            )
-              return false; // Two established provider films may share a title.
-            return (
-              existing.rawMovieName === row.rawMovieName ||
-              (sameProvider &&
-                Boolean(row.providerFilmId) &&
-                existing.providerFilmId === row.providerFilmId)
-            );
-          });
-          if (conflict) {
-            heldShowings++;
-            console.warn("[Resolver] Holding source-slot identity change", {
-              cinemaId: row.cinemaId,
-              dateTime: row.dateTime,
-              rawMovieName: row.rawMovieName,
-              sourceProvider: row.sourceProvider,
-              providerFilmId: row.providerFilmId,
-              storedMovieId: conflict.movieId,
-              proposedMovieId: row.movieId,
-            });
-            return false;
-          }
-          group.push(row);
-          slots.set(key, group);
-          return true;
-        });
-        const inserted = await tx.showing.createMany({
-          data: admitted,
-          skipDuplicates: true,
-        });
-        // An exact slot can reappear without a new matcher decision (e.g. HTTP failure).
-        // Reactivation must not depend on decision stamping or change its identity.
-        if (admitted.length > 0) {
-          await tx.showing.updateMany({
-            where: {
-              isListed: false,
-              OR: admitted.map((row) => ({
-                cinemaId: row.cinemaId,
-                movieId: row.movieId,
-                dateTime: row.dateTime,
-              })),
-            },
-            data: { isListed: true },
-          });
-        }
-        return { count: inserted.count, admitted };
-      });
-      createdCount += result.count;
-      admittedShowings.push(...result.admitted);
-    }
-    // Stamp repeated source contexts without moving or deleting existing showings.
-    // Failed HTTP evaluations have no fresh decision and must remain retryable.
-    const groups = new Map<string, typeof showingData>();
-    for (const showing of admittedShowings) {
-      const key = JSON.stringify([
-        showing.cinemaId,
-        showing.movieId,
-        showing.rawMovieName,
-        showing.sourceProvider,
-        showing.providerFilmId,
-        showing.sourceEvidence,
-      ]);
-      if (!showing.matchEvaluatedAt) continue;
-      const group = groups.get(key) ?? [];
-      group.push(showing);
-      groups.set(key, group);
-    }
-    for (const group of groups.values()) {
-      const showing = group[0]!;
-      await db.showing.updateMany({
-        where: {
-          cinemaId: showing.cinemaId,
-          movieId: showing.movieId,
-          rawMovieName: showing.rawMovieName,
-          dateTime: { in: group.map((row) => new Date(row.dateTime)) },
-          OR: [
-            {
-              sourceProvider: showing.sourceProvider,
-              providerFilmId: showing.providerFilmId,
-            },
-            {
-              sourceProvider: null,
-              providerFilmId: null,
-              sourceEvidence: { equals: Prisma.DbNull },
-              matcherVersion: null,
-            },
-          ],
-        },
-        data: {
-          sourceProvider: showing.sourceProvider,
-          providerFilmId: showing.providerFilmId,
-          sourceEvidence: showing.sourceEvidence,
-          matcherVersion: showing.matcherVersion,
-          matchEvaluatedAt: showing.matchEvaluatedAt,
-          matchEvaluation: showing.matchEvaluation,
-        },
-      });
-    }
+    if (showingData.length !== activeShowings.length)
+      throw new Error("Cannot refresh an unresolved cinema programme");
+    const result = await persistProviderShowings(
+      activeCatalogs,
+      showingData,
+      progress?.assertOwner,
+    );
+    createdCount = result.createdCount;
+    heldShowings = result.heldShowings;
   }
 
   console.info(

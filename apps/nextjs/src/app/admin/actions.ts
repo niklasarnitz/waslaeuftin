@@ -29,10 +29,10 @@ export async function startUpdateAction(
     return result.started
       ? { ok: true, message: "Update started." }
       : { ok: false, message: result.reason };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : String(error),
+      message: "Could not start the update. Please try again later.",
     };
   }
 }

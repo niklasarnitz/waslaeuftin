@@ -1,5 +1,6 @@
 const MAX_PUSHOVER_MESSAGE_LENGTH = 1_000;
 const MAX_PUSHOVER_TITLE_LENGTH = 250;
+const PUSHOVER_TIMEOUT_MS = 5_000;
 
 const formatMessage = (output: string) => {
   const normalizedOutput = output.replace(/\r/g, "").trim();
@@ -25,6 +26,7 @@ export const sendPushoverNotification = async (
   try {
     const response = await fetch("https://api.pushover.net/1/messages.json", {
       method: "POST",
+      signal: AbortSignal.timeout(PUSHOVER_TIMEOUT_MS),
       body: new URLSearchParams({
         token,
         user,
@@ -35,11 +37,12 @@ export const sendPushoverNotification = async (
 
     if (!response.ok) {
       console.error(
-        "Failed to send Pushover notification:",
-        await response.text(),
+        `Failed to send Pushover notification (HTTP ${response.status}).`,
       );
     }
-  } catch (error) {
-    console.error("Failed to send Pushover notification:", error);
+    // Never read/log the response body: it is untrusted and can echo secrets.
+    await response.body?.cancel();
+  } catch {
+    console.error("Failed to send Pushover notification (network or timeout).");
   }
 };

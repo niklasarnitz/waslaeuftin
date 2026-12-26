@@ -1,11 +1,22 @@
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/server";
 import type { Prisma } from "@waslaeuftin/db";
-import type { resolveAndPersistCatalog } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 import type {
   FetchProgressReporter,
   ProviderFetchOptions,
-} from "@waslaeuftin/scripts/update-movies/helpers";
-import { db } from "@waslaeuftin/db/client";
+} from "@waslaeuftin/helpers/catalogUpdater/fetchHelpers";
+import type { resolveAndPersistCatalog } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
+import {
+  fetchCinemaxxVueCatalog,
+  fetchCineplexCatalog,
+  fetchCineplexxATCatalog,
+  fetchCineStarCatalog,
+  fetchCinfinityCatalog,
+  fetchComtradaCineOrderCatalog,
+  fetchKinoHeldCatalog,
+  fetchKinoTicketsExpressCatalog,
+  fetchNativeCatalog,
+  fetchPremiumKinoCatalog,
+} from "@waslaeuftin/helpers/catalogUpdater/fetchProviderCatalogs";
 import {
   nativeProviderNames,
   nativeProviderWhere,
@@ -14,16 +25,6 @@ import {
 import { persistCinemaxxVueCatalog } from "@waslaeuftin/helpers/catalogUpdater/persistCinemaxxVueCatalog";
 import { persistComtradaCineOrderCatalog } from "@waslaeuftin/helpers/catalogUpdater/persistComtradaCineOrderCatalog";
 import { persistNativeCatalog } from "@waslaeuftin/helpers/catalogUpdater/persistNativeCatalog";
-import { fetchCinemaxxVueCatalog } from "@waslaeuftin/scripts/update-movies/fetchCinemaxxVueCatalog";
-import { fetchCineplexCatalog } from "@waslaeuftin/scripts/update-movies/fetchCineplexCatalog";
-import { fetchCineplexxATCatalog } from "@waslaeuftin/scripts/update-movies/fetchCineplexxATMovies";
-import { fetchCineStarCatalog } from "@waslaeuftin/scripts/update-movies/fetchCineStarCatalog";
-import { fetchCinfinityCatalog } from "@waslaeuftin/scripts/update-movies/fetchCinfinityCatalog";
-import { fetchComtradaCineOrderCatalog } from "@waslaeuftin/scripts/update-movies/fetchComtradaCineOrderCatalog";
-import { fetchKinoHeldCatalog } from "@waslaeuftin/scripts/update-movies/fetchKinoHeldCatalog";
-import { fetchKinoTicketsExpressCatalog } from "@waslaeuftin/scripts/update-movies/fetchKinoTicketsExpressCatalog";
-import { fetchNativeCatalog } from "@waslaeuftin/scripts/update-movies/fetchNativeCatalog";
-import { fetchPremiumKinoCatalog } from "@waslaeuftin/scripts/update-movies/fetchPremiumKinoCatalog";
 
 export type ProviderFetcher = {
   name: string;
@@ -54,23 +55,29 @@ export const providerFetchers: ProviderFetcher[] = [
     persist: async (catalogs, progress) => {
       const ids = [
         ...new Set(
-          catalogs.flatMap((catalog) =>
-            catalog.showings.map((showing) => showing.cinemaId),
-          ),
+          catalogs.flatMap((catalog) => catalog.fetchedCinemaIds ?? []),
         ),
       ];
-      const cinemas = await db.cinema.findMany({
-        where: { id: { in: ids } },
-        include: { cinemaxxVueCinemasMetadata: true },
-      });
       return persistCinemaxxVueCatalog(
         catalogs,
-        cinemas.map((cinema) => {
-          if (!cinema.cinemaxxVueCinemasMetadata)
-            throw new Error(`Missing CinemaxX/Vue metadata for ${cinema.id}`);
+        ids.map((id) => {
+          const keys = [
+            ...new Set(
+              catalogs
+                .map((catalog) => catalog.cinemaSourceKeys?.[id])
+                .filter(Boolean),
+            ),
+          ];
+          const providerCinemaId = Number(keys[0]);
+          if (
+            keys.length !== 1 ||
+            !Number.isSafeInteger(providerCinemaId) ||
+            providerCinemaId <= 0
+          )
+            throw new Error(`Missing fetched CinemaxX/Vue mapping for ${id}`);
           return {
-            id: cinema.id,
-            providerCinemaId: cinema.cinemaxxVueCinemasMetadata.cinemaId,
+            id,
+            providerCinemaId,
           };
         }),
         progress,
