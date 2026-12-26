@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   RefreshControl,
   Text,
   View,
@@ -9,6 +10,7 @@ import {
 import * as Location from "expo-location";
 import { useQuery } from "@tanstack/react-query";
 
+import { ReminderStatus } from "@waslaeuftin/expo/components/reminder-status";
 import { UpcomingMovieCard } from "@waslaeuftin/expo/components/upcoming-movie-card";
 import { useTrackMobileScreen } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
@@ -23,7 +25,15 @@ export default function UpcomingScreen() {
   useTrackMobileScreen("upcoming");
   const cachedCoords = useLocationStore((state) => state.cachedCoords);
   const [region, setRegion] = useState("DE");
-  const { isReminded, toggle } = useReminders();
+  const {
+    isReminded,
+    toggle,
+    isError,
+    retry,
+    isPending,
+    mutationError,
+    profile,
+  } = useReminders();
 
   // Derive the TMDB region from the user's position so the upcoming list is
   // localized (DE/AT). Falls back to "DE".
@@ -55,6 +65,19 @@ export default function UpcomingScreen() {
       className="bg-background"
       contentContainerStyle={{ padding: 16 }}
       data={movies}
+      ListHeaderComponent={
+        <ReminderStatus
+          names={profile.names}
+          isLoading={profile.isLoading || profile.syncPending}
+          isError={isError || profile.isError || profile.syncError}
+          isPending={isPending}
+          mutationError={mutationError}
+          onRetry={() => {
+            void retry();
+            profile.retry();
+          }}
+        />
+      }
       keyExtractor={(movie) => String(movie.tmdbMovieId)}
       refreshControl={
         <RefreshControl
@@ -73,6 +96,7 @@ export default function UpcomingScreen() {
             overview: item.overview,
           }}
           isReminded={isReminded(item.tmdbMovieId)}
+          isPending={isPending}
           onToggleReminder={() =>
             toggle({
               tmdbMovieId: item.tmdbMovieId,
@@ -90,6 +114,16 @@ export default function UpcomingScreen() {
               Lade kommende Filme...
             </Text>
           </View>
+        ) : upcomingQuery.isError ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void upcomingQuery.refetch()}
+            className="p-4"
+          >
+            <Text className="text-primary">
+              Kommende Filme konnten nicht geladen werden. Erneut versuchen.
+            </Text>
+          </Pressable>
         ) : (
           <View className="bg-muted border-border/40 items-center justify-center rounded-xl border p-4">
             <Text className="text-muted-foreground text-xs italic">

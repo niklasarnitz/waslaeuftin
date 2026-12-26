@@ -1,6 +1,14 @@
+import { createHash, randomUUID } from "node:crypto";
+
 import type { db as prismaDb } from "@waslaeuftin/db";
+import { scheduleDateKey } from "@waslaeuftin/core/date";
 
 type DbClient = typeof prismaDb;
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const LIMIT = 100;
+const tokenHash = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
 
 export interface ReminderPushMessage {
   to: string;
@@ -10,151 +18,357 @@ export interface ReminderPushMessage {
     type: "reminder";
     tmdbMovieId: number;
     movieName: string;
+    cinemaId: number;
+    cinemaSlug: string;
+    date: string;
   };
 }
 
-/**
- * Sends a batch of push messages. Implemented by the worker (which owns the
- * `expo-server-sdk` dependency) so this package stays runtime-agnostic.
- */
+export type PushOutcome =
+  | { status: "accepted"; ticketId: string }
+  | { status: "retry" | "invalid" | "failed" | "unknown" };
+export interface ReceiptOutcome {
+  status: "delivered" | "pending" | "retry" | "invalid" | "failed";
+}
+
 export interface PushSender {
-  send(messages: ReminderPushMessage[]): Promise<void>;
+  /** Exactly one outcome per input, in input order. No outcome implies UNKNOWN. */
+  send(messages: ReminderPushMessage[]): Promise<PushOutcome[]>;
+  receipts?(ticketIds: string[]): Promise<Record<string, ReceiptOutcome>>;
 }
 
 export interface ReminderMatchingResult {
   candidates: number;
+  /** Expo ticket acceptances, NOT confirmed device deliveries. */
   matched: number;
 }
 
+/** Reconcile tickets separately from acceptance. Missing receipts are never resent. */
+const checkReceipts = async (db: DbClient, sender: PushSender, now: Date) => {
+  if (!sender.receipts) return;
+  const attempts = await db.reminderPushAttempt.findMany({
+    where: { state: "ACCEPTED", nextReceiptAt: { lte: now } },
+    orderBy: [{ nextReceiptAt: "asc" }, { id: "asc" }],
+    take: LIMIT,
+    select: {
+      id: true,
+      reminderId: true,
+      ticketId: true,
+      tokenHash: true,
+      createdAt: true,
+      reminder: { select: { deviceId: true, deliveryAttempts: true } },
+    },
+  });
+  if (!attempts.length) return;
+  let receipts: Record<string, ReceiptOutcome> = {};
+  try {
+    receipts = await sender.receipts(
+      attempts.flatMap((a) => (a.ticketId ? [a.ticketId] : [])),
+    );
+  } catch {
+    // Provider errors can contain tokens; deliberately do not log raw errors.
+  }
+  for (const attempt of attempts) {
+    const outcome = attempt.ticketId ? receipts[attempt.ticketId] : undefined;
+    const pending = !outcome || outcome.status === "pending";
+    const state = pending
+      ? now.getTime() - attempt.createdAt.getTime() > DAY
+        ? "UNKNOWN"
+        : "ACCEPTED"
+      : outcome.status.toUpperCase();
+    await db.$transaction(async (tx) => {
+      const claimed = await tx.reminderPushAttempt.updateMany({
+        where: {
+          id: attempt.id,
+          state: "ACCEPTED",
+          nextReceiptAt: { lte: now },
+        },
+        data: {
+          state,
+          nextReceiptAt:
+            state === "ACCEPTED" ? new Date(now.getTime() + 15 * MINUTE) : null,
+        },
+      });
+      if (!claimed.count) return;
+      if (state === "ACCEPTED") return;
+      if (state === "INVALID") {
+        const device = await tx.device.findUnique({
+          where: { id: attempt.reminder.deviceId },
+          select: { expoPushToken: true },
+        });
+        const token = device?.expoPushToken;
+        if (token && tokenHash(token) === attempt.tokenHash) {
+          await tx.device.updateMany({
+            where: { id: attempt.reminder.deviceId, expoPushToken: token },
+            data: { expoPushToken: null },
+          });
+        }
+      }
+      const retry =
+        (state === "RETRY" || state === "INVALID") &&
+        attempt.reminder.deliveryAttempts < 8;
+      await tx.reminder.updateMany({
+        where: {
+          id: attempt.reminderId,
+          reservationId: attempt.id,
+          deliveryState: "ACCEPTED",
+        },
+        data: {
+          deliveryState: retry
+            ? "PENDING"
+            : state === "RETRY"
+              ? "FAILED"
+              : state,
+          ...(!pending && state !== "DELIVERED" ? { notifiedAt: null } : {}),
+          ...(retry
+            ? { nextAttemptAt: new Date(now.getTime() + 15 * MINUTE) }
+            : {}),
+        },
+      });
+    });
+  }
+};
+
 /**
- * Finds reminders whose movie now has a future showing at one of the device's
- * top cinemas, sends a push for each, and marks them as notified so they are
- * not sent again.
+ * Bounded queue: 100 reminders and one earliest showing per reminder per run.
+ * Reserve before sending; expired SENDING work is UNKNOWN, never auto-retried.
+ * Expo has no idempotency key: a crash after send cannot guarantee exactly once.
  */
 export const runReminderMatching = async (
   db: DbClient,
   sender: PushSender,
 ): Promise<ReminderMatchingResult> => {
   const now = new Date();
-  const fourDaysFromNow = new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000);
+  await checkReceipts(db, sender, now);
+
+  // Recover only work for which sending had not yet started. A fenced CAS below
+  // prevents a paused former owner from sending after its reservation expires.
+  const expired = await db.reminder.findMany({
+    where: {
+      deliveryState: { in: ["RESERVED", "SENDING"] },
+      reservedUntil: { lt: now },
+    },
+    select: { id: true, reservationId: true, deliveryState: true },
+    orderBy: [{ reservedUntil: "asc" }, { id: "asc" }],
+    take: LIMIT,
+  });
+  for (const item of expired) {
+    await db.$transaction(async (tx) => {
+      const reserved = item.deliveryState === "RESERVED";
+      const updated = await tx.reminder.updateMany({
+        where: {
+          id: item.id,
+          reservationId: item.reservationId,
+          deliveryState: item.deliveryState,
+          reservedUntil: { lt: now },
+        },
+        data: {
+          deliveryState: reserved ? "PENDING" : "UNKNOWN",
+          reservedUntil: null,
+          ...(reserved ? { reservationId: null } : {}),
+        },
+      });
+      if (updated.count && item.reservationId) {
+        await tx.reminderPushAttempt.updateMany({
+          where: { id: item.reservationId, state: item.deliveryState },
+          data: { state: reserved ? "ABANDONED" : "UNKNOWN" },
+        });
+      }
+    });
+  }
 
   const reminders = await db.reminder.findMany({
     where: {
       notifiedAt: null,
+      deliveryState: "PENDING",
+      nextAttemptAt: { lte: now },
       device: { expoPushToken: { not: null } },
     },
-    include: {
+    orderBy: [{ nextAttemptAt: "asc" }, { id: "asc" }],
+    take: LIMIT,
+    select: {
+      id: true,
+      deviceId: true,
+      tmdbMovieId: true,
+      title: true,
+      deliveryAttempts: true,
       device: {
         select: {
           expoPushToken: true,
-          cinemaPopularity: { select: { cinemaId: true } },
+          cinemaPopularity: {
+            where: {
+              OR: [
+                { isFavorite: true },
+                {
+                  isNearby: true,
+                  lastSeenAt: { gte: new Date(now.getTime() - 30 * DAY) },
+                },
+              ],
+            },
+            select: { cinemaId: true },
+            take: 400,
+            orderBy: { cinemaId: "asc" },
+          },
         },
       },
     },
   });
-
-  // Collect all unique tmdbMovieIds and cinemaIds across candidate reminders
-  const candidateReminders = reminders.filter((r) => {
-    const token = r.device.expoPushToken;
-    const cinemaIds = r.device.cinemaPopularity.map((e) => e.cinemaId);
-    return Boolean(token && cinemaIds.length > 0);
-  });
-
-  if (candidateReminders.length === 0) {
-    return { candidates: reminders.length, matched: 0 };
-  }
-
-  const allTmdbMovieIds = Array.from(
-    new Set(candidateReminders.map((r) => r.tmdbMovieId)),
-  );
-  const allCinemaIds = Array.from(
-    new Set(
-      candidateReminders.flatMap((r) =>
-        r.device.cinemaPopularity.map((e) => e.cinemaId),
-      ),
-    ),
-  );
-
-  // Fetch all matching future showings in a single query
-  const matchingShowings = await db.showing.findMany({
-    where: {
-      isListed: true,
-      dateTime: { gte: now, lte: fourDaysFromNow },
-      cinemaId: { in: allCinemaIds },
-      movie: { tmdbMovieId: { in: allTmdbMovieIds } },
-    },
-    orderBy: { dateTime: "asc" },
-    include: {
-      cinema: { select: { name: true } },
-      movie: { select: { tmdbMovieId: true } },
-    },
-  });
-
-  // Map of "${cinemaId}:${tmdbMovieId}" -> earliest showing
-  const earliestShowingMap = new Map<
-    string,
-    (typeof matchingShowings)[number]
-  >();
-  for (const showing of matchingShowings) {
-    const tmdbId = showing.movie.tmdbMovieId;
-    if (!tmdbId) continue;
-    const key = `${showing.cinemaId}:${tmdbId}`;
-    if (!earliestShowingMap.has(key)) {
-      earliestShowingMap.set(key, showing);
-    }
-  }
-
-  const messages: ReminderPushMessage[] = [];
-  const matchedReminderIds: number[] = [];
-
-  for (const reminder of candidateReminders) {
+  let matched = 0;
+  for (const reminder of reminders) {
     const token = reminder.device.expoPushToken;
     if (!token) continue;
-
-    const cinemaIds = reminder.device.cinemaPopularity.map(
-      (entry) => entry.cinemaId,
-    );
-
-    // Find the earliest showing across the device's favorite/nearby cinemas
-    let bestShowing: (typeof matchingShowings)[number] | undefined;
-    for (const cinemaId of cinemaIds) {
-      const candidate = earliestShowingMap.get(
-        `${cinemaId}:${reminder.tmdbMovieId}`,
-      );
-      if (candidate) {
-        if (
-          !bestShowing ||
-          candidate.dateTime.getTime() < bestShowing.dateTime.getTime()
-        ) {
-          bestShowing = candidate;
-        }
-      }
-    }
-
-    if (!bestShowing) {
+    const showing = reminder.device.cinemaPopularity.length
+      ? await db.showing.findFirst({
+          where: {
+            isListed: true,
+            dateTime: { gte: new Date(), lte: new Date(Date.now() + 4 * DAY) },
+            cinemaId: {
+              in: reminder.device.cinemaPopularity.map((c) => c.cinemaId),
+            },
+            movie: { tmdbMovieId: reminder.tmdbMovieId },
+          },
+          orderBy: [{ dateTime: "asc" }, { id: "asc" }],
+          select: {
+            dateTime: true,
+            cinemaId: true,
+            cinema: { select: { name: true, slug: true } },
+          },
+        })
+      : null;
+    if (!showing) {
+      await db.reminder.updateMany({
+        where: { id: reminder.id, deliveryState: "PENDING" },
+        data: { nextAttemptAt: new Date(now.getTime() + 60 * MINUTE) },
+      });
       continue;
     }
-
-    messages.push({
-      to: token,
-      title: `🎬 ${reminder.title} läuft jetzt in deiner Nähe`,
-      body: `${reminder.title} wird im ${bestShowing.cinema.name} gezeigt. Tippe für Vorstellungen in deiner Nähe.`,
-      data: {
-        type: "reminder",
-        tmdbMovieId: reminder.tmdbMovieId,
-        movieName: reminder.title,
-      },
+    const reservationId = randomUUID();
+    const reserved = await db.$transaction(async (tx) => {
+      const claim = await tx.reminder.updateMany({
+        where: {
+          id: reminder.id,
+          deliveryState: "PENDING",
+          notifiedAt: null,
+          nextAttemptAt: { lte: now },
+        },
+        data: {
+          deliveryState: "RESERVED",
+          reservationId,
+          reservedUntil: new Date(Date.now() + 10 * MINUTE),
+        },
+      });
+      if (!claim.count) return false;
+      await tx.reminderPushAttempt.create({
+        data: {
+          id: reservationId,
+          reminderId: reminder.id,
+          state: "RESERVED",
+          tokenHash: tokenHash(token),
+        },
+      });
+      return true;
     });
-    matchedReminderIds.push(reminder.id);
-  }
-
-  if (messages.length > 0) {
-    await sender.send(messages);
-    await db.reminder.updateMany({
-      where: { id: { in: matchedReminderIds } },
-      data: { notifiedAt: now },
+    if (!reserved) continue;
+    const sending = await db.$transaction(async (tx) => {
+      const claim = await tx.reminder.updateMany({
+        where: {
+          id: reminder.id,
+          deliveryState: "RESERVED",
+          reservationId,
+          reservedUntil: { gt: new Date() },
+          device: {
+            expoPushToken: token,
+            cinemaPopularity: {
+              some: {
+                cinemaId: showing.cinemaId,
+                OR: [
+                  { isFavorite: true },
+                  {
+                    isNearby: true,
+                    lastSeenAt: { gte: new Date(Date.now() - 30 * DAY) },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        data: { deliveryState: "SENDING", deliveryAttempts: { increment: 1 } },
+      });
+      if (!claim.count) return false;
+      await tx.reminderPushAttempt.update({
+        where: { id: reservationId },
+        data: { state: "SENDING" },
+      });
+      return true;
     });
+    if (!sending) continue;
+    let outcome: PushOutcome = { status: "unknown" };
+    try {
+      const results = await sender.send([
+        {
+          to: token,
+          title: `🎬 ${reminder.title} läuft jetzt in deiner Nähe`,
+          body: `${reminder.title} wird im ${showing.cinema.name} gezeigt. Tippe für die Vorstellungen.`,
+          data: {
+            type: "reminder",
+            tmdbMovieId: reminder.tmdbMovieId,
+            movieName: reminder.title,
+            cinemaId: showing.cinemaId,
+            cinemaSlug: showing.cinema.slug,
+            date: scheduleDateKey(showing.dateTime),
+          },
+        },
+      ]);
+      outcome = results[0] ?? outcome;
+    } catch {
+      // Ambiguous network failures must not produce a second automatic send.
+    }
+    const result = outcome;
+    await db.$transaction(async (tx) => {
+      const retry =
+        (result.status === "retry" || result.status === "invalid") &&
+        reminder.deliveryAttempts + 1 < 8;
+      const state = result.status.toUpperCase();
+      const updated = await tx.reminder.updateMany({
+        where: {
+          id: reminder.id,
+          reservationId,
+          deliveryState: { in: ["SENDING", "UNKNOWN"] },
+        },
+        data: {
+          deliveryState: retry
+            ? "PENDING"
+            : result.status === "retry"
+              ? "FAILED"
+              : state,
+          reservedUntil: null,
+          nextAttemptAt: new Date(
+            Date.now() +
+              Math.min(DAY, 15 * MINUTE * 2 ** reminder.deliveryAttempts),
+          ),
+          ...(result.status === "accepted" ? { notifiedAt: new Date() } : {}),
+        },
+      });
+      if (!updated.count) return;
+      await tx.reminderPushAttempt.update({
+        where: { id: reservationId },
+        data: {
+          state,
+          ticketId: result.status === "accepted" ? result.ticketId : null,
+          nextReceiptAt:
+            result.status === "accepted"
+              ? new Date(Date.now() + 15 * MINUTE)
+              : null,
+        },
+      });
+      if (result.status === "invalid") {
+        await tx.device.updateMany({
+          where: { id: reminder.deviceId, expoPushToken: token },
+          data: { expoPushToken: null },
+        });
+      }
+    });
+    if (result.status === "accepted") matched++;
   }
-
-  return { candidates: reminders.length, matched: matchedReminderIds.length };
+  return { candidates: reminders.length, matched };
 };

@@ -11,16 +11,19 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
 import type { ListingMovieCard as GroupedMovie } from "@waslaeuftin/core";
-import type { RouterOutputs } from "@waslaeuftin/expo/utils/api";
+import { groupMoviesByTitle } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { CinemaShowingsCard } from "@waslaeuftin/expo/components/cinema-showings-card";
 import { MoviePoster } from "@waslaeuftin/expo/components/movie-poster";
 import { useTrackMobileScreen } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
-import { useLocationStore } from "@waslaeuftin/expo/utils/location";
 import { openExternalUrl } from "@waslaeuftin/expo/utils/open-url";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
-import { useSettingsStore } from "@waslaeuftin/expo/utils/settings";
+import { useReminderCinemas } from "@waslaeuftin/expo/utils/reminder-cinemas";
+import {
+  parseScheduleDate,
+  scheduleDateKey,
+} from "@waslaeuftin/expo/utils/schedule";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 function getFirstParam(value: string | string[] | undefined) {
@@ -32,45 +35,20 @@ function parseMovieParam(movieParam: string | string[] | undefined) {
   if (!rawMovie) return null;
 
   try {
-    return JSON.parse(rawMovie) as GroupedMovie;
-  } catch (err) {
-    console.error("Failed to parse movie detail params", err);
+    const movie = JSON.parse(rawMovie) as GroupedMovie | null;
+    return movie &&
+      typeof movie.name === "string" &&
+      Array.isArray(movie.cinemas) &&
+      movie.cinemas.every(
+        (entry) =>
+          Number.isSafeInteger(entry.cinema.id) &&
+          Array.isArray(entry.showings),
+      )
+      ? movie
+      : null;
+  } catch {
     return null;
   }
-}
-
-type NearbyMovie = NonNullable<
-  RouterOutputs["cinemas"]["getNearbyCinemasForMovie"]
->;
-
-function toGroupedMovie(data: NearbyMovie): GroupedMovie {
-  const cinemas = data.cinemas.map(({ cinema, showings }) => ({
-    cinema: {
-      id: cinema.id,
-      name: cinema.name,
-      slug: cinema.slug,
-      distanceKm: cinema.distanceKm,
-      city: cinema.city,
-    },
-    showings: showings.map((showing) => ({
-      id: showing.id,
-      dateTime: showing.dateTime,
-      bookingUrl: showing.bookingUrl,
-      showingAdditionalData: showing.showingAdditionalData,
-      timeZone: showing.timeZone,
-    })),
-  }));
-
-  return {
-    name: data.name,
-    coverUrl: data.coverUrl,
-    tmdbPopularity: data.tmdbMetadata?.popularity ?? null,
-    tmdbMetadata: data.tmdbMetadata,
-    showingsCount: data.showingsCount,
-    nextShowingDate: data.nextShowingDate,
-    cinemas,
-    cinemaEntries: cinemas,
-  };
 }
 
 export default function MovieDetailScreen() {
@@ -83,32 +61,117 @@ export default function MovieDetailScreen() {
     movie?: string | string[];
     movieName?: string | string[];
     tmdbMovieId?: string | string[];
+    movieId?: string | string[];
+    cinemaId?: string | string[];
+    cinemaSlug?: string | string[];
+    cinemaIds?: string | string[];
+    date?: string | string[];
   }>();
   const paramMovie = React.useMemo(
     () => parseMovieParam(params.movie),
     [params.movie],
   );
   const fallbackTitle = getFirstParam(params.movieName) ?? "Film";
-  const tmdbMovieId = Number(getFirstParam(params.tmdbMovieId));
-  const hasTmdbId = Number.isFinite(tmdbMovieId) && tmdbMovieId > 0;
-  const cachedCoords = useLocationStore((state) => state.cachedCoords);
-  const searchRadiusKm = useSettingsStore((state) => state.searchRadiusKm);
-
-  const shouldFetch = !paramMovie && hasTmdbId && !!cachedCoords;
-  const nearbyQuery = useQuery(
-    trpc.cinemas.getNearbyCinemasForMovie.queryOptions(
+  const tmdbMovieId = Number(
+    getFirstParam(params.tmdbMovieId) ?? paramMovie?.tmdbMetadata?.tmdbId,
+  );
+  const hasTmdbId = Number.isSafeInteger(tmdbMovieId) && tmdbMovieId > 0;
+  const movieId = Number(getFirstParam(params.movieId) ?? paramMovie?.movieId);
+  const hasMovieId = Number.isSafeInteger(movieId) && movieId > 0;
+  const cinemaId = Number(getFirstParam(params.cinemaId));
+  const cinemaSlug = getFirstParam(params.cinemaSlug);
+  const hasTarget =
+    (Number.isSafeInteger(cinemaId) && cinemaId > 0) || !!cinemaSlug;
+  const snapshotShowingDate = paramMovie?.cinemas[0]?.showings[0]?.dateTime;
+  const date =
+    parseScheduleDate(getFirstParam(params.date)) ??
+    (snapshotShowingDate &&
+    Number.isFinite(new Date(snapshotShowingDate).getTime())
+      ? parseScheduleDate(scheduleDateKey(snapshotShowingDate))
+      : undefined);
+  const profile = useReminderCinemas();
+  const cinemaIdsParam = getFirstParam(params.cinemaIds);
+  const usesProfile = !cinemaIdsParam && !paramMovie;
+  const contextIds = cinemaIdsParam
+    ? cinemaIdsParam
+        .split(",")
+        .map(Number)
+        .filter((id) => Number.isSafeInteger(id) && id > 0)
+        .slice(0, 500)
+    : (paramMovie?.cinemas.map(({ cinema }) => cinema.id) ?? [
+        ...new Set([...profile.cinemaIds, ...profile.favoriteCinemaIds]),
+      ]);
+  const hasContext = contextIds.length > 0;
+  const targetQuery = useQuery(
+    trpc.cinemas.getCinemaBySlug.queryOptions(
       {
-        latitude: cachedCoords?.latitude ?? 0,
-        longitude: cachedCoords?.longitude ?? 0,
-        maxDistanceKm: searchRadiusKm,
-        tmdbMovieId: hasTmdbId ? tmdbMovieId : 1,
+        cinemaSlug: cinemaSlug ?? "",
+        cinemaId:
+          Number.isSafeInteger(cinemaId) && cinemaId > 0 ? cinemaId : undefined,
+        date,
       },
-      { enabled: shouldFetch },
+      { enabled: hasTarget, staleTime: 0, refetchOnMount: "always" },
+    ),
+  );
+  const contextQuery = useQuery(
+    trpc.cinemas.getFavoriteMovies.queryOptions(
+      {
+        cinemaIds: contextIds,
+        date,
+        tmdbMovieId: !date && hasTmdbId ? tmdbMovieId : undefined,
+      },
+      {
+        enabled:
+          !hasTarget &&
+          hasContext &&
+          (!usesProfile || (!profile.isLoading && !profile.isError)),
+        staleTime: 0,
+        refetchOnMount: "always",
+      },
     ),
   );
 
-  const movie =
-    paramMovie ?? (nearbyQuery.data ? toGroupedMovie(nearbyQuery.data) : null);
+  const currentQuery = hasTarget ? targetQuery : contextQuery;
+  const programmeLoading =
+    currentQuery.isLoading || (!hasTarget && usesProfile && profile.isLoading);
+  const programmeError =
+    currentQuery.isError || (!hasTarget && usesProfile && profile.isError);
+  const retryProgramme = () => {
+    if (!hasTarget && usesProfile) profile.retry();
+    if (hasTarget || hasContext) void currentQuery.refetch();
+  };
+  const hasVerifiedProgramme =
+    currentQuery.isFetchedAfterMount &&
+    !currentQuery.isFetching &&
+    !programmeError;
+  const matchesMovie = (candidate: GroupedMovie) =>
+    hasMovieId
+      ? candidate.movieId === movieId
+      : hasTmdbId
+        ? candidate.tmdbMetadata?.tmdbId === tmdbMovieId
+        : !!paramMovie &&
+          candidate.cinemas.some(({ showings }) =>
+            showings.some((showing) =>
+              paramMovie.cinemas.some((entry) =>
+                entry.showings.some(
+                  (oldShowing) => oldShowing.id === showing.id,
+                ),
+              ),
+            ),
+          );
+  const freshMovie: GroupedMovie | null | undefined = hasTarget
+    ? targetQuery.data
+      ? groupMoviesByTitle([targetQuery.data]).find(matchesMovie)
+      : null
+    : contextQuery.data?.find(matchesMovie);
+  // Installed links may contain a snapshot. It is metadata-only while reloading,
+  // never a permanent source of booking links (including after pull-to-refresh).
+  const movie: GroupedMovie | null = programmeError
+    ? null
+    : (freshMovie ??
+      (programmeLoading && paramMovie
+        ? { ...paramMovie, cinemas: [], showingsCount: 0 }
+        : null));
 
   useEffect(() => {
     navigation.setOptions({
@@ -118,7 +181,7 @@ export default function MovieDetailScreen() {
   }, [fallbackTitle, movie?.name, navigation]);
 
   if (!movie) {
-    if (shouldFetch && nearbyQuery.isLoading) {
+    if (programmeLoading) {
       return (
         <View className="bg-background flex-1 items-center justify-center p-6">
           <ActivityIndicator color={primaryColor} size="small" />
@@ -132,15 +195,62 @@ export default function MovieDetailScreen() {
     return (
       <View className="bg-background flex-1 items-center justify-center p-6">
         <Text className="text-foreground text-base font-semibold">
-          {hasTmdbId
-            ? "Aktuell keine Vorstellungen in deiner Nähe"
-            : "Film konnte nicht geöffnet werden"}
+          {programmeError
+            ? "Spielplan konnte nicht geladen werden"
+            : hasTarget
+              ? "Die angekündigte Vorstellung ist nicht mehr verfügbar"
+              : hasTmdbId || hasMovieId
+                ? "Aktuell keine Vorstellungen in deiner Nähe"
+                : "Film konnte nicht geöffnet werden"}
         </Text>
         <Text className="text-muted-foreground mt-1 text-center text-xs">
-          {hasTmdbId
-            ? "Dieser Film läuft derzeit in keinem Kino in deiner Nähe."
-            : "Öffne den Film bitte erneut aus der Filmliste."}
+          {programmeError
+            ? "Die aktuelle Verfügbarkeit konnte nicht geprüft werden. Bitte erneut versuchen."
+            : !hasTarget && !hasContext
+              ? "Erlaube den Standort auf der Startseite oder speichere Lieblingskinos, um Vorstellungen zu finden."
+              : hasTarget
+                ? "Der Spielplan wurde neu geprüft. Suche nach anderen Kinos oder wähle auf der Kinoseite ein anderes Datum."
+                : hasTmdbId || hasMovieId
+                  ? "Dieser Film läuft derzeit in keinem Kino in deiner Nähe."
+                  : "Öffne den Film bitte erneut aus der Filmliste."}
         </Text>
+        {programmeError && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={retryProgramme}
+            className="p-4"
+          >
+            <Text className="text-primary">Erneut versuchen</Text>
+          </Pressable>
+        )}
+        {hasTarget && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({
+                pathname: "/cinema/[cinemaSlug]",
+                params: {
+                  cinemaSlug: cinemaSlug ?? "kino",
+                  cinemaId:
+                    Number.isSafeInteger(cinemaId) && cinemaId > 0
+                      ? String(cinemaId)
+                      : undefined,
+                  date: date ? scheduleDateKey(date) : undefined,
+                },
+              })
+            }
+            className="p-4"
+          >
+            <Text className="text-primary">Spielplan des Kinos öffnen</Text>
+          </Pressable>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.navigate("/(search)")}
+          className="p-4"
+        >
+          <Text className="text-primary">Andere Kinos suchen</Text>
+        </Pressable>
       </View>
     );
   }
@@ -183,6 +293,11 @@ export default function MovieDetailScreen() {
         />
       }
     >
+      {currentQuery.isFetching && (
+        <Text className="text-muted-foreground">
+          Spielplan wird neu geprüft…
+        </Text>
+      )}
       <View
         className="bg-card gap-4 rounded-3xl p-4"
         style={{ borderCurve: "continuous" }}
@@ -404,20 +519,38 @@ export default function MovieDetailScreen() {
         <Text className="text-foreground text-lg font-bold tracking-tight">
           Kinos & Vorstellungen
         </Text>
-        {movie.cinemas.map(({ cinema, showings }, index) => (
-          <CinemaShowingsCard
-            key={`${cinema.slug}-${index}`}
-            cinema={cinema}
-            showings={showings}
-            movieName={movie.name}
-            onCinemaPress={() =>
-              router.push({
-                pathname: "/cinema/[cinemaSlug]",
-                params: { cinemaSlug: cinema.slug, name: cinema.name },
-              })
-            }
-          />
-        ))}
+        {!hasVerifiedProgramme && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={retryProgramme}
+            className="py-3"
+          >
+            <Text className="text-muted-foreground">
+              Vorstellungen werden erst nach aktueller Prüfung angezeigt. Erneut
+              laden.
+            </Text>
+          </Pressable>
+        )}
+        {hasVerifiedProgramme &&
+          movie.cinemas.map(({ cinema, showings }) => (
+            <CinemaShowingsCard
+              key={cinema.id}
+              cinema={cinema}
+              showings={showings}
+              movieName={movie.name}
+              onCinemaPress={() =>
+                router.push({
+                  pathname: "/cinema/[cinemaSlug]",
+                  params: {
+                    cinemaSlug: cinema.slug,
+                    cinemaId: String(cinema.id),
+                    name: cinema.name,
+                    date: date ? scheduleDateKey(date) : undefined,
+                  },
+                })
+              }
+            />
+          ))}
       </View>
     </ScrollView>
   );

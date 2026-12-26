@@ -7,6 +7,7 @@ import {
   isSameScheduleDay,
   SCHEDULE_TIME_ZONE,
 } from "@waslaeuftin/core";
+import { useScheduleToday } from "@waslaeuftin/expo/utils/schedule";
 
 interface DatePickerBarProps {
   selectedDate: Date;
@@ -23,14 +24,15 @@ const weekdayFormatter = new Intl.DateTimeFormat("de-DE", {
 });
 
 export function DatePickerBar({ selectedDate, onChange }: DatePickerBarProps) {
+  const today = useScheduleToday();
   // Generate next 10 days
   const days = React.useMemo(() => {
     const list: Date[] = [];
     for (let i = 0; i < 10; i++) {
-      list.push(createScheduleDate(i));
+      list.push(createScheduleDate(i, today));
     }
     return list;
-  }, []);
+  }, [today]);
 
   const handlePress = (date: Date) => {
     if (Platform.OS === "ios") void Haptics.selectionAsync();

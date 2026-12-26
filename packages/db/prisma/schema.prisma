@@ -202,14 +202,15 @@ model Device {
   cinemaPopularity DeviceCinemaPopularity[]
 }
 
-/// Per-device tally of how often a cinema has appeared in the device's
-/// vicinity. Only the top 20 by `count` are retained per device.
+/// Current radius and explicit favorites. Legacy tallies are not active profiles.
 model DeviceCinemaPopularity {
   id         Int      @id @default(autoincrement())
   deviceId   String
   cinemaId   Int
   count      Int      @default(1)
   lastSeenAt DateTime @default(now())
+  isNearby   Boolean  @default(false)
+  isFavorite Boolean  @default(false)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   cinema Cinema @relation(fields: [cinemaId], references: [id], onDelete: Cascade)
@@ -228,12 +229,35 @@ model Reminder {
   posterPath  String?
   createdAt   DateTime @default(now())
   notifiedAt  DateTime?
+  deliveryState String @default("PENDING")
+  nextAttemptAt DateTime @default(now())
+  reservedUntil DateTime?
+  reservationId String?
+  deliveryAttempts Int @default(0)
+  attempts ReminderPushAttempt[]
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@unique([deviceId, tmdbMovieId])
   @@index([tmdbMovieId])
   @@index([notifiedAt])
+  @@index([deliveryState, nextAttemptAt, id])
+}
+
+/// No raw push tokens or provider error text is retained here. UNKNOWN means
+/// sending may have happened and must never be automatically retried.
+model ReminderPushAttempt {
+  id String @id
+  reminderId Int
+  state String
+  ticketId String?
+  tokenHash String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  nextReceiptAt DateTime?
+  reminder Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+
+  @@index([state, nextReceiptAt])
 }
 
 enum ProviderUpdateRunStatus {

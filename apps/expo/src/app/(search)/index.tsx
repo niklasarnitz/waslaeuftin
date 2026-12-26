@@ -64,18 +64,27 @@ export default function SearchIndex() {
     router.push(`/city/${citySlug}`);
   };
 
-  const handleCinemaPress = (cinemaSlug: string, name?: string) => {
+  const handleCinemaPress = (
+    cinemaSlug: string,
+    cinemaId: number,
+    name?: string,
+  ) => {
     router.push({
       pathname: "/cinema/[cinemaSlug]",
-      params: { cinemaSlug, name },
+      params: { cinemaSlug, cinemaId: String(cinemaId), name },
     });
   };
 
-  const handleMoviePress = (movieName: string, tmdbMovieId?: number | null) => {
+  const handleMoviePress = (
+    movieName: string,
+    movieId: number,
+    tmdbMovieId?: number | null,
+  ) => {
     router.push({
       pathname: "/movie/[movieName]",
       params: {
         movieName,
+        movieId: String(movieId),
         tmdbMovieId: tmdbMovieId ? String(tmdbMovieId) : undefined,
       },
     });
@@ -240,7 +249,11 @@ export default function SearchIndex() {
               return (
                 <Pressable
                   onPress={() =>
-                    handleMoviePress(item.item.name, item.item.tmdbMovieId)
+                    handleMoviePress(
+                      item.item.name,
+                      item.item.id,
+                      item.item.tmdbMovieId,
+                    )
                   }
                   accessibilityRole="button"
                   className="bg-card mb-2 flex-row items-center justify-between rounded-2xl p-4 active:opacity-70"
@@ -302,7 +315,11 @@ export default function SearchIndex() {
               return (
                 <Pressable
                   onPress={() =>
-                    handleCinemaPress(item.item.slug, item.item.name)
+                    handleCinemaPress(
+                      item.item.slug,
+                      item.item.id,
+                      item.item.name,
+                    )
                   }
                   accessibilityRole="button"
                   className="bg-card mb-2 flex-row items-center justify-between rounded-2xl p-4 active:opacity-70"

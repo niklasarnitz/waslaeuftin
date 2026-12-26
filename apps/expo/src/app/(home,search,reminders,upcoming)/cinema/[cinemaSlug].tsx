@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,7 +10,7 @@ import {
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
-import { groupMoviesByTitle, normalizeToStartOfDay } from "@waslaeuftin/core";
+import { groupMoviesByTitle } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { DatePickerBar } from "@waslaeuftin/expo/components/date-picker-bar";
 import { MovieCard } from "@waslaeuftin/expo/components/movie-card";
@@ -18,6 +18,7 @@ import { useTrackCinemaView } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
 import { useFavoritesStore } from "@waslaeuftin/expo/utils/favorites";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
+import { useScheduleSelection } from "@waslaeuftin/expo/utils/schedule";
 import { useSettingsStore } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
@@ -25,8 +26,10 @@ export default function CinemaScreen() {
   const navigation = useNavigation();
   const primaryColor = usePrimaryColor();
   const { refreshing, onRefresh } = useRefresh();
-  const { cinemaSlug, name } = useLocalSearchParams<{
+  const { cinemaSlug, cinemaId, date, name } = useLocalSearchParams<{
     cinemaSlug: string;
+    cinemaId?: string;
+    date?: string;
     name?: string;
   }>();
   useTrackCinemaView(cinemaSlug);
@@ -34,13 +37,15 @@ export default function CinemaScreen() {
   const favoriteCinemaIds = useFavoritesStore((s) => s.favoriteCinemaIds);
   const toggleFavoriteCinema = useFavoritesStore((s) => s.toggleFavoriteCinema);
 
-  const [selectedDate, setSelectedDate] = useState<Date>(() =>
-    normalizeToStartOfDay(new Date()),
-  );
+  const [selectedDate, setSelectedDate] = useScheduleSelection(date);
 
   const cinemaQuery = useQuery(
     trpc.cinemas.getCinemaBySlug.queryOptions({
       cinemaSlug,
+      cinemaId:
+        Number.isSafeInteger(Number(cinemaId)) && Number(cinemaId) > 0
+          ? Number(cinemaId)
+          : undefined,
       date: selectedDate,
     }),
   );
@@ -62,7 +67,7 @@ export default function CinemaScreen() {
       headerRight: cinema
         ? () => (
             <Pressable
-              onPress={() => toggleFavoriteCinema(cinema.id)}
+              onPress={() => toggleFavoriteCinema(cinema.id, cinema.name)}
               accessibilityRole="button"
               accessibilityLabel={
                 isFavorite
@@ -125,8 +130,9 @@ export default function CinemaScreen() {
           {groupedMovies.length > 0 ? (
             groupedMovies.map((movie) => (
               <MovieCard
-                key={movie.name}
+                key={movie.movieId}
                 movie={movie}
+                date={selectedDate}
                 hideCinemaHeader={true}
               />
             ))

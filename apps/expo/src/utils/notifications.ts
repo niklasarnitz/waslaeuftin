@@ -2,6 +2,8 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 
+export { parseReminderNotificationData } from "@waslaeuftin/expo/utils/reminder-notification";
+
 // Show banners while the app is foregrounded.
 Notifications.setNotificationHandler({
   handleNotification: () =>
@@ -21,12 +23,12 @@ const getProjectId = (): string | undefined => {
 
 /**
  * Requests notification permission and returns the device's Expo push token.
- * Returns `null` (without throwing) when permission is denied or no EAS
- * projectId is configured, so the rest of the feature degrades gracefully.
+ * Returns `null` only when permission is denied, so registration can clear the
+ * old token. Configuration and transport failures are retried, not revocations.
  */
-export const registerForPushNotificationsAsync = async (): Promise<
-  string | null
-> => {
+export const registerForPushNotificationsAsync = async (
+  requestPermission = true,
+): Promise<string | null> => {
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {
       name: "Erinnerungen",
@@ -37,7 +39,7 @@ export const registerForPushNotificationsAsync = async (): Promise<
   const granted = Notifications.PermissionStatus.GRANTED;
   const { status: existingStatus } = await Notifications.getPermissionsAsync();
   let status = existingStatus;
-  if (existingStatus !== granted) {
+  if (existingStatus !== granted && requestPermission) {
     const request = await Notifications.requestPermissionsAsync();
     status = request.status;
   }
@@ -47,36 +49,10 @@ export const registerForPushNotificationsAsync = async (): Promise<
 
   const projectId = getProjectId();
   if (!projectId) {
-    console.warn("Missing EAS projectId — skipping Expo push token.");
-    return null;
+    throw new Error("Missing EAS projectId");
   }
 
-  try {
-    const token = await Notifications.getExpoPushTokenAsync({ projectId });
-    return token.data;
-  } catch (error) {
-    console.error("Failed to obtain Expo push token", error);
-    return null;
-  }
-};
-
-export interface ReminderNotificationData {
-  type: "reminder";
-  tmdbMovieId: number;
-  movieName: string;
-}
-
-export const parseReminderNotificationData = (
-  data: unknown,
-): ReminderNotificationData | null => {
-  if (!data || typeof data !== "object") return null;
-  const record = data as Record<string, unknown>;
-  if (record.type !== "reminder") return null;
-  const tmdbMovieId = Number(record.tmdbMovieId);
-  if (!Number.isFinite(tmdbMovieId)) return null;
-  return {
-    type: "reminder",
-    tmdbMovieId,
-    movieName: typeof record.movieName === "string" ? record.movieName : "Film",
-  };
+  // A transport error must not be confused with revoked permission.
+  const token = await Notifications.getExpoPushTokenAsync({ projectId });
+  return token.data;
 };

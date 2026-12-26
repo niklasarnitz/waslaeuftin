@@ -2,7 +2,11 @@ import { Alert, Pressable, Share, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 
 import type { ListingShowing as Showing } from "@waslaeuftin/core";
-import { categorizeShowingTags, formatTime } from "@waslaeuftin/core";
+import {
+  categorizeShowingTags,
+  formatTime,
+  SCHEDULE_TIME_ZONE,
+} from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { openExternalUrl } from "@waslaeuftin/expo/utils/open-url";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
@@ -27,25 +31,17 @@ export function ShowingTimePill({
   const primaryColor = usePrimaryColor();
   // In the cinema's time zone, not the device's.
   const timeStr = formatTime(showing.dateTime, showing.timeZone);
+  const dateStr = new Date(showing.dateTime).toLocaleDateString("de-DE", {
+    dateStyle: "full",
+    timeZone: showing.timeZone ?? SCHEDULE_TIME_ZONE,
+  });
   const { prominentTags, infoItems } = categorizeShowingTags(
-    titleTags ?? [],
+    [...(titleTags ?? []), ...(showing.tags ?? [])],
     showing.showingAdditionalData,
   );
 
   const handleLongPress = async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const d =
-      showing.dateTime instanceof Date
-        ? showing.dateTime
-        : new Date(showing.dateTime);
-    const dateStr = !isNaN(d.getTime())
-      ? d.toLocaleDateString("de-DE", {
-          weekday: "short",
-          day: "2-digit",
-          month: "short",
-          timeZone: showing.timeZone,
-        })
-      : "";
     const movieTitle = movieName ? `„${movieName}“` : "dieser Film";
     const cinemaLoc = cinemaName ? ` im ${cinemaName}` : "";
     const dateInfo = dateStr ? ` am ${dateStr}` : "";
@@ -66,12 +62,23 @@ export function ShowingTimePill({
   return (
     <View className="flex-row items-center">
       <Pressable
-        onPress={() => openBooking(showing.bookingUrl ?? null)}
+        onPress={() =>
+          showing.bookingUrl
+            ? openBooking(showing.bookingUrl)
+            : Alert.alert(
+                "Onlinebuchung nicht verfügbar",
+                `${movieName ?? "Film"} · ${cinemaName ?? "Kino"}\n${dateStr}, ${timeStr} Uhr`,
+              )
+        }
         onLongPress={handleLongPress}
         delayLongPress={350}
         accessibilityRole="button"
-        accessibilityLabel={`${timeStr} Uhr${prominentTags.length ? `, ${prominentTags.join(", ")}` : ""}`}
-        accessibilityHint="Tippen, um Tickets zu öffnen. Gedrückt halten, um die Vorstellung zu teilen."
+        accessibilityLabel={`${movieName ?? "Film"}, ${cinemaName ?? "Kino"}, ${dateStr}, ${timeStr} Uhr${prominentTags.length ? `, ${prominentTags.join(", ")}` : ""}${showing.bookingUrl ? "" : ", Onlinebuchung nicht verfügbar"}`}
+        accessibilityHint={
+          showing.bookingUrl
+            ? "Tippen, um Tickets zu öffnen. Gedrückt halten, um die Vorstellung zu teilen."
+            : "Keine Onlinebuchung. Gedrückt halten, um die Vorstellung zu teilen."
+        }
         style={{ minHeight: 44, flexShrink: 1, alignContent: "center" }}
         className="relative flex-row flex-wrap items-center justify-center gap-1.5 px-3 py-2 active:opacity-75"
       >
@@ -89,6 +96,11 @@ export function ShowingTimePill({
         />
         {/* Time — text-sm */}
         <Text className="text-primary text-sm font-bold">{timeStr}</Text>
+        {!showing.bookingUrl && (
+          <Text className="text-muted-foreground text-xs">
+            Keine Onlinebuchung
+          </Text>
+        )}
         {prominentTags.map((tag) => {
           let badgeStyle = "bg-primary/20 text-primary";
           if (["OV", "OmU", "OmeU", "OmEU"].includes(tag)) {

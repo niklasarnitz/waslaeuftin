@@ -14,6 +14,7 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 
 import { trackMobileEvent } from "@waslaeuftin/expo/utils/analytics";
 import { persister, queryClient } from "@waslaeuftin/expo/utils/api";
+import { useSyncReminderCinemas } from "@waslaeuftin/expo/utils/reminder-cinemas";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 import {
   useDeviceRegistration,
@@ -38,6 +39,7 @@ function RootLayoutInner() {
   }, []);
 
   useDeviceRegistration();
+  useSyncReminderCinemas();
   useNotificationDeepLink();
 
   return (
@@ -80,7 +82,26 @@ export default function RootLayout() {
   return (
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 }}
+      persistOptions={{
+        persister,
+        maxAge: 1000 * 60 * 60 * 24,
+        dehydrateOptions: {
+          shouldDehydrateMutation: () => false,
+          shouldDehydrateQuery: (query) => {
+            const path: unknown = query.queryKey[0];
+            return (
+              query.state.status === "success" &&
+              Array.isArray(path) &&
+              [
+                "cities.getCities",
+                "cities.getCityMoviesAndShowingsBySlug",
+                "cinemas.getCinemaBySlug",
+                "devices.getUpcomingMovies",
+              ].includes(path.join("."))
+            );
+          },
+        },
+      }}
     >
       <RootLayoutInner />
     </PersistQueryClientProvider>

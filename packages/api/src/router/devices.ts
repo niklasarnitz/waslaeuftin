@@ -12,9 +12,6 @@ import {
   UpcomingMoviesInputSchema,
 } from "@waslaeuftin/validators";
 
-// Cap on how many cinemas we retain per device for vicinity matching.
-const MAX_CINEMAS_PER_DEVICE = 20;
-
 export const devicesRouter = createTRPCRouter({
   // Anonymous device registration / heartbeat. The push token is optional so
   // the device can register even before notification permission is granted.
@@ -37,50 +34,50 @@ export const devicesRouter = createTRPCRouter({
       return { ok: true };
     }),
 
-  // Accumulate a popularity tally of cinemas seen near the device, then prune
-  // back to the top `MAX_CINEMAS_PER_DEVICE` by count. Stores no coordinates.
+  // Replace the current radius, never accumulate historical locations.
+  // Omitted favorites preserve the last explicit selection for older clients.
   reportNearbyCinemas: publicProcedure
     .input(ReportNearbyCinemasInputSchema)
     .mutation(async ({ input, ctx }) => {
-      const cinemaIds = Array.from(new Set(input.cinemaIds));
-      if (cinemaIds.length === 0) {
-        return { ok: true };
-      }
-
-      // Ensure the device exists so the FK upserts below succeed.
-      await ctx.db.device.upsert({
-        where: { id: input.deviceId },
-        create: { id: input.deviceId },
-        update: { lastSeenAt: new Date() },
-      });
-
       const now = new Date();
-      await ctx.db.$transaction(
-        cinemaIds.map((cinemaId) =>
-          ctx.db.deviceCinemaPopularity.upsert({
-            where: {
-              deviceId_cinemaId: { deviceId: input.deviceId, cinemaId },
+      await ctx.db.$transaction(async (tx) => {
+        // The device write serializes concurrent replacements on the same ID.
+        await tx.device.upsert({
+          where: { id: input.deviceId },
+          create: { id: input.deviceId },
+          update: { lastSeenAt: now },
+        });
+        const favoriteIds =
+          input.favoriteCinemaIds ??
+          (
+            await tx.deviceCinemaPopularity.findMany({
+              where: { deviceId: input.deviceId, isFavorite: true },
+              select: { cinemaId: true },
+            })
+          ).map((row) => row.cinemaId);
+        const known = await tx.cinema.findMany({
+          where: {
+            id: {
+              in: [...input.cinemaIds, ...favoriteIds],
             },
-            create: { deviceId: input.deviceId, cinemaId, lastSeenAt: now },
-            update: { count: { increment: 1 }, lastSeenAt: now },
-          }),
-        ),
-      );
-
-      // Prune to the most popular cinemas for this device.
-      const kept = await ctx.db.deviceCinemaPopularity.findMany({
-        where: { deviceId: input.deviceId },
-        orderBy: [{ count: "desc" }, { lastSeenAt: "desc" }],
-        select: { id: true },
-        take: MAX_CINEMAS_PER_DEVICE,
+          },
+          select: { id: true },
+        });
+        const nearby = new Set(input.cinemaIds);
+        const favorites = new Set(favoriteIds);
+        await tx.deviceCinemaPopularity.deleteMany({
+          where: { deviceId: input.deviceId },
+        });
+        await tx.deviceCinemaPopularity.createMany({
+          data: known.map(({ id: cinemaId }) => ({
+            deviceId: input.deviceId,
+            cinemaId,
+            lastSeenAt: now,
+            isNearby: nearby.has(cinemaId),
+            isFavorite: favorites.has(cinemaId),
+          })),
+        });
       });
-      await ctx.db.deviceCinemaPopularity.deleteMany({
-        where: {
-          deviceId: input.deviceId,
-          id: { notIn: kept.map((row) => row.id) },
-        },
-      });
-
       return { ok: true };
     }),
 
@@ -127,6 +124,16 @@ export const devicesRouter = createTRPCRouter({
       return ctx.db.reminder.findMany({
         where: { deviceId: input.deviceId },
         orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          deviceId: true,
+          tmdbMovieId: true,
+          title: true,
+          posterPath: true,
+          createdAt: true,
+          notifiedAt: true,
+          deliveryState: true,
+        },
       });
     }),
 

@@ -10,8 +10,9 @@ export function useRefresh() {
     try {
       // Refetch all queries that are active in the current screen context
       await queryClient.refetchQueries({ type: "active" });
-    } catch (error) {
-      console.error("Failed to refetch active queries", error);
+    } catch {
+      // Query errors can contain device credentials; screens render retry states.
+      console.error("Failed to refetch active queries");
     } finally {
       setRefreshing(false);
     }

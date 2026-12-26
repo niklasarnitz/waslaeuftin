@@ -6,9 +6,11 @@ import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { CinemaShowingsCard } from "@waslaeuftin/expo/components/cinema-showings-card";
 import { MoviePoster } from "@waslaeuftin/expo/components/movie-poster";
 import { openExternalUrl } from "@waslaeuftin/expo/utils/open-url";
+import { scheduleDateKey } from "@waslaeuftin/expo/utils/schedule";
 
 interface MovieCardProps {
   movie: GroupedMovie;
+  date?: Date;
   hideCinemaHeader?: boolean;
   cinemaLimit?: number;
   showDetailsLink?: boolean;
@@ -16,6 +18,7 @@ interface MovieCardProps {
 
 export function MovieCard({
   movie,
+  date,
   hideCinemaHeader = false,
   cinemaLimit = 3,
   showDetailsLink = true,
@@ -38,7 +41,12 @@ export function MovieCard({
       pathname: "/movie/[movieName]",
       params: {
         movieName: movie.name,
-        movie: JSON.stringify(movie),
+        movieId: String(movie.movieId),
+        tmdbMovieId: movie.tmdbMetadata?.tmdbId
+          ? String(movie.tmdbMetadata.tmdbId)
+          : undefined,
+        cinemaIds: movie.cinemas.map(({ cinema }) => cinema.id).join(","),
+        date: date ? scheduleDateKey(date) : undefined,
       },
     });
   };
@@ -79,6 +87,7 @@ export function MovieCard({
               numberOfLines={3}
             >
               {movie.name}
+              {meta?.releaseDate ? ` (${meta.releaseDate.slice(0, 4)})` : ""}
             </Text>
           </Pressable>
 
@@ -170,11 +179,11 @@ export function MovieCard({
 
       {/* Full-width showtimes remain readable at larger text sizes. */}
       <View className="mt-3 gap-2.5">
-        {visibleCinemas.map((cinemaEntry, cIdx) => {
+        {visibleCinemas.map((cinemaEntry) => {
           const { cinema, showings } = cinemaEntry;
           return (
             <CinemaShowingsCard
-              key={`${cinema.slug}-${cIdx}`}
+              key={cinema.id}
               cinema={cinema}
               showings={showings}
               hideCinemaHeader={hideCinemaHeader}
@@ -182,7 +191,12 @@ export function MovieCard({
               onCinemaPress={() =>
                 router.push({
                   pathname: "/cinema/[cinemaSlug]",
-                  params: { cinemaSlug: cinema.slug, name: cinema.name },
+                  params: {
+                    cinemaSlug: cinema.slug,
+                    cinemaId: String(cinema.id),
+                    name: cinema.name,
+                    date: date ? scheduleDateKey(date) : undefined,
+                  },
                 })
               }
             />

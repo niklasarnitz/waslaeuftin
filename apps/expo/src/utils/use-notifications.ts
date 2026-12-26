@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 
@@ -20,29 +21,52 @@ export const useDeviceRegistration = () => {
   const setDeviceId = useDeviceStore((state) => state.setDeviceId);
 
   useEffect(() => {
-    const state = { cancelled: false };
-
-    void (async () => {
-      const deviceId = await getOrCreateDeviceId();
-      if (state.cancelled) return;
-      setDeviceId(deviceId);
-
-      const expoPushToken = await registerForPushNotificationsAsync();
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- guard can flip during the await
-      if (state.cancelled) return;
-
+    const state = { cancelled: false, syncing: false, rerun: false };
+    let requestPermission = true;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const isCancelled = () => state.cancelled;
+    const sync = async () => {
+      if (isCancelled()) return;
+      if (state.syncing) {
+        state.rerun = true;
+        return;
+      }
+      state.syncing = true;
+      clearTimeout(retryTimer);
       try {
+        const deviceId = await getOrCreateDeviceId();
+        if (isCancelled()) return;
+        setDeviceId(deviceId);
+        const expoPushToken =
+          await registerForPushNotificationsAsync(requestPermission);
+        requestPermission = false;
+        if (isCancelled()) return;
         await apiClient.devices.registerDevice.mutate({
           deviceId,
-          expoPushToken: expoPushToken ?? undefined,
+          expoPushToken,
         });
-      } catch (error) {
-        console.error("Failed to register device", error);
+      } catch {
+        // Do not log tRPC errors: they may contain device IDs or push tokens.
+        if (!isCancelled()) retryTimer = setTimeout(() => void sync(), 30_000);
+      } finally {
+        state.syncing = false;
+        if (state.rerun) {
+          state.rerun = false;
+          void sync();
+        }
       }
-    })();
+    };
+    void sync();
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next === "active") void sync();
+    });
+    const tokenListener = Notifications.addPushTokenListener(() => void sync());
 
     return () => {
       state.cancelled = true;
+      clearTimeout(retryTimer);
+      appState.remove();
+      tokenListener.remove();
     };
   }, [setDeviceId]);
 };
@@ -73,6 +97,9 @@ export const useNotificationDeepLink = () => {
       params: {
         movieName: reminder.movieName,
         tmdbMovieId: String(reminder.tmdbMovieId),
+        cinemaId: reminder.cinemaId ? String(reminder.cinemaId) : undefined,
+        cinemaSlug: reminder.cinemaSlug,
+        date: reminder.date,
       },
     });
   }, [lastResponse, router]);

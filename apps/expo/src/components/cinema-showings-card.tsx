@@ -6,6 +6,7 @@ import type {
 } from "@waslaeuftin/core";
 import { formatDistance } from "@waslaeuftin/core";
 import { ShowingTimePill } from "@waslaeuftin/expo/components/showing-time-pill";
+import { groupShowingDays } from "@waslaeuftin/expo/utils/schedule-date";
 
 interface CinemaShowingsCardProps {
   cinema: Cinema;
@@ -53,16 +54,23 @@ export function CinemaShowingsCard({
         </Pressable>
       )}
 
-      <View className="flex-row flex-wrap gap-1.5">
-        {showings.map((showing, index) => (
-          <ShowingTimePill
-            key={`${showing.id}-${index}`}
-            showing={showing}
-            movieName={movieName}
-            cinemaName={cinema.name}
-          />
-        ))}
-      </View>
+      {groupShowingDays(showings).map(([day, group]) => (
+        <View key={day} className="mb-2 gap-1">
+          <Text className="text-muted-foreground text-xs font-semibold">
+            {group.label}
+          </Text>
+          <View className="flex-row flex-wrap gap-1.5">
+            {group.showings.map((showing) => (
+              <ShowingTimePill
+                key={showing.id}
+                showing={showing}
+                movieName={movieName}
+                cinemaName={cinema.name}
+              />
+            ))}
+          </View>
+        </View>
+      ))}
     </View>
   );
 }

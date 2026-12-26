@@ -17,6 +17,7 @@ export interface UpcomingMovieCardData {
 interface UpcomingMovieCardProps {
   movie: UpcomingMovieCardData;
   isReminded: boolean;
+  isPending?: boolean;
   onToggleReminder: () => void;
   onPress?: () => void;
 }
@@ -35,6 +36,7 @@ const formatReleaseDate = (releaseDate: string | null) => {
 export function UpcomingMovieCard({
   movie,
   isReminded,
+  isPending = false,
   onToggleReminder,
   onPress,
 }: UpcomingMovieCardProps) {
@@ -94,6 +96,7 @@ export function UpcomingMovieCard({
         <View className="flex-row flex-wrap items-center gap-2">
           <Pressable
             onPress={onToggleReminder}
+            disabled={isPending}
             accessibilityRole="button"
             accessibilityLabel={`${movie.title}: ${isReminded ? "Erinnerung entfernen" : "An Film erinnern"}`}
             accessibilityState={{ selected: isReminded }}
@@ -120,7 +123,11 @@ export function UpcomingMovieCard({
                   isReminded ? "text-white" : "text-primary"
                 }`}
               >
-                {isReminded ? "Erinnerung aktiv" : "Erinnern"}
+                {isPending
+                  ? "Wird gespeichert…"
+                  : isReminded
+                    ? "Erinnerung aktiv"
+                    : "Erinnern"}
               </Text>
             </View>
           </Pressable>

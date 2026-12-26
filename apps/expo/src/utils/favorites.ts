@@ -11,7 +11,8 @@ declare const localStorage: {
 
 interface FavoritesState {
   favoriteCinemaIds: number[];
-  toggleFavoriteCinema: (id: number) => void;
+  favoriteCinemaNames: Record<number, string>;
+  toggleFavoriteCinema: (id: number, name?: string) => void;
   isFavoriteCinema: (id: number) => boolean;
 }
 
@@ -19,13 +20,19 @@ export const useFavoritesStore = create<FavoritesState>()(
   persist(
     (set, get) => ({
       favoriteCinemaIds: [],
-      toggleFavoriteCinema: (id) => {
+      favoriteCinemaNames: {},
+      toggleFavoriteCinema: (id, name) => {
         const current = get().favoriteCinemaIds;
         const exists = current.includes(id);
         const next = exists
           ? current.filter((x) => x !== id)
           : [...current, id];
-        set({ favoriteCinemaIds: next });
+        set({
+          favoriteCinemaIds: next,
+          favoriteCinemaNames: name
+            ? { ...get().favoriteCinemaNames, [id]: name }
+            : get().favoriteCinemaNames,
+        });
       },
       isFavoriteCinema: (id) => get().favoriteCinemaIds.includes(id),
     }),

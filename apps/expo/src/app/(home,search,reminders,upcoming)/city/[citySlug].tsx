@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -9,12 +9,13 @@ import {
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
-import { groupMoviesByTitle, normalizeToStartOfDay } from "@waslaeuftin/core";
+import { groupMoviesByTitle } from "@waslaeuftin/core";
 import { DatePickerBar } from "@waslaeuftin/expo/components/date-picker-bar";
 import { MovieCard } from "@waslaeuftin/expo/components/movie-card";
 import { useTrackCityView } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
+import { useScheduleSelection } from "@waslaeuftin/expo/utils/schedule";
 import { useSettingsStore } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
@@ -22,14 +23,15 @@ export default function CityScreen() {
   const navigation = useNavigation();
   const primaryColor = usePrimaryColor();
   const { refreshing, onRefresh } = useRefresh();
-  const { citySlug } = useLocalSearchParams<{ citySlug: string }>();
+  const { citySlug, date } = useLocalSearchParams<{
+    citySlug: string;
+    date?: string;
+  }>();
   useTrackCityView(citySlug);
 
   const sortBy = useSettingsStore((s) => s.sortBy);
 
-  const [selectedDate, setSelectedDate] = useState<Date>(() =>
-    normalizeToStartOfDay(new Date()),
-  );
+  const [selectedDate, setSelectedDate] = useScheduleSelection(date);
 
   // Fetch movies and showings for the city
   const cityQuery = useQuery(
@@ -72,10 +74,12 @@ export default function CityScreen() {
         <FlatList
           contentInsetAdjustmentBehavior="automatic"
           data={groupedMovies}
-          keyExtractor={(item) => item.name}
+          keyExtractor={(item) => String(item.movieId)}
           contentContainerStyle={{ padding: 16 }}
           ItemSeparatorComponent={() => <View className="h-2" />}
-          renderItem={({ item }) => <MovieCard movie={item} />}
+          renderItem={({ item }) => (
+            <MovieCard movie={item} date={selectedDate} />
+          )}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

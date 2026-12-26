@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
+  FlatList,
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -21,8 +22,8 @@ import type {
 } from "@waslaeuftin/core";
 import {
   createScheduleDate,
+  groupMoviesByTitle,
   isShowingMatchingFilters,
-  normalizeToStartOfDay,
 } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { DatePickerBar } from "@waslaeuftin/expo/components/date-picker-bar";
@@ -33,11 +34,14 @@ import {
   trackMobileEvent,
   useTrackMobileScreen,
 } from "@waslaeuftin/expo/utils/analytics";
-import { apiClient, queryClient, trpc } from "@waslaeuftin/expo/utils/api";
-import { useDeviceStore } from "@waslaeuftin/expo/utils/device";
+import { queryClient, trpc } from "@waslaeuftin/expo/utils/api";
 import { useFavoritesStore } from "@waslaeuftin/expo/utils/favorites";
 import { useLocationStore } from "@waslaeuftin/expo/utils/location";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
+import {
+  scheduleDateKey,
+  useScheduleSelection,
+} from "@waslaeuftin/expo/utils/schedule";
 import { useSettingsStore } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
@@ -55,9 +59,7 @@ export default function HomeIndex() {
   const primaryColor = usePrimaryColor();
   const { refreshing, onRefresh } = useRefresh();
   useTrackMobileScreen("home");
-  const [selectedDate, setSelectedDate] = useState<Date>(() =>
-    normalizeToStartOfDay(new Date()),
-  );
+  const [selectedDate, setSelectedDate] = useScheduleSelection();
   const [filters, setFilters] = useState<ShowingFilterOptions>({
     selectedTags: [],
     timeWindow: "all",
@@ -73,13 +75,14 @@ export default function HomeIndex() {
   // Cached coords are available immediately from the persisted store
   const cachedCoords = useLocationStore((s) => s.cachedCoords);
   const setStoredCoords = useLocationStore((s) => s.setCoords);
+  const clearCoords = useLocationStore((s) => s.clearCoords);
 
   // Only show "loading" spinner when there is no cached location yet
   const [locationLoading, setLocationLoading] = useState(!cachedCoords);
   const [locationError, setLocationError] = useState(false);
 
   // coords used for queries = cached value (updated in-place when OS responds)
-  const [coords, setCoords] = useState(cachedCoords);
+  const coords = cachedCoords;
 
   // Request fresh location from OS; update store & local state when it arrives
   const requestLocation = async () => {
@@ -93,7 +96,8 @@ export default function HomeIndex() {
           screen: "home",
           result: "denied",
         });
-        setLocationError(!coords); // only surface error when there's no fallback
+        clearCoords();
+        setLocationError(true);
         setLocationLoading(false);
         return;
       }
@@ -110,7 +114,6 @@ export default function HomeIndex() {
         longitude: loc.coords.longitude,
       };
       setStoredCoords(fresh); // persist for next launch
-      setCoords(fresh); // update query immediately
     } catch (err) {
       console.error("Error getting location", err);
       trackMobileEvent({
@@ -133,9 +136,21 @@ export default function HomeIndex() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fetch server-grouped nearby movies via tRPC if coords are available
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      void Location.getForegroundPermissionsAsync()
+        .then(({ status }) => {
+          if (status !== Location.PermissionStatus.GRANTED) clearCoords();
+        })
+        .catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, [clearCoords]);
+
+  // Share the cinema query with the reminder profile, including empty cinemas.
   const nearbyMoviesQuery = useQuery(
-    trpc.cinemas.getNearbyMovies.queryOptions(
+    trpc.cinemas.getNearbyCinemas.queryOptions(
       {
         latitude: coords?.latitude ?? 0,
         longitude: coords?.longitude ?? 0,
@@ -166,7 +181,9 @@ export default function HomeIndex() {
   const currentQuery = isFavoritesMode
     ? favoriteMoviesQuery
     : nearbyMoviesQuery;
-  const groupedMovies = currentQuery.data ?? [];
+  const groupedMovies = isFavoritesMode
+    ? (favoriteMoviesQuery.data ?? [])
+    : groupMoviesByTitle(nearbyMoviesQuery.data ?? []);
 
   // Prefetch tomorrow and the day after in the background once coords are ready.
   // We defer with setTimeout so the current-day query gets priority.
@@ -177,7 +194,7 @@ export default function HomeIndex() {
       const dayAfterTomorrow = createScheduleDate(2);
 
       const prefetchOptions = (date: Date) =>
-        trpc.cinemas.getNearbyMovies.queryOptions({
+        trpc.cinemas.getNearbyCinemas.queryOptions({
           latitude: coords.latitude,
           longitude: coords.longitude,
           maxDistanceKm: searchRadiusKm,
@@ -192,24 +209,6 @@ export default function HomeIndex() {
     return () => clearTimeout(timer);
   }, [coords, searchRadiusKm, viewMode]);
 
-  // Accumulate the cinemas that appear near this device so the backend can
-  // notify about remembered movies showing nearby. Anonymous, ids only.
-  const deviceId = useDeviceStore((s) => s.deviceId);
-  const nearbyMoviesData = nearbyMoviesQuery.data;
-  useEffect(() => {
-    if (!deviceId || !nearbyMoviesData || nearbyMoviesData.length === 0) return;
-    const cinemaIds = new Set<number>();
-    for (const movie of nearbyMoviesData) {
-      for (const entry of movie.cinemas) {
-        cinemaIds.add(entry.cinema.id);
-      }
-    }
-    if (cinemaIds.size === 0) return;
-    void apiClient.devices.reportNearbyCinemas
-      .mutate({ deviceId, cinemaIds: Array.from(cinemaIds) })
-      .catch((err) => console.error("Failed to report nearby cinemas", err));
-  }, [deviceId, nearbyMoviesData]);
-
   const filterMovies = (movies: GroupedMovie[]): GroupedMovie[] => {
     if (filters.selectedTags.length === 0 && filters.timeWindow === "all") {
       return movies;
@@ -221,7 +220,7 @@ export default function HomeIndex() {
             const matchingShowings = entry.showings.filter((s) =>
               isShowingMatchingFilters(
                 s.dateTime,
-                s.showingAdditionalData ?? [],
+                [...(s.tags ?? []), ...(s.showingAdditionalData ?? [])],
                 filters,
                 s.timeZone,
               ),
@@ -259,14 +258,29 @@ export default function HomeIndex() {
   }, [rawDisplayedGroupedMovies, sortBy]);
 
   const handleCityPress = (citySlug: string) => {
-    router.push(`/city/${citySlug}`);
+    router.push({
+      pathname: "/city/[citySlug]",
+      params: { citySlug, date: scheduleDateKey(selectedDate) },
+    });
   };
 
   return (
     <>
-      <ScrollView
+      <FlatList
         contentInsetAdjustmentBehavior="automatic"
         className="bg-background flex-1"
+        data={
+          currentQuery.isError ||
+          (!isFavoritesMode && (locationLoading || locationError || !coords))
+            ? []
+            : displayedGroupedMovies
+        }
+        keyExtractor={(movie) => String(movie.movieId)}
+        renderItem={({ item }) => (
+          <View className="px-4">
+            <MovieCard movie={item} date={selectedDate} />
+          </View>
+        )}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -274,247 +288,263 @@ export default function HomeIndex() {
             tintColor={primaryColor}
           />
         }
-      >
-        {/* Date Picker Bar */}
-        <DatePickerBar selectedDate={selectedDate} onChange={setSelectedDate} />
+        ListHeaderComponent={
+          <>
+            {/* Date Picker Bar */}
+            <DatePickerBar
+              selectedDate={selectedDate}
+              onChange={setSelectedDate}
+            />
+            <Text className="text-muted-foreground px-4 py-2 text-xs">
+              Für die Umkreissuche wird dein ungefährer Standort auf diesem
+              Gerät gespeichert und an unseren Server gesendet. Erinnerungen
+              verwenden die Kinoauswahl, nicht deine Koordinaten.
+            </Text>
 
-        {/* Format & Time Filter Bar */}
-        <ShowingFilterBar
-          filters={filters}
-          onChangeFilters={setFilters}
-          sortBy={sortBy}
-          onChangeSortBy={setSortBy}
-        />
+            {/* Format & Time Filter Bar */}
+            <ShowingFilterBar
+              filters={filters}
+              onChangeFilters={setFilters}
+              sortBy={sortBy}
+              onChangeSortBy={setSortBy}
+            />
 
-        {/* SwiftUI owns the segmented control's selection, motion and accessibility. */}
-        {Platform.OS === "ios" ? (
-          <Host
-            matchContents={{ vertical: true }}
-            ignoreSafeArea="all"
-            style={{ marginHorizontal: 16, marginTop: 4 }}
-          >
-            <Picker
-              label="Kinoauswahl"
-              selection={viewMode}
-              onSelectionChange={setViewMode}
-              modifiers={[pickerStyle("segmented")]}
-            >
-              <NativeText modifiers={[tag("nearby")]}>
-                In deiner Nähe
-              </NativeText>
-              <NativeText modifiers={[tag("favorites")]}>
-                {`Favoriten (${favoriteCinemaIds.length})`}
-              </NativeText>
-            </Picker>
-          </Host>
-        ) : (
-          <View
-            className="bg-muted/60 mx-4 mt-2 flex-row rounded-2xl p-1"
-            style={{ borderCurve: "continuous" }}
-          >
-            <Pressable
-              onPress={() => setViewMode("nearby")}
-              className={`flex-1 items-center justify-center rounded-xl py-2 ${
-                viewMode === "nearby" ? "bg-card shadow-sm" : ""
-              }`}
-              style={
-                viewMode === "nearby"
-                  ? { borderCurve: "continuous" }
-                  : undefined
-              }
-            >
-              <Text
-                className={`text-xs font-bold ${
-                  viewMode === "nearby"
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                }`}
+            {/* SwiftUI owns the segmented control's selection, motion and accessibility. */}
+            {Platform.OS === "ios" ? (
+              <Host
+                matchContents={{ vertical: true }}
+                ignoreSafeArea="all"
+                style={{ marginHorizontal: 16, marginTop: 4 }}
               >
-                In deiner Nähe
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setViewMode("favorites")}
-              className={`flex-1 items-center justify-center rounded-xl py-2 ${
-                viewMode === "favorites" ? "bg-card shadow-sm" : ""
-              }`}
-              style={
-                viewMode === "favorites"
-                  ? { borderCurve: "continuous" }
-                  : undefined
-              }
-            >
-              <Text
-                className={`text-xs font-bold ${
-                  viewMode === "favorites"
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                }`}
-              >
-                Favoriten ({favoriteCinemaIds.length})
-              </Text>
-            </Pressable>
-          </View>
-        )}
-
-        <View className="gap-6 p-4">
-          {/* Cinema Feed Section */}
-          <View>
-            <View className="mb-3 flex-row items-center justify-between gap-2">
-              <View className="min-w-0 flex-1 flex-row items-center gap-2">
-                <AppIcon
-                  name={isFavoritesMode ? "star.fill" : "location.fill"}
-                  tintColor={primaryColor}
-                  size={18}
-                />
-                <Text
-                  numberOfLines={1}
-                  className="text-foreground min-w-0 flex-1 text-xl font-bold tracking-tight"
+                <Picker
+                  label="Kinoauswahl"
+                  selection={viewMode}
+                  onSelectionChange={setViewMode}
+                  modifiers={[pickerStyle("segmented")]}
                 >
-                  {isFavoritesMode
-                    ? "In deinen Lieblingskinos"
-                    : "Filme in deiner Nähe"}
-                </Text>
-              </View>
-              {!isFavoritesMode && (
-                <Pressable
-                  onPress={() => setSettingsVisible(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Suchradius: ${searchRadiusKm} Kilometer. Einstellungen öffnen`}
-                  style={{ minHeight: 44 }}
-                  className="flex-row items-center gap-1 px-1"
-                >
-                  <AppIcon
-                    name="slider.horizontal.3"
-                    tintColor={primaryColor}
-                    size={14}
-                  />
-                  <Text className="text-primary text-xs font-bold tabular-nums">
-                    {searchRadiusKm} km
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-
-            {isFavoritesMode ? (
-              favoriteCinemaIds.length === 0 ? (
-                <View
-                  className="bg-muted/40 border-border/40 items-center justify-center rounded-2xl border p-6"
-                  style={{ borderCurve: "continuous" }}
-                >
-                  <AppIcon name="star" tintColor={primaryColor} size={28} />
-                  <Text className="text-foreground mt-2 text-sm font-semibold">
-                    Keine Favoriten gespeichert
-                  </Text>
-                  <Text className="text-muted-foreground mt-1 max-w-[260px] text-center text-xs leading-relaxed">
-                    Suche nach Städten oder Kinos und tippe auf das
-                    Stern-Symbol, um Favoriten festzulegen.
-                  </Text>
-                </View>
-              ) : favoriteMoviesQuery.isLoading ? (
-                <View className="items-center justify-center py-8">
-                  <ActivityIndicator color={primaryColor} size="small" />
-                  <Text className="text-muted-foreground mt-2 text-xs font-medium">
-                    Lade Lieblingskinos...
-                  </Text>
-                </View>
-              ) : displayedGroupedMovies.length > 0 ? (
-                displayedGroupedMovies.map((movie) => (
-                  <MovieCard key={movie.name} movie={movie} />
-                ))
-              ) : (
-                <View
-                  className="bg-muted/40 border-border/40 items-center justify-center rounded-2xl border p-6"
-                  style={{ borderCurve: "continuous" }}
-                >
-                  <Text className="text-muted-foreground text-center text-xs italic">
-                    Keine Vorstellungen für dieses Datum / Filter in deinen
-                    Lieblingskinos gefunden.
-                  </Text>
-                </View>
-              )
-            ) : // Location / Nearby mode
-            locationLoading ? (
-              <View className="items-center justify-center py-8">
-                <ActivityIndicator color={primaryColor} size="small" />
-                <Text className="text-muted-foreground mt-2 text-xs font-medium">
-                  Bestimme Standort...
-                </Text>
-              </View>
-            ) : locationError || !coords ? (
-              <View className="bg-muted border-border/40 rounded-xl border p-4">
-                <Text className="text-foreground mb-1 text-sm font-semibold">
-                  Standortfreigabe inaktiv
-                </Text>
-                <Text className="text-muted-foreground mb-3 text-xs leading-relaxed">
-                  Aktiviere den Standortzugriff, um Kinos in deiner direkten
-                  Umgebung zu finden.
-                </Text>
-                <Pressable
-                  onPress={requestLocation}
-                  accessibilityRole="button"
-                  style={{ minHeight: 44 }}
-                  className="bg-action justify-center self-start rounded-full px-4 py-2"
-                >
-                  <Text className="text-xs font-bold text-white">
-                    Standort freigeben
-                  </Text>
-                </Pressable>
-              </View>
-            ) : nearbyMoviesQuery.isLoading ? (
-              <View className="items-center justify-center py-8">
-                <ActivityIndicator color={primaryColor} size="small" />
-                <Text className="text-muted-foreground mt-2 text-xs font-medium">
-                  Suche Kinos in der Umgebung...
-                </Text>
-              </View>
-            ) : displayedGroupedMovies.length > 0 ? (
-              displayedGroupedMovies.map((movie) => (
-                <MovieCard key={movie.name} movie={movie} />
-              ))
+                  <NativeText modifiers={[tag("nearby")]}>
+                    In deiner Nähe
+                  </NativeText>
+                  <NativeText modifiers={[tag("favorites")]}>
+                    {`Favoriten (${favoriteCinemaIds.length})`}
+                  </NativeText>
+                </Picker>
+              </Host>
             ) : (
-              <View className="bg-muted border-border/40 items-center justify-center rounded-xl border p-4">
-                <Text className="text-muted-foreground text-xs italic">
-                  Keine Filme oder Kinos im Umkreis von {searchRadiusKm} km
-                  gefunden.
-                </Text>
+              <View
+                className="bg-muted/60 mx-4 mt-2 flex-row rounded-2xl p-1"
+                style={{ borderCurve: "continuous" }}
+              >
+                <Pressable
+                  onPress={() => setViewMode("nearby")}
+                  className={`flex-1 items-center justify-center rounded-xl py-2 ${
+                    viewMode === "nearby" ? "bg-card shadow-sm" : ""
+                  }`}
+                  style={
+                    viewMode === "nearby"
+                      ? { borderCurve: "continuous" }
+                      : undefined
+                  }
+                >
+                  <Text
+                    className={`text-xs font-bold ${
+                      viewMode === "nearby"
+                        ? "text-foreground"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    In deiner Nähe
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setViewMode("favorites")}
+                  className={`flex-1 items-center justify-center rounded-xl py-2 ${
+                    viewMode === "favorites" ? "bg-card shadow-sm" : ""
+                  }`}
+                  style={
+                    viewMode === "favorites"
+                      ? { borderCurve: "continuous" }
+                      : undefined
+                  }
+                >
+                  <Text
+                    className={`text-xs font-bold ${
+                      viewMode === "favorites"
+                        ? "text-foreground"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    Favoriten ({favoriteCinemaIds.length})
+                  </Text>
+                </Pressable>
               </View>
             )}
-          </View>
 
-          {/* Browse Cities Section */}
-          <View className="border-border/20 border-t pt-5">
-            <Text className="text-foreground mb-3 text-lg font-bold tracking-tight">
-              Beliebte Städte durchsuchen
-            </Text>
-            <View className="flex-row flex-wrap gap-2.5">
-              {POPULAR_CITIES.map((city) => (
+            <View className="gap-6 p-4">
+              {/* Cinema Feed Section */}
+              <View>
+                <View className="mb-3 flex-row items-center justify-between gap-2">
+                  <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                    <AppIcon
+                      name={isFavoritesMode ? "star.fill" : "location.fill"}
+                      tintColor={primaryColor}
+                      size={18}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      className="text-foreground min-w-0 flex-1 text-xl font-bold tracking-tight"
+                    >
+                      {isFavoritesMode
+                        ? "In deinen Lieblingskinos"
+                        : "Filme in deiner Nähe"}
+                    </Text>
+                  </View>
+                  {!isFavoritesMode && (
+                    <Pressable
+                      onPress={() => setSettingsVisible(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Suchradius: ${searchRadiusKm} Kilometer. Einstellungen öffnen`}
+                      style={{ minHeight: 44 }}
+                      className="flex-row items-center gap-1 px-1"
+                    >
+                      <AppIcon
+                        name="slider.horizontal.3"
+                        tintColor={primaryColor}
+                        size={14}
+                      />
+                      <Text className="text-primary text-xs font-bold tabular-nums">
+                        {searchRadiusKm} km
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+
+                {currentQuery.isError ? (
+                  <Pressable
+                    onPress={() => void currentQuery.refetch()}
+                    accessibilityRole="button"
+                    className="p-4"
+                  >
+                    <Text className="text-foreground">
+                      Spielplan konnte nicht geladen werden. Erneut versuchen.
+                    </Text>
+                  </Pressable>
+                ) : isFavoritesMode ? (
+                  favoriteCinemaIds.length === 0 ? (
+                    <View
+                      className="bg-muted/40 border-border/40 items-center justify-center rounded-2xl border p-6"
+                      style={{ borderCurve: "continuous" }}
+                    >
+                      <AppIcon name="star" tintColor={primaryColor} size={28} />
+                      <Text className="text-foreground mt-2 text-sm font-semibold">
+                        Keine Favoriten gespeichert
+                      </Text>
+                      <Text className="text-muted-foreground mt-1 max-w-[260px] text-center text-xs leading-relaxed">
+                        Suche nach Städten oder Kinos und tippe auf das
+                        Stern-Symbol, um Favoriten festzulegen.
+                      </Text>
+                    </View>
+                  ) : favoriteMoviesQuery.isLoading ? (
+                    <View className="items-center justify-center py-8">
+                      <ActivityIndicator color={primaryColor} size="small" />
+                      <Text className="text-muted-foreground mt-2 text-xs font-medium">
+                        Lade Lieblingskinos...
+                      </Text>
+                    </View>
+                  ) : displayedGroupedMovies.length > 0 ? null : (
+                    <View
+                      className="bg-muted/40 border-border/40 items-center justify-center rounded-2xl border p-6"
+                      style={{ borderCurve: "continuous" }}
+                    >
+                      <Text className="text-muted-foreground text-center text-xs italic">
+                        Keine Vorstellungen für dieses Datum / Filter in deinen
+                        Lieblingskinos gefunden.
+                      </Text>
+                    </View>
+                  )
+                ) : // Location / Nearby mode
+                locationLoading ? (
+                  <View className="items-center justify-center py-8">
+                    <ActivityIndicator color={primaryColor} size="small" />
+                    <Text className="text-muted-foreground mt-2 text-xs font-medium">
+                      Bestimme Standort...
+                    </Text>
+                  </View>
+                ) : locationError || !coords ? (
+                  <View className="bg-muted border-border/40 rounded-xl border p-4">
+                    <Text className="text-foreground mb-1 text-sm font-semibold">
+                      Standortfreigabe inaktiv
+                    </Text>
+                    <Text className="text-muted-foreground mb-3 text-xs leading-relaxed">
+                      Aktiviere den Standortzugriff, um Kinos in deiner direkten
+                      Umgebung zu finden.
+                    </Text>
+                    <Pressable
+                      onPress={requestLocation}
+                      accessibilityRole="button"
+                      style={{ minHeight: 44 }}
+                      className="bg-action justify-center self-start rounded-full px-4 py-2"
+                    >
+                      <Text className="text-xs font-bold text-white">
+                        Standort freigeben
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : nearbyMoviesQuery.isLoading ? (
+                  <View className="items-center justify-center py-8">
+                    <ActivityIndicator color={primaryColor} size="small" />
+                    <Text className="text-muted-foreground mt-2 text-xs font-medium">
+                      Suche Kinos in der Umgebung...
+                    </Text>
+                  </View>
+                ) : displayedGroupedMovies.length > 0 ? null : (
+                  <View className="bg-muted border-border/40 items-center justify-center rounded-xl border p-4">
+                    <Text className="text-muted-foreground text-xs italic">
+                      Keine Filme oder Kinos im Umkreis von {searchRadiusKm} km
+                      gefunden.
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          </>
+        }
+        ListFooterComponent={
+          <View className="p-4">
+            {/* Browse Cities Section */}
+            <View className="border-border/20 border-t pt-5">
+              <Text className="text-foreground mb-3 text-lg font-bold tracking-tight">
+                Beliebte Städte durchsuchen
+              </Text>
+              <View className="flex-row flex-wrap gap-2.5">
+                {POPULAR_CITIES.map((city) => (
+                  <Pressable
+                    key={city.slug}
+                    onPress={() => handleCityPress(city.slug)}
+                    accessibilityRole="button"
+                    className="bg-card active:bg-muted justify-center rounded-2xl px-4 py-2.5"
+                    style={{ borderCurve: "continuous", minHeight: 44 }}
+                  >
+                    <Text className="text-foreground text-sm font-semibold">
+                      {city.name}
+                    </Text>
+                  </Pressable>
+                ))}
                 <Pressable
-                  key={city.slug}
-                  onPress={() => handleCityPress(city.slug)}
+                  onPress={() => router.navigate("/(search)")}
                   accessibilityRole="button"
                   className="bg-card active:bg-muted justify-center rounded-2xl px-4 py-2.5"
                   style={{ borderCurve: "continuous", minHeight: 44 }}
                 >
-                  <Text className="text-foreground text-sm font-semibold">
-                    {city.name}
+                  <Text className="text-primary text-sm font-semibold">
+                    Alle Städte...
                   </Text>
                 </Pressable>
-              ))}
-              <Pressable
-                onPress={() => router.navigate("/(search)")}
-                accessibilityRole="button"
-                className="bg-card active:bg-muted justify-center rounded-2xl px-4 py-2.5"
-                style={{ borderCurve: "continuous", minHeight: 44 }}
-              >
-                <Text className="text-primary text-sm font-semibold">
-                  Alle Städte...
-                </Text>
-              </Pressable>
+              </View>
             </View>
           </View>
-        </View>
-      </ScrollView>
+        }
+      />
       <SettingsModal
         visible={settingsVisible}
         onClose={() => setSettingsVisible(false)}
