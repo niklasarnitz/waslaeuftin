@@ -6,7 +6,8 @@ import {
   createTRPCContext,
   getClientIp,
 } from "@waslaeuftin/api/server";
-import { normalizeMovieTitle } from "@waslaeuftin/core";
+import { buildHomepageMovieData } from "@waslaeuftin/app/api/homepage/movieData";
+import { validDateParam } from "@waslaeuftin/helpers/calendarDate";
 import {
   LocationInputSchema,
   RawLocationInputSchema,
@@ -15,171 +16,11 @@ import {
 const createApiCaller = (request: Request) =>
   createCaller(() => {
     const headers = new Headers(request.headers);
-    return createTRPCContext({
-      headers,
-      ip: getClientIp(headers),
-    });
+    return createTRPCContext({ headers, ip: getClientIp(headers) });
   });
-
-const buildHomepageMovieData = (
-  nearbyCinemas: Awaited<
-    ReturnType<
-      ReturnType<typeof createApiCaller>["cinemas"]["getNearbyCinemas"]
-    >
-  >,
-) => {
-  type NearbyCinema = (typeof nearbyCinemas)[number];
-  type NearbyShowing = NearbyCinema["movies"][number]["showings"][number];
-  type NearbyShowingWithTags = NearbyShowing & {
-    tags: string[];
-    rawMovieName: string;
-  };
-
-  const groupedMoviesMap = new Map<
-    string,
-    {
-      name: string;
-      coverUrl: string | null;
-      tmdbPopularity: number | null;
-      cinemaEntries: Array<{
-        cinema: NearbyCinema;
-        showings: NearbyShowingWithTags[];
-        nextShowing: NearbyShowing | undefined;
-      }>;
-      showingsCount: number;
-      nextShowing: NearbyShowing | undefined;
-    }
-  >();
-
-  // ⚡ Bolt: Hoist timestamp calculation out of nested loops
-  const nowTime = new Date().getTime();
-  // ⚡ Bolt: Memoize tags extraction to prevent expensive string/regex operations on the same titles
-  const tagsCache = new Map<string, string[]>();
-
-  for (const cinema of nearbyCinemas) {
-    for (const movie of cinema.movies) {
-      // ⚡ Bolt: Combine filter and map into a single loop to avoid intermediate array allocations
-      const showingsWithTags: NearbyShowingWithTags[] = [];
-
-      for (const showing of movie.showings) {
-        if (showing.dateTime.getTime() > nowTime) {
-          let tags = tagsCache.get(showing.rawMovieName);
-          if (!tags) {
-            tags = normalizeMovieTitle(showing.rawMovieName).tags;
-            tagsCache.set(showing.rawMovieName, tags);
-          }
-
-          showingsWithTags.push({
-            ...showing,
-            tags,
-            rawMovieName: showing.rawMovieName,
-          });
-        }
-      }
-
-      if (showingsWithTags.length === 0) {
-        continue;
-      }
-
-      const nextShowing = showingsWithTags[0];
-      const existingMovie = groupedMoviesMap.get(movie.name);
-      const moviePopularity = movie.tmdbMetadata?.popularity ?? null;
-
-      if (!existingMovie) {
-        groupedMoviesMap.set(movie.name, {
-          name: movie.name,
-          coverUrl: movie.coverUrl,
-          tmdbPopularity: moviePopularity,
-          cinemaEntries: [
-            {
-              cinema,
-              showings: showingsWithTags,
-              nextShowing,
-            },
-          ],
-          showingsCount: showingsWithTags.length,
-          nextShowing,
-        });
-
-        continue;
-      }
-
-      existingMovie.cinemaEntries.push({
-        cinema,
-        showings: showingsWithTags,
-        nextShowing,
-      });
-      existingMovie.showingsCount += showingsWithTags.length;
-
-      if (!existingMovie.coverUrl && movie.coverUrl) {
-        existingMovie.coverUrl = movie.coverUrl;
-      }
-
-      if (
-        moviePopularity !== null &&
-        (existingMovie.tmdbPopularity === null ||
-          moviePopularity > existingMovie.tmdbPopularity)
-      ) {
-        existingMovie.tmdbPopularity = moviePopularity;
-      }
-
-      if (
-        nextShowing &&
-        (!existingMovie.nextShowing ||
-          nextShowing.dateTime.getTime() <
-            existingMovie.nextShowing.dateTime.getTime())
-      ) {
-        existingMovie.nextShowing = nextShowing;
-      }
-    }
-  }
-
-  const moviesArray = [];
-  for (const movie of groupedMoviesMap.values()) {
-    if (movie.nextShowing) {
-      moviesArray.push(movie);
-    }
-  }
-
-  moviesArray.sort((left, right) => {
-    return left.name.localeCompare(right.name);
-  });
-
-  const movies = moviesArray.slice(0, 18).map((movie) => ({
-    name: movie.name,
-    coverUrl: movie.coverUrl,
-    tmdbPopularity: movie.tmdbPopularity,
-    showingsCount: movie.showingsCount,
-    nextShowing: movie.nextShowing,
-    cinemas: movie.cinemaEntries.map((entry) => ({
-      cinema: {
-        id: entry.cinema.id,
-        name: entry.cinema.name,
-        slug: entry.cinema.slug,
-        distanceKm: entry.cinema.distanceKm,
-        city: entry.cinema.city,
-      },
-      showings: entry.showings,
-      nextShowing: entry.nextShowing,
-    })),
-  }));
-
-  let totalShowings = 0;
-  for (const cinema of nearbyCinemas) {
-    for (const movie of cinema.movies) {
-      totalShowings += movie.showings.length;
-    }
-  }
-
-  return {
-    totalShowings,
-    movies,
-  };
-};
 
 const getLocationInputFromRequest = (request: Request) => {
   const { searchParams } = new URL(request.url);
-
   return LocationInputSchema.parse(
     RawLocationInputSchema.parse({
       latitude: searchParams.get("latitude") ?? undefined,
@@ -192,66 +33,43 @@ const getLocationInputFromRequest = (request: Request) => {
   );
 };
 
-const handleRequest = async (request: Request) => {
+export const GET = async (request: Request) => {
   try {
     const { searchParams } = new URL(request.url);
-    const dateParam = searchParams.get("date");
-    let date: Date | undefined;
-
-    if (dateParam) {
-      date = new Date(dateParam);
-      if (isNaN(date.getTime())) {
-        date = undefined;
-      }
-    }
-
+    const dateParam = validDateParam(searchParams);
+    const date = dateParam ? new Date(dateParam) : undefined;
     const locationInput = getLocationInputFromRequest(request);
-    const caller = createApiCaller(request);
-
-    const nearbyCinemas = await caller.cinemas.getNearbyCinemas({
-      latitude: locationInput.latitude,
-      longitude: locationInput.longitude,
-      maxDistanceKm: locationInput.maxDistanceKm,
+    const nearbyCinemas = await createApiCaller(
+      request,
+    ).cinemas.getNearbyCinemas({
+      ...locationInput,
       date,
     });
-
-    const homepageMovieData = buildHomepageMovieData(nearbyCinemas);
-
+    const data = buildHomepageMovieData(nearbyCinemas);
     return NextResponse.json({
       location: locationInput,
       summary: {
         cinemaCount: nearbyCinemas.length,
-        movieCount: homepageMovieData.movies.length,
-        totalShowings: homepageMovieData.totalShowings,
+        movieCount: data.movieCount,
+        totalShowings: data.totalShowings,
+        visibleMovieCount: data.visibleMovieCount,
+        visibleShowingsCount: data.visibleShowingsCount,
       },
       cinemas: nearbyCinemas,
-      movies: homepageMovieData.movies,
+      movies: data.movies,
       generatedAt: new Date().toISOString(),
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        {
-          message: "Invalid location input",
-          errors: z.treeifyError(error),
-        },
-        {
-          status: 400,
-        },
+        { message: "Invalid location input", errors: z.treeifyError(error) },
+        { status: 400 },
       );
     }
-
     console.error("Failed to generate homepage API payload", error);
-
     return NextResponse.json(
-      {
-        message: "Failed to fetch homepage data",
-      },
-      {
-        status: 500,
-      },
+      { message: "Failed to fetch homepage data" },
+      { status: 500 },
     );
   }
 };
-
-export const GET = handleRequest;

@@ -1,11 +1,22 @@
-import { createScheduleDate } from "@waslaeuftin/core";
+import {
+  createScheduleDate,
+  parseScheduleDate,
+  scheduleDateKey,
+} from "@waslaeuftin/core/date";
 
 // Calendar dates are wall dates in the picker, not UTC instants.
+export function validDateParam(params: URLSearchParams) {
+  const dates = params.getAll("date");
+  return dates.length === 1 && dates[0] && parseCalendarDate(dates[0])
+    ? dates[0]
+    : undefined;
+}
+
 export function parseCalendarDate(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(year!, month! - 1, day!, 12);
-  return serializeCalendarDate(date) === value ? date : null;
+  const date = parseScheduleDate(value);
+  return date
+    ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 12)
+    : null;
 }
 
 export function serializeCalendarDate(date: Date): string {
@@ -13,14 +24,5 @@ export function serializeCalendarDate(date: Date): string {
 }
 
 export function scheduleCalendarDate(offset = 0, now = new Date()): Date {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Berlin",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(createScheduleDate(offset, now));
-  const values = Object.fromEntries(
-    parts.map(({ type, value }) => [type, value]),
-  );
-  return parseCalendarDate(`${values.year}-${values.month}-${values.day}`)!;
+  return parseCalendarDate(scheduleDateKey(createScheduleDate(offset, now)))!;
 }

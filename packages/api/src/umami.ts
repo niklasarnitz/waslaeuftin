@@ -22,7 +22,7 @@ const getViewDeduplicationWindowMs = () => {
   return DEFAULT_VIEW_DEDUPLICATION_WINDOW_SECONDS * 1000;
 };
 
-const createUmamiClient = async () => {
+const createUmamiClient = () => {
   const websiteId = process.env.UMAMI_WEBSITE_ID;
   const hostUrl = process.env.UMAMI_URL;
 
@@ -31,16 +31,16 @@ const createUmamiClient = async () => {
   }
 
   const client = new Umami({ websiteId, hostUrl });
-  await client.identify({ userAgent: "web/serverSide" });
+  void client.identify({ userAgent: "web/serverSide" }).catch(() => undefined);
   return client;
 };
 
 const globalForUmami = globalThis as unknown as {
-  umami?: Awaited<ReturnType<typeof createUmamiClient>>;
+  umami?: ReturnType<typeof createUmamiClient>;
   viewDeduplicator?: ViewDeduplicator;
 };
 
-const umamiClient = globalForUmami.umami ?? (await createUmamiClient());
+const umamiClient = globalForUmami.umami ?? createUmamiClient();
 if (umamiClient) {
   globalForUmami.umami = umamiClient;
 }

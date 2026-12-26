@@ -1,26 +1,7 @@
 export const SCHEDULE_TIME_ZONE = "Europe/Berlin";
 
-const getScheduleDateParts = (date: Date) => {
-  const parts = new Intl.DateTimeFormat("en", {
-    timeZone: SCHEDULE_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const values = Object.fromEntries(
-    parts.map((part) => [part.type, part.value]),
-  );
-
-  return {
-    year: Number(values.year),
-    month: Number(values.month),
-    day: Number(values.day),
-  };
-};
-
 export function createScheduleDate(dayOffset = 0, from = new Date()): Date {
-  const { year, month, day } = getScheduleDateParts(from);
+  const { year, month, day } = getZonedParts(from, SCHEDULE_TIME_ZONE);
 
   // Use noon UTC as a stable instant that still falls on the intended Berlin
   // calendar day, avoiding local-midnight timezone shifts in serialized queries.
@@ -28,14 +9,7 @@ export function createScheduleDate(dayOffset = 0, from = new Date()): Date {
 }
 
 export function isSameScheduleDay(left: Date, right: Date): boolean {
-  const leftParts = getScheduleDateParts(left);
-  const rightParts = getScheduleDateParts(right);
-
-  return (
-    leftParts.day === rightParts.day &&
-    leftParts.month === rightParts.month &&
-    leftParts.year === rightParts.year
-  );
+  return scheduleDateKey(left) === scheduleDateKey(right);
 }
 
 /**
@@ -79,6 +53,22 @@ const getZonedParts = (date: Date, timeZone: string) => {
 
 const toDate = (value: Date | string) =>
   value instanceof Date ? value : new Date(value);
+
+export function scheduleDateKey(
+  value: Date | string,
+  timeZone = SCHEDULE_TIME_ZONE,
+) {
+  const { year, month, day } = getZonedParts(toDate(value), timeZone);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function parseScheduleDate(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(date.getTime()) && scheduleDateKey(date) === value
+    ? date
+    : undefined;
+}
 
 /**
  * Hour (0-23) of a showing in its cinema's time zone. Showings are stored as

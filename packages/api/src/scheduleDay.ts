@@ -1,12 +1,10 @@
 import moment from "moment-timezone";
 
 import type { Countries, Prisma } from "@waslaeuftin/db";
-
-// Clients send schedule dates as an instant on the intended Europe/Berlin
-// calendar day (noon UTC, see createScheduleDate in @waslaeuftin/core).
-const CLIENT_SCHEDULE_TIME_ZONE = "Europe/Berlin";
-
-const DEFAULT_SCHEDULE_TIME_ZONE = "Europe/Berlin";
+import {
+  SCHEDULE_TIME_ZONE as DEFAULT_SCHEDULE_TIME_ZONE,
+  scheduleDateKey,
+} from "@waslaeuftin/core/date";
 
 // Countries whose cinemas don't run on Berlin time.
 const SCHEDULE_TIME_ZONE_BY_COUNTRY: Partial<Record<Countries, string>> = {};
@@ -28,10 +26,7 @@ export const getScheduleDayRange = (
   timeZone: string,
 ) => {
   const day = date
-    ? moment.tz(
-        moment(date).tz(CLIENT_SCHEDULE_TIME_ZONE).format("YYYY-MM-DD"),
-        timeZone,
-      )
+    ? moment.tz(scheduleDateKey(date), timeZone)
     : moment.tz(timeZone);
 
   return {

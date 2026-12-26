@@ -22,6 +22,7 @@ const createContext = async (req: NextRequest) => {
 
 const handler = (req: NextRequest) =>
   fetchRequestHandler({
+    allowMethodOverride: true,
     endpoint: "/api/trpc",
     req,
     router: appRouter,
@@ -29,7 +30,7 @@ const handler = (req: NextRequest) =>
     onError: ({ path, error }) => {
       if (env.NODE_ENV === "development") {
         console.error(
-          `❌ tRPC failed on ${path ?? "<no-path>"}: ${error.message}`,
+          `❌ tRPC failed on ${path ?? "<no-path>"}: ${error.code}`,
         );
       } else if (error.code === "INTERNAL_SERVER_ERROR") {
         // tRPC handles these itself, so Next's onRequestError never sees them.

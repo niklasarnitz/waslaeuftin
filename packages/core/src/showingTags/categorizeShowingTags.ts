@@ -25,7 +25,7 @@ const PROMINENT_RULES: ProminentRule[] = [
     id: "omu",
     label: "OmU",
     regex:
-      /\b(omu|omud|original\s*mit\s*untertitel|omu\s*\(original\s*mit\s*untertitel\))\b/i,
+      /\b(omu|omud|untertitel|original\s*mit\s*untertitel|omu\s*\(original\s*mit\s*untertitel\))\b/i,
     order: 11,
   },
   { id: "omeu", label: "OmeU", regex: /\bomeu\b/i, order: 12 },
@@ -157,8 +157,12 @@ export function isShowingMatchingFilters(
 
   // 2. Tags filter
   if (filters.selectedTags.length > 0) {
-    const { prominentTags } = categorizeShowingTags([], showingTags);
-    const prominentUpper = prominentTags.map((t) => t.toUpperCase());
+    // Match semantic features before the display labels collapse IMAX + 3D.
+    const features = new Set(
+      PROMINENT_RULES.filter((rule) =>
+        showingTags.some((tag) => rule.regex.test(tag)),
+      ).map((rule) => rule.label.toUpperCase()),
+    );
 
     for (const filterTag of filters.selectedTags) {
       const targetUpper = filterTag.toUpperCase();
@@ -167,21 +171,15 @@ export function isShowingMatchingFilters(
         targetUpper === "35MM" ||
         targetUpper === "70MM/35MM"
       ) {
-        if (
-          !prominentUpper.includes("70MM") &&
-          !prominentUpper.includes("35MM")
-        ) {
+        if (!features.has("70MM") && !features.has("35MM")) {
           return false;
         }
       } else if (targetUpper === "IMAX") {
-        if (
-          !prominentUpper.includes("IMAX") &&
-          !prominentUpper.includes("IMAX 3D")
-        ) {
+        if (!features.has("IMAX") && !features.has("IMAX 3D")) {
           return false;
         }
       } else {
-        if (!prominentUpper.includes(targetUpper)) {
+        if (!features.has(targetUpper)) {
           return false;
         }
       }

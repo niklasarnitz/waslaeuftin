@@ -57,6 +57,7 @@ const fetchUpcomingPage = async (
   url.searchParams.set("page", String(page));
 
   const response = await fetch(url, {
+    signal: AbortSignal.timeout(5000),
     headers: { Accept: "application/json" },
   });
   if (!response.ok) {
@@ -67,6 +68,7 @@ const fetchUpcomingPage = async (
 };
 
 const cache = new Map<string, { data: UpcomingMovie[]; expiresAt: number }>();
+const loading = new Map<string, Promise<UpcomingMovie[]>>();
 
 export const fetchUpcomingMovies = async (
   region: string,
@@ -75,7 +77,15 @@ export const fetchUpcomingMovies = async (
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
-
+  const current = loading.get(region);
+  if (current) return current;
+  const request = loadUpcomingMovies(region).finally(() =>
+    loading.delete(region),
+  );
+  loading.set(region, request);
+  return request;
+};
+const loadUpcomingMovies = async (region: string) => {
   const pages = await Promise.all(
     Array.from({ length: PAGES_TO_FETCH }, (_, index) =>
       fetchUpcomingPage(region, index + 1),

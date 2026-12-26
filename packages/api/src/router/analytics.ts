@@ -8,12 +8,12 @@ import { MobileAnalyticsEventInputSchema } from "@waslaeuftin/validators";
 export const analyticsRouter = createTRPCRouter({
   trackMobileEvent: publicProcedure
     .input(MobileAnalyticsEventInputSchema)
-    .mutation(async ({ input, ctx }) => {
+    .mutation(({ input, ctx }) => {
       if (ctx.headers.get("x-trpc-source") !== "expo-react") {
         return { ok: true };
       }
 
-      await trackMobileEvent(input, ctx.ip);
+      void trackMobileEvent(input, ctx.ip).catch(() => undefined);
       return { ok: true };
     }),
 });

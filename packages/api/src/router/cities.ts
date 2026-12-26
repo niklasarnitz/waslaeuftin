@@ -1,7 +1,8 @@
 import {
-  getScheduleDayShowingFilter,
-  withScheduleTimeZone,
-} from "@waslaeuftin/api/internal/scheduleDay";
+  groupCinemaShowings,
+  publicShowingSelect,
+} from "@waslaeuftin/api/internal/publicProgramme";
+import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
 import {
   createTRPCRouter,
   publicProcedure,
@@ -18,27 +19,6 @@ import {
   CitySearchSchema,
   CitySlugSchema,
 } from "@waslaeuftin/validators";
-
-const leanTmdbMetadataSelect = {
-  tmdbId: true,
-  title: true,
-  originalTitle: true,
-  overview: true,
-  tagline: true,
-  posterPath: true,
-  backdropPath: true,
-  releaseDate: true,
-  runtime: true,
-  popularity: true,
-  voteAverage: true,
-  voteCount: true,
-  genres: true,
-  certification: true,
-  trailerUrl: true,
-  directors: true,
-  cast: true,
-  productionCompanies: true,
-} as const;
 
 export const citiesRouter = createTRPCRouter({
   getCityBySlug: publicProcedure
@@ -130,18 +110,7 @@ export const citiesRouter = createTRPCRouter({
                 orderBy: {
                   dateTime: "asc",
                 },
-                include: {
-                  movie: {
-                    select: {
-                      id: true,
-                      name: true,
-                      coverUrl: true,
-                      tmdbMetadata: {
-                        select: leanTmdbMetadataSelect,
-                      },
-                    },
-                  },
-                },
+                select: publicShowingSelect,
               },
             },
           },
@@ -163,50 +132,7 @@ export const citiesRouter = createTRPCRouter({
       // Transform to preserve the movies[] shape per cinema for the frontend
       return {
         ...city,
-        cinemas: city.cinemas.map((rawCinema) => {
-          const cinema = {
-            ...rawCinema,
-            showings: withScheduleTimeZone(
-              rawCinema.showings,
-              rawCinema.country,
-            ),
-          };
-          const movieMap: Record<
-            number,
-            {
-              name: string;
-              coverUrl: string | null;
-              tmdbMetadata: (typeof cinema.showings)[number]["movie"]["tmdbMetadata"];
-              showings: Omit<(typeof cinema.showings)[number], "movie">[];
-            }
-          > = {};
-
-          for (const showing of cinema.showings) {
-            const { movie, ...showingWithoutMovie } = showing;
-            const existing = movieMap[movie.id];
-            if (existing !== undefined) {
-              existing.showings.push(showingWithoutMovie);
-            } else {
-              movieMap[movie.id] = {
-                name: movie.name,
-                coverUrl: movie.coverUrl,
-                tmdbMetadata: movie.tmdbMetadata,
-                showings: [showingWithoutMovie],
-              };
-            }
-          }
-
-          const movies = Object.values(movieMap)
-            .filter((movie) => movie.showings.length > 0)
-            .sort((a, b) => a.name.localeCompare(b.name));
-
-          const { showings: _showings, ...cinemaWithoutShowings } = cinema;
-
-          return {
-            ...cinemaWithoutShowings,
-            movies,
-          };
-        }),
+        cinemas: city.cinemas.map(groupCinemaShowings),
       };
     }),
 
@@ -215,6 +141,8 @@ export const citiesRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const query = (typeof input === "string" ? input : input.query).trim();
       const location = typeof input === "string" ? undefined : input.location;
+      const includeMovies =
+        typeof input === "string" || input.includeMovies !== false;
       const sortByDistance = !query && location;
 
       // Rank all candidates before limiting; limiting alphabetically first
@@ -240,8 +168,10 @@ export const citiesRouter = createTRPCRouter({
         };
         return rows
           .filter((row) => row.latitude !== null && row.longitude !== null)
-          .sort((a, b) => distance(a) - distance(b))
-          .slice(0, 5);
+          .map((row) => ({ row, distance: distance(row) }))
+          .sort((a, b) => a.distance - b.distance)
+          .slice(0, 5)
+          .map(({ row }) => row);
       };
 
       const cityWhere = query
@@ -264,46 +194,47 @@ export const citiesRouter = createTRPCRouter({
           }
         : undefined;
 
-      const cities = await ctx.db.city.findMany({
-        where: cityWhere,
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          latitude: true,
-          longitude: true,
-        },
-        orderBy: { name: "asc" },
-        take: sortByDistance ? undefined : 5,
-      });
-
-      const cinemas = await ctx.db.cinema.findMany({
-        where: cinemaWhere,
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          latitude: true,
-          longitude: true,
-          city: { select: { name: true, latitude: true, longitude: true } },
-        },
-        orderBy: { name: "asc" },
-        take: sortByDistance ? undefined : 5,
-      });
-
-      const movies = movieWhere
-        ? await ctx.db.movie.findMany({
-            where: movieWhere,
-            select: {
-              id: true,
-              name: true,
-              coverUrl: true,
-              tmdbMovieId: true,
-            },
-            orderBy: { name: "asc" },
-            take: 5,
-          })
-        : [];
+      const [cities, cinemas, movies] = await Promise.all([
+        ctx.db.city.findMany({
+          where: cityWhere,
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            latitude: true,
+            longitude: true,
+          },
+          orderBy: { name: "asc" },
+          take: sortByDistance ? undefined : 5,
+        }),
+        ctx.db.cinema.findMany({
+          where: cinemaWhere,
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            latitude: true,
+            longitude: true,
+            city: { select: { name: true, latitude: true, longitude: true } },
+          },
+          orderBy: { name: "asc" },
+          take: sortByDistance ? undefined : 5,
+        }),
+        movieWhere && includeMovies
+          ? ctx.db.movie.findMany({
+              where: movieWhere,
+              select: {
+                id: true,
+                name: true,
+                coverUrl: true,
+                tmdbMovieId: true,
+                tmdbMetadata: { select: { releaseDate: true } },
+              },
+              orderBy: { name: "asc" },
+              take: 5,
+            })
+          : Promise.resolve([]),
+      ]);
 
       return {
         cities: nearest(cities),

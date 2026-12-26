@@ -5,11 +5,17 @@ import {
   createTRPCContext,
   getClientIp,
 } from "@waslaeuftin/api/server";
+import { CityQuerySchema } from "@waslaeuftin/validators";
 
 export const GET = async (request: Request) => {
   try {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get("q") ?? "";
+    if (!CityQuerySchema.safeParse(q).success)
+      return NextResponse.json(
+        { message: "Invalid search query" },
+        { status: 400 },
+      );
 
     const headers = new Headers(request.headers);
     const caller = createCaller(() =>

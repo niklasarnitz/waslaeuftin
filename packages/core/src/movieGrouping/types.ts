@@ -30,6 +30,8 @@ export interface ListingCinemaEntry {
 }
 
 export interface ListingMovieCard {
+  /** Stable catalogue identity; absent only for legacy client data. */
+  movieId?: number;
   name: string;
   coverUrl: string | null;
   tmdbPopularity?: number | null;

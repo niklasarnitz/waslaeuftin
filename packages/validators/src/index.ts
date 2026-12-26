@@ -1,15 +1,29 @@
 import { z } from "zod";
 
 export const RequestCinemaSchema = z.object({
-  cinemaName: z.string().min(1, "Die Eingabe darf nicht leer sein."),
-  city: z.string().min(1, "Die Eingabe darf nicht leer sein."),
-  cinemaHomepageUrl: z.url({
-    error: "Die Eingabe muss eine gültige URL sein.",
-  }),
+  cinemaName: z
+    .string()
+    .trim()
+    .min(1, "Die Eingabe darf nicht leer sein.")
+    .max(120)
+    .regex(/^[^\r\n]+$/, "Bitte nur eine Zeile eingeben."),
+  city: z
+    .string()
+    .trim()
+    .min(1, "Die Eingabe darf nicht leer sein.")
+    .max(100)
+    .regex(/^[^\r\n]+$/, "Bitte nur eine Zeile eingeben."),
+  cinemaHomepageUrl: z
+    .url({
+      protocol: /^https?$/,
+      error: "Bitte eine gültige HTTP- oder HTTPS-Adresse eingeben.",
+    })
+    .max(2048),
 });
 
 export const CinemaBySlugInputSchema = z.object({
   cinemaSlug: z.string(),
+  cinemaId: z.number().int().positive().max(2147483647).optional(),
   date: z.coerce.date().optional(),
 });
 
@@ -21,16 +35,18 @@ export const NearbyCinemasInputSchema = z.object({
 });
 
 export const FavoriteMoviesInputSchema = z.object({
-  cinemaIds: z.array(z.number().int()),
+  cinemaIds: z.array(z.number().int().positive().max(2147483647)).max(500),
+  tmdbMovieId: z.number().int().positive().max(2147483647).optional(),
   date: z.coerce.date().optional(),
 });
 
 export const CitySlugSchema = z.string();
-export const CityQuerySchema = z.string().optional();
+export const CityQuerySchema = z.string().max(200).optional();
 export const CitySearchSchema = z.union([
-  z.string(),
+  z.string().max(200),
   z.object({
-    query: z.string(),
+    query: z.string().max(200),
+    includeMovies: z.boolean().optional(),
     location: NearbyCinemasInputSchema.pick({
       latitude: true,
       longitude: true,
@@ -73,24 +89,27 @@ export const RegionSchema = z
   .transform((value) => value.toUpperCase())
   .catch("DE");
 
+// A private bearer capability, not a public analytics identifier. Do not log it.
+// Retain legacy IDs; requiring UUIDs would lock out installed clients.
 export const DeviceIdSchema = z.string().min(1).max(128);
 
 export const RegisterDeviceInputSchema = z.object({
   deviceId: DeviceIdSchema,
-  expoPushToken: z.string().min(1).optional(),
+  expoPushToken: z.string().min(1).max(512).nullable().optional(),
   country: z.enum(["GERMANY", "AUSTRIA"]).optional(),
 });
 
 export const ReportNearbyCinemasInputSchema = z.object({
   deviceId: DeviceIdSchema,
   cinemaIds: z.array(z.number().int().positive()).max(200),
+  favoriteCinemaIds: z.array(z.number().int().positive()).max(200).optional(),
 });
 
 export const AddReminderInputSchema = z.object({
   deviceId: DeviceIdSchema,
   tmdbMovieId: z.number().int().positive(),
-  title: z.string().min(1).max(500),
-  posterPath: z.string().min(1).optional(),
+  title: z.string().trim().min(1).max(500),
+  posterPath: z.string().min(1).max(1000).optional(),
 });
 
 export const RemoveReminderInputSchema = z.object({

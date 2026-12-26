@@ -5,7 +5,7 @@ import type {
   ListingShowing,
   TmdbMetadata,
 } from "./types";
-import { getHoursInTimeZone } from "../date/index";
+import { isShowingMatchingFilters } from "../showingTags/categorizeShowingTags";
 import { normalizeMovieTitle } from "../titleNormalization/normalizeMovieTitle";
 
 export interface SourceShowing {
@@ -19,11 +19,30 @@ export interface SourceShowing {
 }
 
 export interface SourceMovie {
+  movieId?: number;
   name: string;
   coverUrl: string | null;
   tmdbMetadata?: TmdbMetadata | null;
   showings: SourceShowing[];
 }
+
+/** Never merge different catalogue IDs, even when their display titles match.
+ * ID-less legacy fixtures retain title grouping, separately from known IDs.
+ */
+export const getMovieGroupingKey = (movie: {
+  movieId?: number;
+  name: string;
+}) =>
+  movie.movieId === undefined ? `title:${movie.name}` : `id:${movie.movieId}`;
+
+export const compareMoviesByTitle = (
+  left: { movieId?: number; name: string },
+  right: { movieId?: number; name: string },
+) =>
+  left.name.localeCompare(right.name) ||
+  (left.movieId !== undefined && right.movieId !== undefined
+    ? left.movieId - right.movieId
+    : getMovieGroupingKey(left).localeCompare(getMovieGroupingKey(right)));
 
 export type SourceCinema = ListingCinema & {
   movies: SourceMovie[];
@@ -48,6 +67,7 @@ export function groupMoviesByTitle(
   const groupedMoviesMap = new Map<
     string,
     {
+      movieId?: number;
       name: string;
       coverUrl: string | null;
       tmdbPopularity: number | null;
@@ -81,71 +101,19 @@ export function groupMoviesByTitle(
           tagsCache.set(rawName, tags);
         }
 
-        // Check filters
-        if (filters) {
-          if (filters.timeWindow && filters.timeWindow !== "all") {
-            const hour = getHoursInTimeZone(d, showing.timeZone);
-            const minHour = parseInt(filters.timeWindow, 10);
-            if (hour < minHour) continue;
-          }
-
-          if (filters.selectedTags && filters.selectedTags.length > 0) {
-            const allTagsStr = [
-              ...tags,
-              ...(showing.showingAdditionalData ?? []),
-            ]
-              .join(" ")
-              .toUpperCase();
-
-            let matchesAll = true;
-            for (const filterTag of filters.selectedTags) {
-              const target = filterTag.toUpperCase();
-              if (target === "OV") {
-                if (
-                  !/\b(OV|ORIGINALVERSION|ENGLISH|ENGLISCH)\b/i.test(allTagsStr)
-                ) {
-                  matchesAll = false;
-                  break;
-                }
-              } else if (target === "OMU") {
-                if (!/\b(OMU|OMUD|UNTERTITEL)\b/i.test(allTagsStr)) {
-                  matchesAll = false;
-                  break;
-                }
-              } else if (target === "3D") {
-                if (!/\b3D\b/i.test(allTagsStr)) {
-                  matchesAll = false;
-                  break;
-                }
-              } else if (target === "IMAX") {
-                if (!/\bIMAX\b/i.test(allTagsStr)) {
-                  matchesAll = false;
-                  break;
-                }
-              } else if (
-                target === "70MM/35MM" ||
-                target === "70MM" ||
-                target === "35MM"
-              ) {
-                if (!/\b(70\s*-?\s*MM|35\s*-?\s*MM)\b/i.test(allTagsStr)) {
-                  matchesAll = false;
-                  break;
-                }
-              } else if (target === "ATMOS") {
-                if (!/\b(ATMOS|DOLBY\s*ATMOS)\b/i.test(allTagsStr)) {
-                  matchesAll = false;
-                  break;
-                }
-              } else {
-                if (!allTagsStr.includes(target)) {
-                  matchesAll = false;
-                  break;
-                }
-              }
-            }
-            if (!matchesAll) continue;
-          }
-        }
+        if (
+          filters &&
+          !isShowingMatchingFilters(
+            d,
+            [...tags, ...(showing.showingAdditionalData ?? [])],
+            {
+              selectedTags: filters.selectedTags ?? [],
+              timeWindow: filters.timeWindow ?? "all",
+            },
+            showing.timeZone,
+          )
+        )
+          continue;
 
         showingsWithTags.push({
           id: showing.id,
@@ -162,13 +130,20 @@ export function groupMoviesByTitle(
         return;
       }
 
+      showingsWithTags.sort(
+        (left, right) =>
+          new Date(left.dateTime).getTime() -
+            new Date(right.dateTime).getTime() || left.id - right.id,
+      );
       const nextShowing = showingsWithTags[0];
-      const existingMovie = groupedMoviesMap.get(movie.name);
+      const movieKey = getMovieGroupingKey(movie);
+      const existingMovie = groupedMoviesMap.get(movieKey);
       const moviePopularity =
         (movie.tmdbMetadata?.popularity as number | undefined) ?? null;
 
       if (!existingMovie) {
-        groupedMoviesMap.set(movie.name, {
+        groupedMoviesMap.set(movieKey, {
+          movieId: movie.movieId,
           name: movie.name,
           coverUrl: movie.coverUrl,
           tmdbPopularity: moviePopularity,
@@ -255,7 +230,7 @@ export function groupMoviesByTitle(
       }
     }
 
-    return left.name.localeCompare(right.name);
+    return compareMoviesByTitle(left, right);
   });
 
   return sorted;

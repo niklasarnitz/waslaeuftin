@@ -2,9 +2,10 @@ import type { z } from "zod";
 
 import type { db as prismaDb } from "@waslaeuftin/db";
 import {
-  getScheduleDayShowingFilter,
-  withScheduleTimeZone,
-} from "@waslaeuftin/api/internal/scheduleDay";
+  groupCinemaShowings,
+  publicShowingSelect,
+} from "@waslaeuftin/api/internal/publicProgramme";
+import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
 import {
   createTRPCRouter,
   publicProcedure,
@@ -14,6 +15,10 @@ import {
   getAnalyticsSource,
   trackCinemaView,
 } from "@waslaeuftin/api/internal/umami";
+import {
+  compareMoviesByTitle,
+  getMovieGroupingKey,
+} from "@waslaeuftin/core/movieGrouping";
 import { Prisma } from "@waslaeuftin/db";
 import {
   CinemaBySlugInputSchema,
@@ -25,12 +30,11 @@ import {
 type NearbyCinemasInput = z.infer<typeof NearbyCinemasInputSchema>;
 type DbClient = typeof prismaDb;
 
-// Find nearby cinema IDs + distances using a raw SQL haversine query with bounding-box prefilter.
+// Rank nearby cinemas in SQL, with a bounding-box prefilter and city fallback.
 const getNearbyCinemaDistances = async (
   input: Pick<NearbyCinemasInput, "latitude" | "longitude" | "maxDistanceKm">,
   db: DbClient,
 ) => {
-  // Approximate degree deltas for bounding box pre-filtering
   const latDelta = (input.maxDistanceKm / 111.0) * 1.05;
   const cosLat = Math.cos((input.latitude * Math.PI) / 180);
   const lngDelta =
@@ -76,132 +80,51 @@ const getNearbyCinemaDistances = async (
   };
 };
 
-const leanTmdbMetadataSelect = {
-  tmdbId: true,
-  title: true,
-  originalTitle: true,
-  overview: true,
-  tagline: true,
-  posterPath: true,
-  backdropPath: true,
-  releaseDate: true,
-  runtime: true,
-  popularity: true,
-  voteAverage: true,
-  voteCount: true,
-  genres: true,
-  certification: true,
-  trailerUrl: true,
-  directors: true,
-  cast: true,
-  productionCompanies: true,
-} as const;
+const programmeInclude = (where: Prisma.ShowingWhereInput) => ({
+  city: { select: { name: true, slug: true } },
+  showings: {
+    where,
+    orderBy: { dateTime: "asc" as const },
+    select: publicShowingSelect,
+  },
+});
 
 const getNearbyCinemasForInput = async (
   input: NearbyCinemasInput,
   db: DbClient,
 ) => {
   const { cinemaIds, distanceById } = await getNearbyCinemaDistances(input, db);
+  if (cinemaIds.length === 0) return [];
 
-  if (cinemaIds.length === 0) {
-    return [];
-  }
-
-  // Fetch full cinema data with showings for only the nearby IDs.
   const cinemas = await db.cinema.findMany({
-    where: {
-      id: { in: cinemaIds },
-    },
-    include: {
-      city: {
-        select: {
-          name: true,
-          slug: true,
-        },
-      },
-      showings: {
-        where: getScheduleDayShowingFilter(input.date),
-        orderBy: {
-          dateTime: "asc",
-        },
-        include: {
-          movie: {
-            select: {
-              id: true,
-              name: true,
-              coverUrl: true,
-              tmdbMetadata: {
-                select: leanTmdbMetadataSelect,
-              },
-            },
-          },
-        },
-      },
-    },
+    where: { id: { in: cinemaIds } },
+    include: programmeInclude(getScheduleDayShowingFilter(input.date)),
   });
 
   return cinemas
-    .map((rawCinema) => {
-      const cinema = {
-        ...rawCinema,
-        showings: withScheduleTimeZone(rawCinema.showings, rawCinema.country),
-      };
-      // Group showings by movie
-      const movieMap: Record<
-        number,
-        {
-          name: string;
-          coverUrl: string | null;
-          tmdbMetadata: (typeof cinema.showings)[number]["movie"]["tmdbMetadata"];
-          showings: Omit<(typeof cinema.showings)[number], "movie">[];
-        }
-      > = {};
-
-      for (const showing of cinema.showings) {
-        const { movie, ...showingWithoutMovie } = showing;
-        const existing = movieMap[movie.id];
-        if (existing !== undefined) {
-          existing.showings.push(showingWithoutMovie);
-        } else {
-          movieMap[movie.id] = {
-            name: movie.name,
-            coverUrl: movie.coverUrl,
-            tmdbMetadata: movie.tmdbMetadata,
-            showings: [showingWithoutMovie],
-          };
-        }
-      }
-
-      const movies = Object.values(movieMap).sort((a, b) =>
-        a.name.localeCompare(b.name),
-      );
-
-      const { showings: _showings, ...cinemaWithoutShowings } = cinema;
-
-      return {
-        ...cinemaWithoutShowings,
-        movies,
-        distanceKm: distanceById.get(cinema.id) ?? 0,
-      };
-    })
-    .sort((left, right) => left.distanceKm - right.distanceKm);
+    .map((cinema) => ({
+      ...groupCinemaShowings(cinema),
+      distanceKm: distanceById.get(cinema.id) ?? 0,
+    }))
+    .sort(
+      (left, right) => left.distanceKm - right.distanceKm || left.id - right.id,
+    );
 };
 
 type NearbyCinema = Awaited<
   ReturnType<typeof getNearbyCinemasForInput>
 >[number];
 
-const buildNearbyMovies = (nearbyCinemas: NearbyCinema[]) => {
+const buildNearbyMovies = (
+  nearbyCinemas: NearbyCinema[],
+  headers?: Headers,
+) => {
   type NearbyMovie = NearbyCinema["movies"][number];
   type NearbyShowing = NearbyMovie["showings"][number];
-
-  const nowTime = new Date().getTime();
-  const groupedMoviesMap = new Map<
+  const nowTime = Date.now();
+  const grouped = new Map<
     string,
-    {
-      name: string;
-      coverUrl: string | null;
-      tmdbMetadata: NearbyMovie["tmdbMetadata"];
+    Omit<NearbyMovie, "showings"> & {
       cinemas: {
         cinema: Omit<NearbyCinema, "movies">;
         showings: NearbyShowing[];
@@ -211,389 +134,163 @@ const buildNearbyMovies = (nearbyCinemas: NearbyCinema[]) => {
     }
   >();
 
-  for (const cinema of nearbyCinemas) {
-    const { movies, ...cinemaWithoutMovies } = cinema;
-
+  for (const { movies, ...cinema } of nearbyCinemas) {
     for (const movie of movies) {
-      const futureShowings = movie.showings.filter(
+      const showings = movie.showings.filter(
         (showing) => showing.dateTime.getTime() > nowTime,
       );
-
-      if (futureShowings.length === 0) {
-        continue;
-      }
-
-      const nextShowingDate = futureShowings[0]?.dateTime;
-      const existingMovie = groupedMoviesMap.get(movie.name);
-
-      if (!existingMovie) {
-        groupedMoviesMap.set(movie.name, {
-          name: movie.name,
-          coverUrl: movie.coverUrl,
-          tmdbMetadata: movie.tmdbMetadata,
-          cinemas: [
-            {
-              cinema: cinemaWithoutMovies,
-              showings: futureShowings,
-            },
-          ],
-          showingsCount: futureShowings.length,
+      if (!showings.length) continue;
+      const nextShowingDate = showings[0]?.dateTime;
+      const key = getMovieGroupingKey(movie);
+      const existing = grouped.get(key);
+      if (!existing) {
+        const { showings: _showings, ...details } = movie;
+        grouped.set(key, {
+          ...details,
+          cinemas: [{ cinema, showings }],
+          showingsCount: showings.length,
           nextShowingDate,
         });
-
         continue;
       }
-
-      existingMovie.cinemas.push({
-        cinema: cinemaWithoutMovies,
-        showings: futureShowings,
-      });
-      existingMovie.showingsCount += futureShowings.length;
-
-      if (!existingMovie.coverUrl && movie.coverUrl) {
-        existingMovie.coverUrl = movie.coverUrl;
-      }
-
-      if (!existingMovie.tmdbMetadata && movie.tmdbMetadata) {
-        existingMovie.tmdbMetadata = movie.tmdbMetadata;
-      }
-
+      existing.cinemas.push({ cinema, showings });
+      existing.showingsCount += showings.length;
+      existing.coverUrl ??= movie.coverUrl;
+      existing.tmdbMetadata ??= movie.tmdbMetadata;
       if (
         nextShowingDate &&
-        (!existingMovie.nextShowingDate ||
-          nextShowingDate.getTime() < existingMovie.nextShowingDate.getTime())
+        (!existing.nextShowingDate ||
+          nextShowingDate < existing.nextShowingDate)
       ) {
-        existingMovie.nextShowingDate = nextShowingDate;
+        existing.nextShowingDate = nextShowingDate;
       }
     }
   }
 
-  const movies = Array.from(groupedMoviesMap.values());
-
-  for (const movie of movies) {
-    movie.cinemas.sort((left, right) => {
-      const leftTime =
-        left.showings[0]?.dateTime.getTime() ?? Number.POSITIVE_INFINITY;
-      const rightTime =
-        right.showings[0]?.dateTime.getTime() ?? Number.POSITIVE_INFINITY;
-
-      if (leftTime === rightTime) {
-        return left.cinema.name.localeCompare(right.cinema.name);
-      }
-
-      return leftTime - rightTime;
-    });
+  for (const movie of grouped.values()) {
+    movie.cinemas.sort(
+      (left, right) =>
+        (left.showings[0]?.dateTime.getTime() ?? Infinity) -
+          (right.showings[0]?.dateTime.getTime() ?? Infinity) ||
+        left.cinema.name.localeCompare(right.cinema.name) ||
+        left.cinema.id - right.cinema.id,
+    );
   }
-
-  return movies.sort((left, right) => left.name.localeCompare(right.name));
+  const movies = Array.from(grouped.values()).sort(compareMoviesByTitle);
+  // Installed Expo versions use the display name as the React list key.
+  if (
+    headers?.get("x-trpc-source") === "expo-react" &&
+    headers.get("x-movie-keys") !== "id"
+  ) {
+    const names = new Set<string>();
+    for (const movie of movies) {
+      while (names.has(movie.name)) movie.name += ` (#${movie.movieId})`;
+      names.add(movie.name);
+    }
+  }
+  return movies;
 };
 
-// Builds a single grouped-movie object (matching the client `GroupedMovie`
-// shape) for one TMDB movie across the cinemas near the user. Powers the
-// notification-tap deep link. Returns null when the movie has no nearby
-// future showings.
+// A TMDB identity is unique in the catalogue, so this returns one movie across
+// nearby cinemas. Unlike day listings, notification links cover all future days.
 const getNearbyMovieByTmdbId = async (
   input: z.infer<typeof NearbyCinemasForMovieInputSchema>,
   db: DbClient,
 ) => {
   const { cinemaIds, distanceById } = await getNearbyCinemaDistances(input, db);
-  if (cinemaIds.length === 0) {
-    return null;
-  }
-
-  const nowDate = new Date();
-
+  if (!cinemaIds.length) return null;
   const cinemas = await db.cinema.findMany({
     where: { id: { in: cinemaIds } },
-    include: {
-      city: { select: { name: true, slug: true } },
-      showings: {
-        where: {
-          isListed: true,
-          dateTime: { gte: nowDate },
-          movie: { tmdbMovieId: input.tmdbMovieId },
-        },
-        orderBy: { dateTime: "asc" },
-        include: {
-          movie: {
-            select: {
-              id: true,
-              name: true,
-              coverUrl: true,
-              tmdbMetadata: {
-                select: {
-                  ...leanTmdbMetadataSelect,
-                  keywordsJson: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
+    include: programmeInclude({
+      isListed: true,
+      dateTime: { gte: new Date() },
+      movie: { tmdbMovieId: input.tmdbMovieId },
+    }),
   });
-
-  type GroupedShowing = Omit<
-    (typeof cinemas)[number]["showings"][number],
-    "movie"
-  > & { timeZone: string };
-
-  let name: string | null = null;
-  let coverUrl: string | null = null;
-  let tmdbMetadata: (typeof cinemas)[number]["showings"][number]["movie"]["tmdbMetadata"] =
-    null;
-  let showingsCount = 0;
-  let nextShowingDate: Date | undefined;
-  const groupedCinemas: {
-    cinema: Omit<(typeof cinemas)[number], "showings"> & { distanceKm: number };
-    showings: GroupedShowing[];
-  }[] = [];
-
-  for (const cinema of cinemas) {
-    if (cinema.showings.length === 0) continue;
-
-    const { showings, ...cinemaWithoutShowings } = cinema;
-    const firstMovie = showings[0]?.movie;
-    name ??= firstMovie?.name ?? null;
-    coverUrl ??= firstMovie?.coverUrl ?? null;
-    tmdbMetadata ??= firstMovie?.tmdbMetadata ?? null;
-    showingsCount += showings.length;
-
-    const earliest = showings[0]?.dateTime;
-    if (
-      earliest &&
-      (!nextShowingDate || earliest.getTime() < nextShowingDate.getTime())
-    ) {
-      nextShowingDate = earliest;
-    }
-
-    const showingsWithoutMovie = withScheduleTimeZone(
-      showings.map(({ movie: _, ...s }) => s),
-      cinema.country,
-    );
-
-    groupedCinemas.push({
-      cinema: {
-        ...cinemaWithoutShowings,
-        distanceKm: distanceById.get(cinema.id) ?? 0,
-      },
-      showings: showingsWithoutMovie,
-    });
-  }
-
-  if (groupedCinemas.length === 0 || !name) {
-    return null;
-  }
-
-  groupedCinemas.sort(
+  const movie = buildNearbyMovies(
+    cinemas.map((cinema) => ({
+      ...groupCinemaShowings(cinema),
+      distanceKm: distanceById.get(cinema.id) ?? 0,
+    })),
+  )[0];
+  if (!movie) return null;
+  movie.cinemas.sort(
     (left, right) =>
-      (distanceById.get(left.cinema.id) ?? 0) -
-      (distanceById.get(right.cinema.id) ?? 0),
+      left.cinema.distanceKm - right.cinema.distanceKm ||
+      left.cinema.id - right.cinema.id,
   );
-
-  return {
-    name,
-    coverUrl,
-    tmdbMetadata,
-    cinemas: groupedCinemas,
-    showingsCount,
-    nextShowingDate,
-  };
+  return movie;
 };
 
 export const cinemaRouter = createTRPCRouter({
   getCinemaBySlug: publicProcedure
     .input(CinemaBySlugInputSchema)
     .query(async ({ input, ctx }) => {
-      const showingDateFilter = input.date
-        ? getScheduleDayShowingFilter(input.date)
-        : { isListed: true, dateTime: { gte: new Date() } };
-
-      const rawCinema = await ctx.db.cinema.findFirst({
-        where: {
-          slug: input.cinemaSlug,
-        },
-        include: {
-          city: {
-            select: {
-              name: true,
-              slug: true,
-            },
-          },
-          showings: {
-            where: showingDateFilter,
-            orderBy: {
-              dateTime: "asc",
-            },
-            include: {
-              movie: {
-                select: {
-                  id: true,
-                  name: true,
-                  coverUrl: true,
-                  tmdbMetadata: {
-                    select: leanTmdbMetadataSelect,
-                  },
-                },
-              },
-            },
-          },
-        },
+      const where =
+        input.cinemaId === undefined
+          ? { slug: input.cinemaSlug }
+          : { id: input.cinemaId };
+      // A stable ID deliberately wins over a stale slug, enabling canonical
+      // redirects. Legacy slug-only links are resolved only when unambiguous.
+      const candidates = await ctx.db.cinema.findMany({
+        where,
+        select: { id: true },
+        take: 2,
       });
-
-      if (!rawCinema) {
-        return null;
-      }
-
-      const cinema = {
-        ...rawCinema,
-        showings: withScheduleTimeZone(rawCinema.showings, rawCinema.country),
-      };
-
-      // Group showings by movie to preserve the movies[] shape for the frontend
-      const movieMap: Record<
-        number,
-        {
-          name: string;
-          coverUrl: string | null;
-          tmdbMetadata: (typeof cinema.showings)[number]["movie"]["tmdbMetadata"];
-          showings: Omit<(typeof cinema.showings)[number], "movie">[];
-        }
-      > = {};
-
-      for (const showing of cinema.showings) {
-        const { movie, ...showingWithoutMovie } = showing;
-        const existing = movieMap[movie.id];
-        if (existing !== undefined) {
-          existing.showings.push(showingWithoutMovie);
-        } else {
-          movieMap[movie.id] = {
-            name: movie.name,
-            coverUrl: movie.coverUrl,
-            tmdbMetadata: movie.tmdbMetadata,
-            showings: [showingWithoutMovie],
-          };
-        }
-      }
-
-      const movies = Object.values(movieMap).sort((a, b) =>
-        a.name.localeCompare(b.name),
-      );
-
-      const { showings: _showings, ...cinemaWithoutShowings } = cinema;
-
-      // Fire-and-forget analytics tracking to prevent blocking the API response.
+      const [candidate] = candidates;
+      if (candidates.length !== 1 || !candidate) return null;
+      const rawCinema = await ctx.db.cinema.findFirst({
+        where: { id: candidate.id },
+        include: programmeInclude(
+          input.date
+            ? getScheduleDayShowingFilter(input.date)
+            : { isListed: true, dateTime: { gte: new Date() } },
+        ),
+      });
+      if (!rawCinema) return null;
       void trackCinemaView(
-        cinema,
+        rawCinema,
         ctx.ip,
         getAnalyticsSource(ctx.headers),
         getAnalyticsPlatform(ctx.headers),
       ).catch(console.error);
-
-      return {
-        ...cinemaWithoutShowings,
-        movies,
-      };
+      return groupCinemaShowings(rawCinema);
     }),
   getNearbyCinemas: publicProcedure
     .input(NearbyCinemasInputSchema)
-    .query(async ({ input, ctx }) => {
-      return getNearbyCinemasForInput(input, ctx.db);
-    }),
+    .query(({ input, ctx }) => getNearbyCinemasForInput(input, ctx.db)),
   getNearbyMovies: publicProcedure
     .input(NearbyCinemasInputSchema)
-    .query(async ({ input, ctx }) => {
-      const nearbyCinemas = await getNearbyCinemasForInput(input, ctx.db);
-      return buildNearbyMovies(nearbyCinemas);
-    }),
+    .query(async ({ input, ctx }) =>
+      buildNearbyMovies(
+        await getNearbyCinemasForInput(input, ctx.db),
+        ctx.headers,
+      ),
+    ),
   getNearbyCinemasForMovie: publicProcedure
     .input(NearbyCinemasForMovieInputSchema)
-    .query(async ({ input, ctx }) => {
-      return getNearbyMovieByTmdbId(input, ctx.db);
-    }),
+    .query(({ input, ctx }) => getNearbyMovieByTmdbId(input, ctx.db)),
   getFavoriteMovies: publicProcedure
     .input(FavoriteMoviesInputSchema)
     .query(async ({ input, ctx }) => {
-      const { cinemaIds, date } = input;
-      if (cinemaIds.length === 0) {
-        return [];
-      }
-
+      if (!input.cinemaIds.length) return [];
       const cinemas = await ctx.db.cinema.findMany({
-        where: {
-          id: { in: cinemaIds },
-        },
-        include: {
-          city: {
-            select: {
-              name: true,
-              slug: true,
-            },
-          },
-          showings: {
-            where: getScheduleDayShowingFilter(date),
-            orderBy: {
-              dateTime: "asc",
-            },
-            include: {
-              movie: {
-                select: {
-                  id: true,
-                  name: true,
-                  coverUrl: true,
-                  tmdbMetadata: {
-                    select: leanTmdbMetadataSelect,
-                  },
-                },
-              },
-            },
-          },
-        },
+        where: { id: { in: input.cinemaIds } },
+        include: programmeInclude({
+          ...(input.tmdbMovieId && !input.date
+            ? { isListed: true, dateTime: { gt: new Date() } }
+            : getScheduleDayShowingFilter(input.date)),
+          ...(input.tmdbMovieId
+            ? { movie: { tmdbMovieId: input.tmdbMovieId } }
+            : {}),
+        }),
       });
-
-      const mappedCinemas = cinemas.map((rawCinema) => {
-        const cinema = {
-          ...rawCinema,
-          showings: withScheduleTimeZone(rawCinema.showings, rawCinema.country),
-        };
-        const movieMap: Record<
-          number,
-          {
-            name: string;
-            coverUrl: string | null;
-            tmdbMetadata: (typeof cinema.showings)[number]["movie"]["tmdbMetadata"];
-            showings: Omit<(typeof cinema.showings)[number], "movie">[];
-          }
-        > = {};
-
-        for (const showing of cinema.showings) {
-          const { movie, ...showingWithoutMovie } = showing;
-          const existing = movieMap[movie.id];
-          if (existing !== undefined) {
-            existing.showings.push(showingWithoutMovie);
-          } else {
-            movieMap[movie.id] = {
-              name: movie.name,
-              coverUrl: movie.coverUrl,
-              tmdbMetadata: movie.tmdbMetadata,
-              showings: [showingWithoutMovie],
-            };
-          }
-        }
-
-        const movies = Object.values(movieMap).sort((a, b) =>
-          a.name.localeCompare(b.name),
-        );
-
-        const { showings: _showings, ...cinemaWithoutShowings } = cinema;
-
-        return {
-          ...cinemaWithoutShowings,
-          movies,
+      return buildNearbyMovies(
+        cinemas.map((cinema) => ({
+          ...groupCinemaShowings(cinema),
           distanceKm: 0,
-        };
-      });
-
-      return buildNearbyMovies(mappedCinemas);
+        })),
+        ctx.headers,
+      );
     }),
 });

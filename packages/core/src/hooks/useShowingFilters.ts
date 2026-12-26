@@ -52,17 +52,10 @@ export function useShowingFilters(
     setFilters({ selectedTags: [], timeWindow: "all" });
   }, []);
 
-  const activeCount =
-    filters.selectedTags.length + (filters.timeWindow !== "all" ? 1 : 0);
-
   return {
     filters,
-    setFilters,
     toggleTag,
     selectTime,
     resetFilters,
-    activeCount,
-    TAG_OPTIONS,
-    TIME_OPTIONS,
   };
 }
