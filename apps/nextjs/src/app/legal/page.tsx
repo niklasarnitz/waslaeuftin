@@ -32,7 +32,15 @@ export default function Legal() {
         Die verwendeten Begriffe sind nicht geschlechtsspezifisch.
         <br />
         <br />
-        Stand: 6. November 2026 (ergänzt um technische Fehlerdiagnose)
+        Stand: 26. Dezember 2026
+        <br />
+        <br />
+        Bei erteilter Standortfreigabe übermittelt die Website die vom Browser
+        gelieferten Koordinaten an unseren Server, um Entfernungen zu berechnen
+        und Kinos und Städte in der Nähe anzuzeigen. Die Genauigkeit hängt vom
+        Gerät und den Freigabeeinstellungen ab. Die Suche nach Stadt, Kino oder
+        Film funktioniert auch ohne Standortfreigabe. Die Freigabe lässt sich
+        jederzeit in den Browsereinstellungen widerrufen.
         <br />
         <br />
         Inhaltsübersicht

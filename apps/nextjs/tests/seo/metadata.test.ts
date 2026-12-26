@@ -1,8 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
+import { validDateParam } from "@waslaeuftin/helpers/calendarDate";
 import { listingMetadata, listingPath } from "@waslaeuftin/helpers/seo";
 
 describe("listing SEO", () => {
+  test("cinema links disambiguate equal slugs and retain a single valid day", () => {
+    expect(listingPath("cinema", "mitte", "2028-02-29", 12)).toBe(
+      "/cinema/mitte/12?date=2028-02-29",
+    );
+    for (const date of ["2028-02-29", "2026-03-29", "2026-10-25"])
+      expect(validDateParam(new URLSearchParams({ date }))).toBe(date);
+    for (const query of [
+      "date=2026-02-29",
+      "date=2026-03-29&date=2026-03-30",
+      "date=invalid",
+    ])
+      expect(validDateParam(new URLSearchParams(query))).toBeUndefined();
+  });
   test("encodes one slug segment, including umlauts and reserved characters", () => {
     expect(listingPath("cinema", "kino_&_café_am_ufer")).toBe(
       "/cinema/kino_%26_caf%C3%A9_am_ufer",

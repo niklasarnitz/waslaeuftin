@@ -7,16 +7,17 @@ import type { ListingMovieCard } from "@waslaeuftin/core";
 import { CinemaShowingsCard } from "@waslaeuftin/components/movie-listing/CinemaShowingsCard";
 import { MovieCover } from "@waslaeuftin/components/MovieCover";
 import { formatShowingTime } from "@waslaeuftin/core";
+import { movieLabel } from "@waslaeuftin/helpers/seo";
 
 type MovieCardProps = {
   movie: ListingMovieCard;
-  maxShowingsPerCinema?: number;
+  date?: string | null;
   eagerCover?: boolean;
 };
 
 export const MovieCard = ({
   movie,
-  maxShowingsPerCinema = 5,
+  date,
   eagerCover = false,
 }: MovieCardProps) => {
   const detailsId = useId();
@@ -112,7 +113,7 @@ export const MovieCard = ({
         <div className="min-w-0 space-y-2.5">
           <div className="flex items-start justify-between gap-2">
             <h4 className="line-clamp-2 text-base font-bold tracking-tight sm:text-xl md:text-2xl">
-              {movie.name}
+              {movieLabel(movie)}
             </h4>
             <span className="bg-primary/10 text-primary hidden shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-flex">
               {cinemaEntries.length}{" "}
@@ -123,7 +124,8 @@ export const MovieCard = ({
           {/* Meta row badges */}
           <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-[11px] sm:gap-2 sm:text-xs">
             <span className="border-border/80 bg-background/80 hidden rounded-full border px-2.5 py-1 sm:inline-flex">
-              {movie.showingsCount} Vorstellungen
+              {movie.showingsCount}{" "}
+              {movie.showingsCount === 1 ? "Vorstellung" : "Vorstellungen"}
             </span>
             {movie.nextShowing && (
               <span className="border-border/80 bg-background/80 hidden items-center gap-1 rounded-full border px-2.5 py-1 sm:inline-flex">
@@ -159,10 +161,10 @@ export const MovieCard = ({
         >
           {sortedCinemas.map((cinemaEntry) => (
             <CinemaShowingsCard
-              key={`${movie.name}-${cinemaEntry.cinema.id}`}
+              key={cinemaEntry.cinema.id}
               cinemaEntry={cinemaEntry}
               movieName={movie.name}
-              maxShowings={maxShowingsPerCinema}
+              date={date}
             />
           ))}
         </div>

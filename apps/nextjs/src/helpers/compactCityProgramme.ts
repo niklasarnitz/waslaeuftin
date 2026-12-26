@@ -15,14 +15,14 @@ export function compactCityProgramme(
     cinemas: Pick<City["cinemas"][number], "id" | "name" | "slug" | "movies">[];
   },
 ) {
-  const metadata = new Map<string, Metadata>();
+  const metadata = new Map<number, Metadata>();
   const cinemas = city.cinemas.map((cinema) => ({
     id: cinema.id,
     name: cinema.name,
     slug: cinema.slug,
     movies: cinema.movies.map((movie) => {
-      if (!metadata.get(movie.name))
-        metadata.set(movie.name, compactMovieMetadata(movie.tmdbMetadata));
+      if (!metadata.has(movie.movieId))
+        metadata.set(movie.movieId, compactMovieMetadata(movie.tmdbMetadata));
       return compactMovie(movie);
     }),
   }));

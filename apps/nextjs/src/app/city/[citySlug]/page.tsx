@@ -8,9 +8,9 @@ import { ProgrammeFreshness } from "@waslaeuftin/components/ProgrammeFreshness";
 import { ProgrammeHighlights } from "@waslaeuftin/components/ProgrammeHighlights";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
 import { JsonLd } from "@waslaeuftin/components/StructuredData/JsonLd";
+import { db } from "@waslaeuftin/db/client";
 import { Constants } from "@waslaeuftin/globals/Constants";
 import { compactCityProgramme } from "@waslaeuftin/helpers/compactCityProgramme";
-import { getPathName } from "@waslaeuftin/helpers/getPathName";
 import { nextCityShowing } from "@waslaeuftin/helpers/nextShowing";
 import { mapUrl, programmeTitle } from "@waslaeuftin/helpers/programme";
 import {
@@ -21,12 +21,20 @@ import {
   programmeBreadcrumbs,
   theaterData,
 } from "@waslaeuftin/helpers/programmeStructuredData";
-import { listingMetadata, listingPath } from "@waslaeuftin/helpers/seo";
-import { umlautsFixer } from "@waslaeuftin/helpers/umlautsFixer";
+import {
+  listingId,
+  listingMetadata,
+  listingPath,
+  movieLabel,
+} from "@waslaeuftin/helpers/seo";
 
 type MoviesInCityProps = {
   params: Promise<{ citySlug?: string }>;
-  searchParams: Promise<{ date?: string; searchQuery?: string }>;
+  searchParams: Promise<{
+    date?: string;
+    searchQuery?: string;
+    movieId?: string;
+  }>;
 };
 
 export async function generateMetadata({
@@ -47,7 +55,7 @@ export async function generateMetadata({
     };
   }
 
-  const city = await cityProgramme(umlautsFixer(citySlug), date);
+  const city = await cityProgramme(citySlug, date);
 
   if (!city) {
     return {
@@ -73,19 +81,34 @@ export default async function MoviesInCity({
   const { citySlug } = await params;
   const decodedParams = await searchParams;
 
-  const pathname = await getPathName();
-
   if (!citySlug) {
     notFound();
   }
 
-  const city = await cityProgramme(umlautsFixer(citySlug), decodedParams.date);
+  const city = await cityProgramme(citySlug, decodedParams.date);
 
   if (!city) {
     notFound();
   }
 
-  const highlights = await cityHighlights(city.id);
+  const movieId = listingId(decodedParams.movieId);
+  const movie = movieId
+    ? await db.movie.findUnique({
+        where: { id: movieId },
+        select: { name: true, tmdbMetadata: { select: { releaseDate: true } } },
+      })
+    : null;
+  if (decodedParams.movieId && !movie) notFound();
+  const highlights = movie ? null : await cityHighlights(city.id, city.cinemas);
+  const programme = movie
+    ? {
+        ...city,
+        cinemas: city.cinemas.map((cinema) => ({
+          ...cinema,
+          movies: cinema.movies.filter((item) => item.movieId === movieId),
+        })),
+      }
+    : city;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -98,17 +121,33 @@ export default async function MoviesInCity({
   };
 
   return (
-    <SiteWrapper pathname={pathname} searchParams={decodedParams}>
+    <SiteWrapper
+      place={{ kind: "city", name: city.name }}
+      date={decodedParams.date}
+    >
       <JsonLd data={jsonLd} />
       <JsonLd data={programmeBreadcrumbs(city)} />
       <main className="mx-auto w-full max-w-[1200px]">
         <section className="px-3 py-4 sm:px-4 sm:py-6 md:px-6 md:py-8">
-          <ProgrammeBreadcrumbs city={city} />
+          <ProgrammeBreadcrumbs city={city} date={decodedParams.date} />
+          {movie && (
+            <p className="my-4">
+              Film: <strong>{movieLabel(movie)}</strong> ·{" "}
+              <Link
+                className="underline"
+                href={listingPath("city", city.slug, decodedParams.date)}
+              >
+                Alle Filme anzeigen
+              </Link>
+            </p>
+          )}
           <MoviesByCinemaList
-            city={compactCityProgramme(city)}
+            city={compactCityProgramme(programme)}
             date={decodedParams.date}
           />
-          <ProgrammeHighlights city={city.name} highlights={highlights} />
+          {highlights && (
+            <ProgrammeHighlights city={city.name} highlights={highlights} />
+          )}
           <details className="border-border/60 mt-4 border-t pt-4">
             <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium">
               Kinos und Programmstand ({city.cinemas.length})
@@ -120,7 +159,12 @@ export default async function MoviesInCity({
               {city.cinemas.map((cinema) => (
                 <div key={cinema.id} className="flex flex-col gap-1">
                   <Link
-                    href={listingPath("cinema", cinema.slug)}
+                    href={listingPath(
+                      "cinema",
+                      cinema.slug,
+                      decodedParams.date,
+                      cinema.id,
+                    )}
                     className="underline"
                   >
                     {cinema.name}

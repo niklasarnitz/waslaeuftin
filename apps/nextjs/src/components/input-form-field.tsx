@@ -1,12 +1,12 @@
 import type { HTMLInputTypeAttribute } from "react";
 import type { FieldValues, UseControllerProps } from "react-hook-form";
 import React from "react";
-import { useController } from "react-hook-form";
 
 import { RequiredAsterisk } from "@waslaeuftin/components/required-asterisk";
 import {
   FormControl,
   FormDescription,
+  FormField,
   FormItem,
   FormLabel,
   FormMessage,
@@ -28,30 +28,32 @@ type InputFormFieldProps<Values extends FieldValues> = {
 export const InputFormField = <Values extends FieldValues>(
   props: InputFormFieldProps<Values>,
 ) => {
-  const { field, fieldState } = useController(props);
-
   return (
-    <FormItem className="flex w-full flex-col justify-center">
-      <FormLabel>
-        {props.label} <RequiredAsterisk required={props.required} />
-      </FormLabel>
-      <FormControl>
-        <Input
-          className={cn("flex flex-col", props.className)}
-          placeholder={props.placeholder ?? props.label}
-          {...field}
-          value={field.value ?? ""}
-          disabled={props.disabled}
-          type={props.type}
-          autoComplete={props.autoComplete}
-        />
-      </FormControl>
-      {fieldState.error?.message && (
-        <FormMessage>{fieldState.error.message}</FormMessage>
+    <FormField
+      {...props}
+      render={({ field }) => (
+        <FormItem className="flex w-full flex-col justify-center">
+          <FormLabel>
+            {props.label} <RequiredAsterisk required={props.required} />
+          </FormLabel>
+          <FormControl>
+            <Input
+              className={cn("flex flex-col", props.className)}
+              placeholder={props.placeholder ?? props.label}
+              {...field}
+              value={field.value ?? ""}
+              disabled={props.disabled}
+              type={props.type}
+              autoComplete={props.autoComplete}
+              required={props.required}
+            />
+          </FormControl>
+          <FormMessage />
+          {props.description && (
+            <FormDescription>{props.description}</FormDescription>
+          )}
+        </FormItem>
       )}
-      {props.description && (
-        <FormDescription>{props.description}</FormDescription>
-      )}
-    </FormItem>
+    />
   );
 };

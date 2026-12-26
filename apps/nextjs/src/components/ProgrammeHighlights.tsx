@@ -44,10 +44,15 @@ export function ProgrammeHighlights({
               {section.data.items.map((showing) => {
                 const date = moment(showing.dateTime).tz("Europe/Berlin");
                 return (
-                  <li key={`${showing.movie.name}-${showing.cinema.slug}`}>
+                  <li key={showing.movie.id ?? showing.movie.name}>
                     <Link
                       className="font-semibold hover:underline"
-                      href={`${listingPath("cinema", showing.cinema.slug)}?date=${date.format("YYYY-MM-DD")}`}
+                      href={listingPath(
+                        "cinema",
+                        showing.cinema.slug,
+                        date.format("YYYY-MM-DD"),
+                        showing.cinema.id,
+                      )}
                     >
                       {showing.movie.name}
                     </Link>

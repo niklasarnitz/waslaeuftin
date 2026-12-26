@@ -19,9 +19,9 @@ const RequestSuccess = () => {
 
   return (
     <div className="p-10">
-      <h1 className="text-2xl font-bold">Kino Wunsch gespeichert</h1>
+      <h1 className="text-2xl font-bold">Kinowunsch gespeichert</h1>
       <p className="text-muted-foreground">
-        Vielen Dank für deine Wunsch.
+        Vielen Dank für deinen Wunsch.
         {searchParams.get("issue-number") && (
           <>
             <br />

@@ -10,6 +10,7 @@ import { CinemaFilterBar } from "@waslaeuftin/components/movie-listing/CinemaFil
 import { MovieCard } from "@waslaeuftin/components/movie-listing/MovieCard";
 import { ShowingFilterBar } from "@waslaeuftin/components/ShowingFilterBar";
 import { groupMoviesByTitle } from "@waslaeuftin/core";
+import { listingPath } from "@waslaeuftin/helpers/seo";
 import { getDateString } from "@waslaeuftin/helpers/similarity/getDateString";
 import { useSortPreference } from "@waslaeuftin/hooks/useSortPreference";
 
@@ -31,7 +32,7 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
   const normalizedCinemas: Array<
     ListingCinema & {
       movies: ((typeof city.cinemas)[number]["movies"][number] & {
-        tmdbMetadata: (typeof city.movieMetadata)[string];
+        tmdbMetadata: (typeof city.movieMetadata)[number];
       })[];
     }
   > = useMemo(
@@ -42,13 +43,13 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
         name: cinema.name,
         city: { slug: city.slug, name: city.name },
         distanceKm: null,
-        href: `/cinema/${cinema.slug}`,
+        href: listingPath("cinema", cinema.slug, date, cinema.id),
         movies: cinema.movies.map((movie) => ({
           ...movie,
-          tmdbMetadata: city.movieMetadata[movie.name] ?? null,
+          tmdbMetadata: city.movieMetadata[movie.movieId] ?? null,
         })),
       })),
-    [city.cinemas, city.name, city.slug, city.movieMetadata],
+    [city.cinemas, city.name, city.slug, city.movieMetadata, date],
   );
 
   const effectiveSelectedCinemaSlugs = useMemo(() => {
@@ -94,21 +95,11 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
     return count;
   }, [groupedMovies]);
 
-  if (groupedMovies.length === 0 && !isCinemaFilterActive) {
-    return (
-      <div className="space-y-4">
-        <ShowingFilterBar
-          filters={showingFilters}
-          onChangeFilters={setShowingFilters}
-          sortBy={sortBy}
-          onChangeSortBy={setSortBy}
-        />
-        <div className="border-border text-muted-foreground rounded-xl border border-dashed px-4 py-6 text-sm">
-          Für den ausgewählten Tag / Filter wurden keine Vorstellungen gefunden.
-        </div>
-      </div>
-    );
-  }
+  const cinemasWithProgramme = new Set(
+    groupedMovies.flatMap((movie) =>
+      movie.cinemas.map((entry) => entry.cinema.id),
+    ),
+  ).size;
 
   return (
     <div>
@@ -122,15 +113,18 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
       </div>
       <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-[11px] sm:gap-2 sm:text-xs">
         <span className="border-border/80 bg-background/80 rounded-full border px-2 py-0.5 sm:px-2.5 sm:py-1">
-          {groupedMovies.length} Filme
+          {groupedMovies.length} {groupedMovies.length === 1 ? "Film" : "Filme"}
         </span>
         <span className="border-border/80 bg-background/80 rounded-full border px-2 py-0.5 sm:px-2.5 sm:py-1">
-          {filteredCinemas.length}{" "}
-          {filteredCinemas.length === 1 ? "Kino" : "Kinos"}{" "}
-          {isCinemaFilterActive ? "ausgewählt" : "verfügbar"}
+          {normalizedCinemas.length}{" "}
+          {normalizedCinemas.length === 1 ? "Kino" : "Kinos"} im Verzeichnis
+          {isCinemaFilterActive && `, ${filteredCinemas.length} ausgewählt`}
+          {", "}
+          {cinemasWithProgramme} mit Programm für diese Auswahl
         </span>
         <span className="border-border/80 bg-background/80 rounded-full border px-2 py-0.5 sm:px-2.5 sm:py-1">
-          {totalShowings} Vorstellungen{" "}
+          {totalShowings}{" "}
+          {totalShowings === 1 ? "Vorstellung" : "Vorstellungen"}{" "}
           {getDateString(date ?? new Date().toISOString())}
         </span>
       </div>
@@ -162,8 +156,9 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
         <div className="space-y-3">
           {groupedMovies.map((movie, index) => (
             <MovieCard
-              key={movie.name}
+              key={movie.movieId}
               movie={movie}
+              date={date}
               eagerCover={index === 0}
             />
           ))}
@@ -171,8 +166,8 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
 
         {groupedMovies.length === 0 && (
           <p className="border-border text-muted-foreground rounded-xl border border-dashed px-3 py-2 text-sm">
-            In den ausgewählten Kinos sind aktuell keine Filme mit restlichen
-            Vorstellungen verfügbar.
+            Für den ausgewählten Tag / Filter wurden keine Vorstellungen
+            gefunden.
           </p>
         )}
       </div>

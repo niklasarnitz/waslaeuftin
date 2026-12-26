@@ -27,8 +27,8 @@ export interface HighlightShowing {
   dateTime: Date;
   rawMovieName: string;
   showingAdditionalData: string[];
-  movie: { name: string };
-  cinema: { name: string; slug: string; country: string };
+  movie: { id?: number; name: string };
+  cinema: { id?: number; name: string; slug: string; country: string };
 }
 
 export function buildHighlights(
@@ -58,12 +58,12 @@ export function buildHighlights(
     );
   const today = upcoming.filter((s) => s.dateTime.getTime() < tomorrow);
   const section = (items: HighlightShowing[]) => {
-    const seen = new Set<string>();
+    const seen = new Set<string | number>();
     return {
       count: items.length,
       items: items
         .filter((s) => {
-          const key = s.movie.name;
+          const key = s.movie.id ?? s.movie.name;
           if (seen.has(key)) return false;
           seen.add(key);
           return true;

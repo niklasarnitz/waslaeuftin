@@ -117,12 +117,27 @@ test("compact programme preserves grouping and filters while dropping unused pay
     slug: "kino",
     movies: [
       {
+        movieId: 2,
         name: "Film",
         coverUrl: null,
         tmdbMetadata: {
           tmdbId: 1,
           popularity: 20,
           overview: "Story",
+          title: "Film",
+          originalTitle: "Film",
+          tagline: null,
+          posterPath: null,
+          releaseDate: null,
+          runtime: null,
+          voteAverage: null,
+          voteCount: null,
+          genres: null,
+          certification: null,
+          trailerUrl: null,
+          directors: null,
+          productionCompanies: null,
+          keywordsJson: null,
           cast: Array.from({ length: 20 }, (_, id) => ({
             id,
             name: `Actor ${id}`,
@@ -140,6 +155,7 @@ test("compact programme preserves grouping and filters while dropping unused pay
             timeZone: "Europe/Berlin",
             cinemaId: 1,
             movieId: 2,
+            isListed: true,
             createdAt: new Date(),
           },
         ],
@@ -150,13 +166,13 @@ test("compact programme preserves grouping and filters while dropping unused pay
     name: "Berlin",
     slug: "berlin",
     cinemas: [cinema],
-  } as Parameters<typeof compactCityProgramme>[0];
+  };
   const compact = compactCityProgramme(city);
   const restored = compact.cinemas.map((entry) => ({
     ...entry,
     movies: entry.movies.map((movie) => ({
       ...movie,
-      tmdbMetadata: compact.movieMetadata[movie.name],
+      tmdbMetadata: compact.movieMetadata[movie.movieId],
     })),
   }));
   for (const filters of [
@@ -176,8 +192,8 @@ test("compact programme preserves grouping and filters while dropping unused pay
       );
     expect(project(restored)).toEqual(project(city.cinemas));
   }
-  expect(compact.movieMetadata.Film?.cast).toHaveLength(5);
-  expect(compact.movieMetadata.Film).not.toHaveProperty("backdropPath");
+  expect(compact.movieMetadata[2]?.cast).toHaveLength(5);
+  expect(compact.movieMetadata[2]).not.toHaveProperty("backdropPath");
   expect(compact.cinemas[0]?.movies[0]?.showings[0]).not.toHaveProperty(
     "createdAt",
   );

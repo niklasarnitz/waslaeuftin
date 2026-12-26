@@ -6,28 +6,14 @@ type Cinema = NonNullable<
 >;
 type Movie = Cinema["movies"][number];
 
-function compactPeople(value: unknown) {
-  if (!Array.isArray(value)) return null;
-  return value.flatMap((person: unknown) => {
-    if (
-      !person ||
-      typeof person !== "object" ||
-      !("id" in person) ||
-      !("name" in person) ||
-      typeof person.id !== "number" ||
-      typeof person.name !== "string"
-    )
-      return [];
-    return [
-      {
-        id: person.id,
-        name: person.name,
-        ...("character" in person && typeof person.character === "string"
-          ? { character: person.character }
-          : {}),
-      },
-    ];
-  });
+function compactPeople(value: NonNullable<Movie["tmdbMetadata"]>["cast"]) {
+  return (
+    value?.map(({ id, name, character }) => ({
+      id,
+      name,
+      ...(character ? { character } : {}),
+    })) ?? null
+  );
 }
 
 // Only fields actually used by cards, sorting and filters cross the RSC boundary.
@@ -37,6 +23,7 @@ export function compactMovieMetadata(
   if (!metadata) return null;
   return {
     tmdbId: metadata.tmdbId,
+    releaseDate: metadata.releaseDate,
     overview: metadata.overview,
     runtime: metadata.runtime,
     popularity: metadata.popularity,
@@ -51,6 +38,7 @@ export function compactMovieMetadata(
 
 export function compactMovie(movie: Movie) {
   return {
+    movieId: movie.movieId,
     name: movie.name,
     coverUrl: movie.coverUrl,
     showings: movie.showings.map((showing) => ({

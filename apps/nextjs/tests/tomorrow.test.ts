@@ -28,8 +28,21 @@ describe("/tomorrow", () => {
   test("leaves the regular homepage unchanged", () => {
     const response = proxy(new NextRequest("https://waslaeuft.in/"));
     expect(response.headers.get("location")).toBeNull();
-    expect(response.headers.get("x-middleware-request-x-current-path")).toBe(
-      "/",
-    );
   });
+
+  test.each([
+    "date=ungueltig",
+    "date=2026-02-29",
+    "date=2026-10-10&date=2026-10-11",
+  ])(
+    "drops invalid date parameters without losing movie selection: %s",
+    (query) => {
+      const response = proxy(
+        new NextRequest(`https://waslaeuft.in/city/berlin?movieId=3&${query}`),
+      );
+      expect(response.headers.get("location")).toBe(
+        "https://waslaeuft.in/city/berlin?movieId=3",
+      );
+    },
+  );
 });

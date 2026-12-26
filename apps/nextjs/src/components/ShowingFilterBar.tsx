@@ -51,6 +51,7 @@ export function ShowingFilterBar({
       {/* Active count & Reset */}
       {activeCount > 0 && (
         <button
+          type="button"
           onClick={resetFilters}
           className="bg-primary/20 text-primary border-primary/30 hover:bg-primary/30 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition-colors"
         >
@@ -64,6 +65,8 @@ export function ShowingFilterBar({
         return (
           <button
             key={`web-filter-tag-${opt.id}`}
+            type="button"
+            aria-pressed={isSelected}
             onClick={() => toggleTag(opt.id)}
             className={`rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
               isSelected
@@ -84,6 +87,8 @@ export function ShowingFilterBar({
         return (
           <button
             key={`web-filter-time-${timeOpt.id}`}
+            type="button"
+            aria-pressed={isSelected}
             onClick={() => selectTime(isSelected ? "all" : timeOpt.id)}
             className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
               isSelected
@@ -104,28 +109,19 @@ export function ShowingFilterBar({
           <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold sm:ml-auto">
             <ArrowUpDown className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Sortierung:</span>
-            <div className="bg-muted/80 border-border/60 inline-flex rounded-full border p-0.5">
-              <button
-                onClick={() => onChangeSortBy("popularity")}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition-all ${
-                  sortBy === "popularity"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Beliebtheit
-              </button>
-              <button
-                onClick={() => onChangeSortBy("name")}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition-all ${
-                  sortBy === "name"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Name
-              </button>
-            </div>
+            <select
+              aria-label="Filme sortieren"
+              value={sortBy}
+              onChange={(event) =>
+                onChangeSortBy(
+                  event.target.value === "name" ? "name" : "popularity",
+                )
+              }
+              className="bg-background border-border focus-visible:ring-ring min-h-9 rounded-lg border px-2 text-xs focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <option value="popularity">Beliebtheit</option>
+              <option value="name">Name A–Z</option>
+            </select>
           </div>
         </>
       )}

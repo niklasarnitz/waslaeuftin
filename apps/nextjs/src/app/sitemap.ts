@@ -17,7 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
     db.cinema.findMany({
       where: { showings: upcomingShowings },
-      select: { slug: true },
+      select: { id: true, slug: true },
     }),
   ]);
 
@@ -31,7 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1,
     })),
     ...cinemas.map((cinema) => ({
-      url: `${SITE_URL}${listingPath("cinema", cinema.slug)}`,
+      url: `${SITE_URL}${listingPath("cinema", cinema.slug, undefined, cinema.id)}`,
       changeFrequency: "daily" as const,
       priority: 0.8,
     })),

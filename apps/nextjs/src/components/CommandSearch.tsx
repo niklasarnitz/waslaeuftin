@@ -1,15 +1,8 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Film, Loader2, MapPin, Search } from "lucide-react";
+import { Building2, Film, MapPin, Search } from "lucide-react";
 
 import {
   Dialog,
@@ -17,335 +10,199 @@ import {
   DialogTitle,
 } from "@waslaeuftin/components/ui/dialog";
 import { Input } from "@waslaeuftin/components/ui/input";
-import { encodeUmlauts } from "@waslaeuftin/helpers/umlautsFixer";
+import { listingPath } from "@waslaeuftin/helpers/seo";
 import { api } from "@waslaeuftin/trpc/react";
 
-type SearchItem = {
-  id: string;
-  href: string;
-  type: "city" | "cinema" | "movie";
-  name: string;
-  subtitle?: string;
-};
-
-export function CommandSearch({ inline = false }: { inline?: boolean }) {
+export function CommandSearch({
+  inline = false,
+  initialQuery = "",
+}: {
+  inline?: boolean;
+  initialQuery?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
-  const searchId = useId();
-  const router = useRouter();
-  const showResults = !inline || query.trim().length > 0;
+  const [text, setText] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery.trim());
+  const [index, setIndex] = useState(0);
   const [location, setLocation] = useState<{
     latitude: number;
     longitude: number;
   }>();
-
+  const id = useId();
+  const router = useRouter();
+  const visible = open || (inline && !!text.trim());
+  const pending = query !== text.trim();
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(text.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  useEffect(() => {
+    if (inline) return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.key === "k" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    }
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, [inline]);
   useEffect(() => {
     if (!open || !navigator.geolocation) return;
     let cancelled = false;
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        if (!cancelled) {
+        if (!cancelled)
           setLocation({
             latitude: coords.latitude,
             longitude: coords.longitude,
           });
-        }
       },
       () => {
         if (!cancelled) setLocation(undefined);
       },
-      { maximumAge: 5 * 60 * 1000, timeout: 12000 },
+      { maximumAge: 300000, timeout: 12000 },
     );
     return () => {
       cancelled = true;
     };
   }, [open]);
-
   const { data, isFetching, isError } = api.cities.search.useQuery(
-    { query, location: query.trim() ? undefined : location },
-    { enabled: open || (inline && showResults) },
+    { query, includeMovies: true, location: query ? undefined : location },
+    { enabled: visible && !pending },
   );
-  const hasNearbyResults = !query.trim() && !!location && !!data;
-
-  const items = useMemo<SearchItem[]>(() => {
-    if (!data) return [];
-    const result: SearchItem[] = [];
-    for (const city of data.cities) {
-      result.push({
-        id: `city-${city.id}`,
-        href: `/city/${encodeUmlauts(city.slug)}`,
-        type: "city",
-        name: city.name,
-      });
-    }
-    for (const cinema of data.cinemas) {
-      result.push({
-        id: `cinema-${cinema.id}`,
-        href: `/cinema/${encodeUmlauts(cinema.slug)}`,
-        type: "cinema",
-        name: cinema.name,
-        subtitle: cinema.city.name,
-      });
-    }
-    for (const movie of inline ? [] : (data.movies ?? [])) {
-      result.push({
-        id: `movie-${movie.id}`,
-        href: `/?searchQuery=${encodeURIComponent(movie.name)}`,
-        type: "movie",
-        name: movie.name,
-        subtitle: "Film",
-      });
-    }
-    return result;
-  }, [data, inline]);
-
-  const navigate = useCallback(
-    (href: string) => {
-      setOpen(false);
-      setQuery("");
-      const destination = new URL(href, window.location.origin);
-      const date = new URLSearchParams(window.location.search).get("date");
-      if (
-        date &&
-        (destination.pathname.startsWith("/city/") ||
-          destination.pathname.startsWith("/cinema/"))
-      ) {
-        destination.searchParams.set("date", date);
-      }
-      router.push(destination.pathname + destination.search);
-    },
-    [router],
-  );
-
-  useEffect(() => {
-    if (inline) return;
-    const down = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setOpen((prev) => !prev);
-      }
-    };
-    document.addEventListener("keydown", down);
-    return () => document.removeEventListener("keydown", down);
-  }, [inline]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (!showResults || items.length === 0) return;
-
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex((prev) => {
-          const next = prev < items.length - 1 ? prev + 1 : 0;
-          document
-            .getElementById(`${searchId}-item-${next}`)
-            ?.scrollIntoView({ block: "nearest" });
-          return next;
-        });
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActiveIndex((prev) => {
-          const next = prev > 0 ? prev - 1 : items.length - 1;
-          document
-            .getElementById(`${searchId}-item-${next}`)
-            ?.scrollIntoView({ block: "nearest" });
-          return next;
-        });
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        const item = items[activeIndex];
-        if (item) navigate(item.href);
-      }
-    },
-    [items, activeIndex, navigate, searchId, showResults],
-  );
-
-  // Group items for rendering with section headers
-  const cityItems = items.filter((i) => i.type === "city");
-  const cinemaItems = items.filter((i) => i.type === "cinema");
-  const movieItems = items.filter((i) => i.type === "movie");
-
-  const searchContent = (
+  const nearby = !query && location ? " in der Nähe" : "";
+  const items =
+    !data || pending
+      ? []
+      : [
+          ...data.movies.map((movie) => ({
+            href: `/movie/${movie.id}`,
+            icon: Film,
+            name: movie.name,
+            detail: ["Film", movie.tmdbMetadata?.releaseDate?.slice(0, 4)]
+              .filter(Boolean)
+              .join(" · "),
+          })),
+          ...data.cities.map((city) => ({
+            href: listingPath("city", city.slug),
+            icon: MapPin,
+            name: city.name,
+            detail: `Stadt${nearby}`,
+          })),
+          ...data.cinemas.map((cinema) => ({
+            href: listingPath("cinema", cinema.slug, null, cinema.id),
+            icon: Building2,
+            name: cinema.name,
+            detail: `Kino${nearby} · ${cinema.city.name}`,
+          })),
+        ];
+  const active = items[index] ? index : 0;
+  function navigate(href: string) {
+    const date = new URLSearchParams(window.location.search).get("date");
+    setOpen(false);
+    setIndex(0);
+    setText("");
+    router.push(date ? `${href}?date=${encodeURIComponent(date)}` : href);
+  }
+  const content = (
     <>
-      <div className="focus-within:ring-ring relative flex items-center rounded-lg px-3 focus-within:ring-2 focus-within:ring-inset">
+      <div className="focus-within:ring-ring flex items-center rounded-lg px-3 focus-within:ring-2 focus-within:ring-inset">
         <Search
-          aria-hidden="true"
-          className="text-muted-foreground mr-2 h-4 w-4 shrink-0"
+          aria-hidden
+          className="text-muted-foreground mr-2 size-4 shrink-0"
         />
         <Input
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActiveIndex(0);
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setIndex(0);
           }}
-          onKeyDown={handleKeyDown}
-          placeholder={
-            inline ? "Stadt oder Kino suchen…" : "Stadt, Kino oder Film suchen…"
-          }
-          aria-label={
-            inline ? "Stadt oder Kino suchen" : "Stadt, Kino oder Film suchen"
-          }
+          onKeyDown={(event) => {
+            if (!visible || !items.length || event.nativeEvent.isComposing)
+              return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              const item = items[active];
+              if (item) navigate(item.href);
+            }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              const next =
+                (active + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
+                items.length;
+              setIndex(next);
+              document
+                .getElementById(`${id}-${next}`)
+                ?.scrollIntoView({ block: "nearest" });
+            }
+          }}
+          placeholder="Stadt, Kino oder Film suchen…"
+          aria-label="Stadt, Kino oder Film suchen"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={showResults}
-          aria-controls={showResults ? `${searchId}-results` : undefined}
+          aria-expanded={visible}
+          aria-controls={visible ? id : undefined}
           aria-activedescendant={
-            showResults && items.length > 0 && activeIndex >= 0
-              ? `${searchId}-item-${activeIndex}`
-              : undefined
+            visible && items.length ? `${id}-${active}` : undefined
           }
           className="h-12 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
           autoFocus={!inline}
         />
       </div>
-
-      {showResults && (
-        <div
-          ref={listRef}
-          id={`${searchId}-results`}
-          role="listbox"
-          aria-label="Suchergebnisse"
-          className="max-h-72 overflow-y-auto border-t"
-        >
-          {isFetching && (
-            <div className="flex items-center justify-center py-6">
-              <Loader2
-                aria-hidden="true"
-                className="text-muted-foreground h-5 w-5 animate-spin"
-              />
-            </div>
-          )}
-
-          {isError && !isFetching && (
+      {visible && (
+        <>
+          <div
+            id={id}
+            role="listbox"
+            aria-label="Suchergebnisse"
+            className="max-h-72 overflow-y-auto border-t"
+          >
+            {items.map(({ href, icon: Icon, name, detail }, i) => (
+              <button
+                key={href}
+                id={`${id}-${i}`}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={active === i}
+                onClick={() => navigate(href)}
+                onMouseMove={() => setIndex(i)}
+                className="aria-selected:bg-accent flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm"
+              >
+                <Icon
+                  aria-hidden
+                  className="text-muted-foreground size-4 shrink-0"
+                />
+                {name}
+                <span className="text-muted-foreground ml-auto text-xs">
+                  {detail}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!items.length && (
             <p
-              className="text-muted-foreground px-3 py-4 text-sm"
               role="status"
+              className="text-muted-foreground px-3 py-4 text-sm"
             >
-              Die Suche konnte nicht geladen werden. Bitte versuche es erneut.
+              {pending || isFetching
+                ? "Suche läuft…"
+                : isError
+                  ? "Die Suche konnte nicht geladen werden. Bitte versuche es erneut."
+                  : "Keine Ergebnisse gefunden."}
             </p>
           )}
-
-          {items.length === 0 && !isFetching && !isError && (
-            <p className="text-muted-foreground py-6 text-center text-sm">
-              {query.length > 0
-                ? "Keine Ergebnisse gefunden."
-                : "Keine Städte oder Kinos verfügbar."}
-            </p>
-          )}
-
-          {movieItems.length > 0 && (
-            <div className="px-1 py-2">
-              <p className="text-muted-foreground px-3 pb-1.5 text-xs font-medium">
-                Filme
-              </p>
-              {movieItems.map((item, index) => {
-                const flatIndex = index;
-                return (
-                  <button
-                    key={item.id}
-                    id={`${searchId}-item-${flatIndex}`}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={flatIndex === activeIndex}
-                    onClick={() => navigate(item.href)}
-                    onMouseEnter={() => setActiveIndex(flatIndex)}
-                    onFocus={() => setActiveIndex(flatIndex)}
-                    data-active={flatIndex === activeIndex}
-                    className="data-[active=true]:bg-accent focus-visible:ring-ring flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
-                  >
-                    <Film
-                      aria-hidden="true"
-                      className="text-muted-foreground h-4 w-4"
-                    />
-                    <span>{item.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {cityItems.length > 0 && (
-            <div className="px-1 py-2">
-              <p className="text-muted-foreground px-3 pb-1.5 text-xs font-medium">
-                {hasNearbyResults ? "Städte in der Nähe" : "Städte"}
-              </p>
-              {cityItems.map((item, index) => {
-                const flatIndex = movieItems.length + index;
-                return (
-                  <button
-                    key={item.id}
-                    id={`${searchId}-item-${flatIndex}`}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={flatIndex === activeIndex}
-                    onClick={() => navigate(item.href)}
-                    onMouseEnter={() => setActiveIndex(flatIndex)}
-                    onFocus={() => setActiveIndex(flatIndex)}
-                    data-active={flatIndex === activeIndex}
-                    className="data-[active=true]:bg-accent focus-visible:ring-ring flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
-                  >
-                    <MapPin
-                      aria-hidden="true"
-                      className="text-muted-foreground h-4 w-4"
-                    />
-                    {item.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {cinemaItems.length > 0 && (
-            <div className="px-1 py-2">
-              <p className="text-muted-foreground px-3 pb-1.5 text-xs font-medium">
-                {hasNearbyResults ? "Kinos in der Nähe" : "Kinos"}
-              </p>
-              {cinemaItems.map((item, index) => {
-                const flatIndex = movieItems.length + cityItems.length + index;
-                return (
-                  <button
-                    key={item.id}
-                    id={`${searchId}-item-${flatIndex}`}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={flatIndex === activeIndex}
-                    onClick={() => navigate(item.href)}
-                    onMouseEnter={() => setActiveIndex(flatIndex)}
-                    onFocus={() => setActiveIndex(flatIndex)}
-                    data-active={flatIndex === activeIndex}
-                    className="data-[active=true]:bg-accent focus-visible:ring-ring flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
-                  >
-                    <Building2
-                      aria-hidden="true"
-                      className="text-muted-foreground h-4 w-4"
-                    />
-                    <span>{item.name}</span>
-                    <span className="text-muted-foreground ml-auto text-xs">
-                      {item.subtitle}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        </>
       )}
     </>
   );
-
-  if (inline) {
+  if (inline)
     return (
       <div className="border-input bg-background w-full max-w-xl overflow-hidden rounded-xl border shadow-sm">
-        {searchContent}
+        {content}
       </div>
     );
-  }
-
   return (
     <>
       <button
@@ -354,12 +211,12 @@ export function CommandSearch({ inline = false }: { inline?: boolean }) {
         aria-label="Suche öffnen"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="border-input bg-background/60 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring inline-flex h-10 w-10 items-center justify-center gap-2 rounded-lg border text-sm shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none sm:h-9 sm:w-full sm:max-w-64 sm:px-3"
+        className="border-input bg-background/60 text-muted-foreground hover:bg-accent hover:text-accent-foreground inline-flex h-10 w-10 items-center justify-center gap-2 rounded-lg border text-sm shadow-sm sm:h-9 sm:w-full sm:max-w-64 sm:px-3"
       >
-        <Search aria-hidden="true" className="h-3.5 w-3.5" />
+        <Search aria-hidden className="size-4" />
         <span className="hidden flex-1 text-left sm:inline">Suchen…</span>
-        <kbd className="bg-muted text-muted-foreground pointer-events-none hidden h-5 items-center gap-0.5 rounded border px-1.5 font-mono text-[10px] font-medium select-none sm:inline-flex">
-          <span className="text-xs">⌘</span>K
+        <kbd className="bg-muted hidden rounded border px-1.5 text-xs sm:inline-flex">
+          ⌘K
         </kbd>
       </button>
       <Dialog
@@ -367,14 +224,14 @@ export function CommandSearch({ inline = false }: { inline?: boolean }) {
         onOpenChange={(value) => {
           setOpen(value);
           if (!value) {
-            setQuery("");
-            setActiveIndex(0);
+            setIndex(0);
+            setText("");
           }
         }}
       >
         <DialogContent className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg [&>button:last-child]:hidden">
           <DialogTitle className="sr-only">Suche</DialogTitle>
-          {searchContent}
+          {content}
         </DialogContent>
       </Dialog>
     </>

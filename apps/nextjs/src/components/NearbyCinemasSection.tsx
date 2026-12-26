@@ -19,6 +19,7 @@ import {
   TIME_OPTIONS,
   useShowingFilters,
 } from "@waslaeuftin/core";
+import { listingPath } from "@waslaeuftin/helpers/seo";
 import { useSortPreference } from "@waslaeuftin/hooks/useSortPreference";
 import { api } from "@waslaeuftin/trpc/react";
 
@@ -42,14 +43,15 @@ const getInitialRadius = () => {
   const match = document.cookie.match(
     new RegExp(`(?:^|;\\s*)${RADIUS_COOKIE_NAME}=([^;]*)`),
   );
-  return match
-    ? Number.parseInt(match[1]!, 10) || DEFAULT_RADIUS_KM
+  const stored = Number(match?.[1]);
+  return match && Number.isFinite(stored)
+    ? Math.min(MAX_RADIUS_KM, Math.max(MIN_RADIUS_KM, stored))
     : DEFAULT_RADIUS_KM;
 };
 
 export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
-  const dateQuery = date ? `?date=${encodeURIComponent(date)}` : "";
   const filtersId = useId();
+  const radiusId = useId();
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -68,9 +70,10 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
     document.cookie = `${RADIUS_COOKIE_NAME}=${radius}; path=/; max-age=${RADIUS_COOKIE_MAX_AGE}; SameSite=Lax`;
   };
 
-  const handleRadiusRelease = () => {
-    setTimeout(() => applyRadius(radiusKm), 100);
-  };
+  useEffect(() => {
+    const timeout = window.setTimeout(() => applyRadius(radiusKm), 250);
+    return () => window.clearTimeout(timeout);
+  }, [radiusKm]);
 
   const nearbyQuery = api.cinemas.getNearbyCinemas.useQuery(
     {
@@ -99,10 +102,10 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
       name: cinema.name,
       city: { slug: cinema.city.slug, name: cinema.city.name },
       distanceKm: cinema.distanceKm,
-      href: `/cinema/${cinema.slug}${dateQuery}`,
+      href: listingPath("cinema", cinema.slug, date, cinema.id),
       movies: cinema.movies,
     }));
-  }, [nearbyCinemas, dateQuery]);
+  }, [nearbyCinemas, date]);
 
   const effectiveSelectedCinemaSlugs = useMemo(() => {
     if (selectedCinemaSlugs.length === 0) {
@@ -305,6 +308,34 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
         </div>
       </div>
 
+      {coordinates && (
+        <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-3 text-xs">
+          <label htmlFor={radiusId} className="font-semibold">
+            Umkreis: {radiusKm} km
+          </label>
+          <input
+            id={radiusId}
+            type="range"
+            min={MIN_RADIUS_KM}
+            max={MAX_RADIUS_KM}
+            step={5}
+            value={radiusKm}
+            onChange={(event) => setRadiusKm(Number(event.target.value))}
+            className="accent-primary focus-visible:ring-ring h-8 w-36 focus-visible:ring-2 focus-visible:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setRadiusKm(DEFAULT_RADIUS_KM);
+              applyRadius(DEFAULT_RADIUS_KM);
+            }}
+            className="text-primary min-h-8 rounded-md px-2 hover:underline focus-visible:ring-2"
+          >
+            Umkreis zurücksetzen
+          </button>
+        </div>
+      )}
+
       {locationError && !showSearch && (
         <p className="border-border text-muted-foreground mt-4 rounded-xl border border-dashed px-3 py-2 text-sm">
           {locationError}
@@ -337,6 +368,12 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
             </p>
           </div>
           <CommandSearch inline />
+          <Link
+            href="/request-cinema"
+            className="text-primary inline-block text-sm hover:underline"
+          >
+            Dein Kino fehlt? Kino wünschen
+          </Link>
           <Button
             variant="ghost"
             onClick={requestLocation}
@@ -355,27 +392,6 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
             className={`${isFiltersExpanded ? "block" : "hidden"} border-border mt-3 space-y-3 rounded-xl border p-3 sm:p-4`}
           >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="text-muted-foreground flex items-center gap-3 text-xs">
-                <label
-                  htmlFor="nearby-radius"
-                  className="font-semibold whitespace-nowrap"
-                >
-                  Umkreis: {radiusKm} km
-                </label>
-                <input
-                  id="nearby-radius"
-                  type="range"
-                  min={MIN_RADIUS_KM}
-                  max={MAX_RADIUS_KM}
-                  step={5}
-                  value={radiusKm}
-                  onChange={(event) => setRadiusKm(Number(event.target.value))}
-                  onMouseUp={handleRadiusRelease}
-                  onTouchEnd={handleRadiusRelease}
-                  onKeyUp={handleRadiusRelease}
-                  className="accent-primary focus-visible:ring-ring h-8 w-28 focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
-                />
-              </div>
               <button
                 type="button"
                 onClick={requestLocation}
@@ -434,8 +450,9 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
             <div className="space-y-3">
               {nearbyMovies.map((movie, index) => (
                 <MovieCard
-                  key={movie.name}
+                  key={movie.movieId}
                   movie={movie}
+                  date={date}
                   eagerCover={index === 0}
                 />
               ))}
@@ -492,7 +509,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                           <p className="text-muted-foreground mt-1 flex items-center gap-1 text-xs sm:mt-1.5 sm:text-sm">
                             <MapPin className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                             <Link
-                              href={`/city/${cinema.city.slug}${dateQuery}`}
+                              href={listingPath("city", cinema.city.slug, date)}
                               className="hover:underline"
                             >
                               {cinema.city.name}
@@ -509,7 +526,8 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
                       <span className="border-border/80 text-foreground/80 rounded-full border px-2 py-0.5 sm:px-2.5 sm:py-1">
-                        {cinema.movies.length} Filme
+                        {cinema.movies.length}{" "}
+                        {cinema.movies.length === 1 ? "Film" : "Filme"}
                       </span>
                       <span className="border-border/80 text-foreground/80 rounded-full border px-2 py-0.5 sm:px-2.5 sm:py-1">
                         {(() => {
@@ -517,9 +535,8 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                           for (const movie of cinema.movies) {
                             count += movie.showings.length;
                           }
-                          return count;
-                        })()}{" "}
-                        Vorstellungen
+                          return `${count} ${count === 1 ? "Vorstellung" : "Vorstellungen"}`;
+                        })()}
                       </span>
                     </div>
 

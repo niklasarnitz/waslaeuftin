@@ -1,10 +1,10 @@
 import { type Metadata } from "next";
 
+import { CommandSearch } from "@waslaeuftin/components/CommandSearch";
 import { NearbyCinemasSection } from "@waslaeuftin/components/NearbyCinemasSection";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
 import { JsonLd } from "@waslaeuftin/components/StructuredData/JsonLd";
 import { Constants } from "@waslaeuftin/globals/Constants";
-import { getPathName } from "@waslaeuftin/helpers/getPathName";
 import { listingMetadata } from "@waslaeuftin/helpers/seo";
 
 export const dynamic = "force-dynamic";
@@ -25,11 +25,10 @@ export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<{
-    date?: string | null | undefined;
-    searchQuery?: string | null | undefined;
+    date?: string;
+    searchQuery?: string;
   }>;
 }) {
-  const pathname = await getPathName();
   const decodedParams = await searchParams;
 
   const jsonLd = {
@@ -46,11 +45,19 @@ export default async function Home({
   };
 
   return (
-    <SiteWrapper pathname={pathname} searchParams={decodedParams}>
+    <SiteWrapper date={decodedParams.date}>
       <JsonLd data={jsonLd} />
       <main className="mx-auto w-full max-w-[1200px]">
         <section className="px-3 py-4 sm:px-4 sm:py-6 md:px-6 md:py-8">
-          <NearbyCinemasSection date={decodedParams.date} />
+          {typeof decodedParams.searchQuery === "string" &&
+          decodedParams.searchQuery.trim() ? (
+            <CommandSearch
+              inline
+              initialQuery={decodedParams.searchQuery.slice(0, 200)}
+            />
+          ) : (
+            <NearbyCinemasSection date={decodedParams.date} />
+          )}
         </section>
       </main>
     </SiteWrapper>

@@ -57,7 +57,13 @@ export default function RootLayout({
           <TRPCReactProvider>{children}</TRPCReactProvider>
         </NuqsAdapter>
         <footer className="border-border/70 bg-background/80 mt-4 border-t py-4 backdrop-blur">
-          <div className="mx-auto flex w-full max-w-[1200px] flex-row items-center justify-center space-x-4 px-4 md:justify-end md:px-6">
+          <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 md:justify-end md:px-6">
+            <Link
+              href="/request-cinema"
+              className="text-muted-foreground hover:text-foreground text-sm font-light"
+            >
+              Kino wünschen
+            </Link>
             <Link
               href="/legal"
               className="text-muted-foreground hover:text-foreground text-sm font-light"

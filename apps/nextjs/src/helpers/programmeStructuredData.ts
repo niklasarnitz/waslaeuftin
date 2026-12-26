@@ -2,6 +2,7 @@ import type { Countries } from "@waslaeuftin/db";
 import { listingPath, SITE_URL } from "@waslaeuftin/helpers/seo";
 
 interface Theater {
+  id?: number;
   name: string;
   slug: string;
   country: Countries;
@@ -13,7 +14,7 @@ export function theaterData(
   cinema: Theater,
   city: { name: string; slug: string },
 ) {
-  const url = `${SITE_URL}${listingPath("cinema", cinema.slug)}`;
+  const url = `${SITE_URL}${listingPath("cinema", cinema.slug, undefined, cinema.id)}`;
   return {
     "@type": "MovieTheater",
     "@id": `${url}#cinema`,
@@ -38,7 +39,7 @@ export function theaterData(
 
 export function programmeBreadcrumbs(
   city: { name: string; slug: string },
-  cinema?: { name: string; slug: string },
+  cinema?: { id?: number; name: string; slug: string },
 ) {
   const items = [
     { name: "wasläuft.in", url: SITE_URL },
@@ -50,7 +51,7 @@ export function programmeBreadcrumbs(
       ? [
           {
             name: cinema.name,
-            url: `${SITE_URL}${listingPath("cinema", cinema.slug)}`,
+            url: `${SITE_URL}${listingPath("cinema", cinema.slug, undefined, cinema.id)}`,
           },
         ]
       : []),

@@ -9,6 +9,12 @@ interface UpcomingFilter {
 // database boundary, before sitemap entries are built.
 const schedules = [
   {
+    city: "berlin",
+    cinema: "kino_&_café_am_ufer",
+    isListed: true,
+    dateTime: new Date("2099-01-01"),
+  },
+  {
     city: "güglingen",
     cinema: "kino_&_café_am_ufer",
     isListed: true,
@@ -45,6 +51,7 @@ const cities = mock(
 const cinemas = mock(
   async (args: { where: { showings: { some: UpcomingFilter } } }) =>
     selectSchedules(args.where.showings.some).map((schedule) => ({
+      id: schedules.indexOf(schedule) + 1,
       slug: schedule.cinema,
     })),
 );
@@ -64,19 +71,22 @@ describe("sitemap and crawler access", () => {
   test("lists encoded URLs and selects only schedules with future showings", async () => {
     const entries = await sitemap();
     expect(entries.map((entry) => entry.url)).toContain(
-      "https://waslaeuft.in/cinema/kino_%26_caf%C3%A9_am_ufer",
+      "https://waslaeuft.in/cinema/kino_%26_caf%C3%A9_am_ufer/1",
+    );
+    expect(entries.map((entry) => entry.url)).toContain(
+      "https://waslaeuft.in/cinema/kino_%26_caf%C3%A9_am_ufer/2",
     );
     expect(entries.map((entry) => entry.url)).toContain(
       "https://waslaeuft.in/city/g%C3%BCglingen",
     );
     expect(entries.map((entry) => entry.url)).not.toContain(
-      "https://waslaeuft.in/cinema/withdrawn-cinema",
+      "https://waslaeuft.in/cinema/withdrawn-cinema/3",
     );
     expect(entries.map((entry) => entry.url)).not.toContain(
       "https://waslaeuft.in/city/withdrawn-city",
     );
     expect(entries.map((entry) => entry.url)).not.toContain(
-      "https://waslaeuft.in/cinema/past-cinema",
+      "https://waslaeuft.in/cinema/past-cinema/4",
     );
     expect(entries.map((entry) => entry.url)).not.toContain(
       "https://waslaeuft.in/city/past-city",

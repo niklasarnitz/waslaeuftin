@@ -5,7 +5,9 @@ import { listingPath } from "@waslaeuftin/helpers/seo";
 export function ProgrammeBreadcrumbs({
   city,
   cinema,
+  date,
 }: {
+  date?: string;
   city: { name: string; slug: string };
   cinema?: { name: string };
 }) {
@@ -14,14 +16,14 @@ export function ProgrammeBreadcrumbs({
       aria-label="Brotkrümelnavigation"
       className="text-muted-foreground mb-3 flex flex-wrap gap-2 text-xs"
     >
-      <Link href="/" className="hover:underline">
+      <Link href={date ? `/?date=${date}` : "/"} className="hover:underline">
         wasläuft.in
       </Link>
       <span aria-hidden="true">/</span>
       {cinema ? (
         <>
           <Link
-            href={listingPath("city", city.slug)}
+            href={listingPath("city", city.slug, date)}
             className="hover:underline"
           >
             Kinoprogramm {city.name}
