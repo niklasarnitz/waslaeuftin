@@ -9,7 +9,6 @@ Turborepo for the waslaeuft.in web app and future Expo clients.
 - `packages/api`: tRPC routers and client-safe router types
 - `packages/db`: Prisma client, schema, and migrations
 - `packages/validators`: schemas shared by web, API, and mobile clients
-- `packages/ui`: shared UI primitives from the original starter
 - `tooling/*`: shared TypeScript, ESLint, Prettier, and Tailwind config
 
 The `@waslaeuftin/api` root export contains only types and is safe to import from
@@ -18,12 +17,20 @@ Expo. Server runtimes use `@waslaeuftin/api/server`. Prisma stays behind
 
 ## Development
 
+Use Node **22.21.0** (`.nvmrc`) and Bun **1.4.4** (`packageManager`), matching
+CI and Docker. Point `DATABASE_URL` at a disposable local PostgreSQL database
+before applying migrations. Do not copy a production URL into this workflow.
+
 ```bash
-bun install
+bun install --frozen-lockfile
 cp .env.example .env
-bun run db:push
+# Edit .env with your local PostgreSQL connection and development settings.
+bun run db:migrate
 bun run dev:web
 ```
+
+Use migrations for integration databases: `db:push` does not reproduce custom
+SQL CHECK constraints and is not a replacement for migration deployment.
 
 Start the Expo client separately:
 
@@ -182,7 +189,44 @@ labels). This small, selected sample is not a whole-catalog accuracy estimate.
 
 ```bash
 bun run typecheck
-bun run lint
-bun run build
+bun run lint && bun run lint:ws
+bun run format
+bun run test:api
 bun run test:web
+bun --filter @waslaeuftin/expo test
+bun run test:providers
+# Supported web build: Turbo builds workspace declarations before Next.js.
+bun run build --filter=@waslaeuftin/web...
 ```
+
+Do not invoke `next build` directly after a clean install: shared packages expose
+generated `dist` types. CI checks the supported root build on a clean checkout,
+runs all four deterministic test suites, and applies migrations to an empty
+PostgreSQL service before checking migration status and schema drift. Image
+publication depends on these checks. Live provider calls are excluded from the
+default suite; explicitly opt in with `bun run test:providers:live`. Live failures
+may reflect third-party availability or anti-bot restrictions, not regressions.
+
+### Deployment and database changes
+
+Container startup intentionally does **not** migrate the database. Before rollout,
+review pending migration SQL, confirm backups and restore procedures, and approve
+the migration separately. Apply it once with `bun run db:migrate`, then run
+`bun --filter @waslaeuftin/db with-env -- prisma migrate status` against the
+approved target before releasing code that requires the schema. Do not use
+`db:push` in production. Prefer backward-compatible expand/contract migrations;
+rolling back an image does not undo database changes. For an incompatible
+migration, stop the rollout and use the reviewed restore/forward-fix plan rather
+than automatically dropping columns or resetting the database.
+
+The image build requires real Git LFS objects at both download paths:
+`apps/nextjs/public/waslaeuftin.apk` and
+`apps/nextjs/public/altstore/waslaeuftin.ipa`. Fetch them with
+`git lfs pull --include='apps/nextjs/public/**'` before building. Native Expo build
+scripts and project sources remain independent of the web image.
+
+The release workflow installs only the web production dependency graph, preserves
+generated Prisma/native runtime files, and smoke-tests the finished arm64 image
+before publishing it. The smoke container has no outbound network: it checks
+startup, cron registration (not execution), and both download sizes. It prints
+the image size for release comparisons. Migration approval is still separate.

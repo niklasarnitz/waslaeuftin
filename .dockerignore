@@ -13,6 +13,11 @@ password.md
 .jules
 .vscode
 .husky
+.amp
+.agents
+.github
+**/coverage
+**/tests
 # Native projects: only the Expo package.json is needed for `bun install` (workspace).
 ios
 apps/expo/*

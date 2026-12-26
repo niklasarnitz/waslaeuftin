@@ -55,3 +55,79 @@ jobs:
 
       - name: Typecheck
         run: bun run typecheck
+
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.7-bookworm
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: reminder_test_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d reminder_test_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://test:test@localhost:5432/reminder_test_ci
+      BACKGROUND_JOBS_ENABLED: "false"
+      MOVIE_UPDATE_CRON: "off"
+      RUN_LIVE_PROVIDER_TESTS: "0"
+      UMAMI_URL: ""
+      UMAMI_WEBSITE_ID: ""
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Prepare placeholder environment
+        run: grep -v -E '^(DATABASE_URL|UMAMI_)' .env.example > .env
+
+      - name: Apply migrations to empty PostgreSQL
+        run: bun run db:migrate
+
+      - name: Check migration status and schema drift
+        working-directory: packages/db
+        run: |
+          bunx --no-install prisma migrate status
+          bunx --no-install prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+
+      - name: API tests
+        run: bun run test:api
+
+      # Keep the real Prisma module out of Bun's unit-test module mock registry.
+      - name: PostgreSQL reminder delivery regressions (synthetic sender)
+        env:
+          REMINDER_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: bun test packages/api/tests/reminder-delivery.integration.test.ts
+
+      - name: Web tests
+        run: bun run test:web
+
+      - name: Expo programme and reminder tests
+        run: bun --filter @waslaeuftin/expo test
+
+      - name: Provider fixture tests
+        run: bun run test:providers
+
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BACKGROUND_JOBS_ENABLED: "false"
+      MOVIE_UPDATE_CRON: "off"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup
+        uses: ./tooling/github/setup
+
+      - name: Prepare placeholder environment
+        run: grep -v '^UMAMI_' .env.example > .env
+
+      - name: Clean web build through the supported root entrypoint
+        run: bun run build --filter=@waslaeuftin/web... --force

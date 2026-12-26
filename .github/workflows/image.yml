@@ -16,7 +16,7 @@ env:
   IMAGE: ghcr.io/niklasarnitz/waslaeuftin
 
 jobs:
-  # Typecheck, lint and prettier must pass before the image is built.
+  # Tests, migrations, clean web build, typecheck, lint and format gate publication.
   checks:
     uses: ./.github/workflows/ci.yml
     secrets: inherit
@@ -44,6 +44,9 @@ jobs:
 
       - run: git lfs pull --include='apps/nextjs/public/**'
 
+      - name: Validate APK and IPA downloads
+        run: sh tooling/github/check-downloads.sh
+
       - id: meta
         run: echo "tag=sha-$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -59,7 +62,7 @@ jobs:
         with:
           context: .
           platforms: linux/arm64
-          push: true
+          load: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
             ${{ env.IMAGE }}:main
@@ -72,6 +75,14 @@ jobs:
             NEXT_PUBLIC_BUGSINK_RELEASE=waslaeuftin-web@${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test production startup, cron registration and downloads
+        run: sh tooling/github/smoke-image.sh "${IMAGE}:${{ steps.meta.outputs.tag }}"
+
+      - name: Publish tested image
+        run: |
+          docker push "${IMAGE}:${{ steps.meta.outputs.tag }}"
+          docker push "${IMAGE}:main"
 
   deploy:
     needs: build
