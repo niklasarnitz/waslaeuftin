@@ -5,6 +5,7 @@ import {
   beforeEach,
   describe,
   expect,
+  spyOn,
   test,
 } from "bun:test";
 
@@ -343,6 +344,68 @@ describe.skipIf(!enabled)(
       expect((await reminder()).deliveryState).toBe("DELIVERED");
     });
 
+    test.each(["reminder", "device"] as const)(
+      "receipt reconciliation waits on the %s parent before locking its attempt during cascade deletion",
+      async (parent) => {
+        await runReminderMatching(db, accepted);
+        await receiptDue();
+        const locked = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const deletion = db.$transaction(async (tx) => {
+          if (parent === "device") {
+            await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${deviceId} FOR UPDATE`;
+          } else {
+            await tx.$queryRaw`SELECT id FROM "Reminder" WHERE id = ${reminderId} FOR UPDATE`;
+          }
+          locked.resolve();
+          await release.promise;
+          if (parent === "device") {
+            await tx.device.delete({ where: { id: deviceId } });
+          } else {
+            await tx.reminder.delete({ where: { id: reminderId } });
+          }
+        });
+        await locked.promise;
+        const matching = runReminderMatching(db, {
+          ...accepted,
+          receipts: () =>
+            Promise.resolve({
+              "test-ticket": {
+                status: parent === "device" ? "invalid" : "delivered",
+              },
+            }),
+        });
+        try {
+          let waitingQuery: string | undefined;
+          const deadline = performance.now() + 2_000;
+          while (!waitingQuery && performance.now() < deadline) {
+            const waiting = await db.$queryRaw<{ query: string }[]>`
+              SELECT query FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+            `;
+            waitingQuery = waiting[0]?.query;
+            if (!waitingQuery) await Bun.sleep(5);
+          }
+          // The old order held the attempt and blocked on UPDATE Reminder /
+          // Device here. Releasing deletion then produced the inverse cycle.
+          expect(waitingQuery).toMatch(
+            parent === "device"
+              ? /SELECT id FROM "Device".*FOR UPDATE/s
+              : /SELECT id FROM "Reminder".*FOR UPDATE/s,
+          );
+        } finally {
+          release.resolve();
+          await Promise.all([deletion, matching]);
+        }
+        expect(
+          await db.reminderPushAttempt.count({ where: { reminderId } }),
+        ).toBe(0);
+        expect(
+          await db.reminder.findUnique({ where: { id: reminderId } }),
+        ).toBeNull();
+      },
+    );
+
     test("invalid receipts remove old tokens but never a replacement token", async () => {
       await runReminderMatching(db, accepted);
       await caller.registerDevice({
@@ -363,6 +426,37 @@ describe.skipIf(!enabled)(
         deliveryState: "PENDING",
         notifiedAt: null,
       });
+    });
+
+    test("a failed radius lookup still removes favorites without renewing old locations", async () => {
+      await caller.reportNearbyCinemas({
+        deviceId,
+        favoriteCinemaIds: [cinemaId, otherCinemaId],
+      });
+      await db.deviceCinemaPopularity.updateMany({
+        where: { deviceId },
+        data: { lastSeenAt: new Date(0) },
+      });
+      await caller.reportNearbyCinemas({ deviceId, favoriteCinemaIds: [] });
+      expect(
+        await db.deviceCinemaPopularity.findMany({
+          where: { deviceId },
+          select: {
+            cinemaId: true,
+            isNearby: true,
+            isFavorite: true,
+            lastSeenAt: true,
+          },
+        }),
+      ).toEqual([
+        {
+          cinemaId,
+          isNearby: true,
+          isFavorite: false,
+          lastSeenAt: new Date(0),
+        },
+      ]);
+      expect((await runReminderMatching(db, accepted)).matched).toBe(0);
     });
 
     test("a move replaces historical popularity; empty radius clears; favorites work without GPS", async () => {
@@ -415,17 +509,239 @@ describe.skipIf(!enabled)(
       expect((await runReminderMatching(db, accepted)).candidates).toBe(0);
     });
 
-    test("one bounded page advances past unmatched reminders on subsequent runs", async () => {
-      await db.reminder.deleteMany({ where: { deviceId } });
+    test("one run reaches the matching 201st reminder behind two unmatched pages", async () => {
+      await db.reminder.update({
+        where: { id: reminderId },
+        data: { nextAttemptAt: new Date(1) },
+      });
       await db.reminder.createMany({
-        data: Array.from({ length: 101 }, (_, index) => ({
+        data: Array.from({ length: 200 }, (_, index) => ({
           deviceId,
           tmdbMovieId: 1_000_000 + index,
           title: "No programme",
+          nextAttemptAt: new Date(0),
         })),
       });
-      expect((await runReminderMatching(db, accepted)).candidates).toBe(100);
-      expect((await runReminderMatching(db, accepted)).candidates).toBe(1);
+      expect(await runReminderMatching(db, accepted)).toEqual({
+        candidates: 201,
+        matched: 1,
+      });
+      expect((await reminder()).deliveryState).toBe("ACCEPTED");
+      expect(await runReminderMatching(db, accepted)).toEqual({
+        candidates: 0,
+        matched: 0,
+      });
     });
+
+    test("unchanged candidates are visited once, even if a concurrent writer moves their due date", async () => {
+      await db.reminder.deleteMany({ where: { deviceId } });
+      await db.reminder.createMany({
+        data: Array.from({ length: 200 }, (_, index) => ({
+          deviceId,
+          tmdbMovieId: 1_000_000 + index,
+          title: "No programme",
+          nextAttemptAt: new Date(0),
+        })),
+      });
+      const visited: number[] = [];
+      let firstId: number | undefined;
+      const unchangedDb = new Proxy(db, {
+        get(target, key) {
+          if (key === "reminder") {
+            return new Proxy(target.reminder, {
+              get(model, method) {
+                if (method === "updateMany") {
+                  return async (args: { where: { id: number } }) => {
+                    visited.push(args.where.id);
+                    firstId ??= args.where.id;
+                    if (visited.length > 200)
+                      throw new Error("candidate reprocessed");
+                    if (visited.length === 200) {
+                      await db.reminder.update({
+                        where: { id: firstId },
+                        data: { nextAttemptAt: new Date(1) },
+                      });
+                    }
+                    return { count: 0 };
+                  };
+                }
+                return Reflect.get(model, method) as unknown;
+              },
+            });
+          }
+          return Reflect.get(target, key) as unknown;
+        },
+      });
+      expect(await runReminderMatching(unchangedDb, accepted)).toEqual({
+        candidates: 200,
+        matched: 0,
+      });
+      expect(new Set(visited).size).toBe(200);
+    });
+
+    test("budget exhaustion finishes an in-flight send and leaves untouched work for the next run", async () => {
+      await db.reminder.create({
+        data: {
+          deviceId,
+          tmdbMovieId: 1_000_000,
+          title: "Later candidate",
+        },
+      });
+      let elapsed = 0;
+      const clock = spyOn(performance, "now").mockImplementation(() => elapsed);
+      try {
+        expect(
+          await runReminderMatching(db, {
+            send: (messages) => {
+              elapsed = 45_001;
+              return accepted.send(messages);
+            },
+          }),
+        ).toEqual({ candidates: 1, matched: 1 });
+      } finally {
+        clock.mockRestore();
+      }
+      expect((await reminder()).deliveryState).toBe("ACCEPTED");
+      expect(await runReminderMatching(db, accepted)).toEqual({
+        candidates: 1,
+        matched: 0,
+      });
+    });
+
+    test("an exhausted budget does not reserve or send a candidate", async () => {
+      expect(
+        await runReminderMatching(db, accepted, { timeBudgetMs: 0 }),
+      ).toEqual({ candidates: 0, matched: 0 });
+      expect((await reminder()).deliveryState).toBe("PENDING");
+      expect(await db.reminderPushAttempt.count()).toBe(0);
+    });
+
+    test.each(["resolve", "reject"] as const)(
+      "hanging receipts leave time for new pushes and ignore a late %s",
+      async (settlement) => {
+        await runReminderMatching(db, accepted);
+        await receiptDue();
+        await db.reminder.update({
+          where: { id: reminderId },
+          data: { tmdbMovieId: 1_000_000 },
+        });
+        const pending = await db.reminder.create({
+          data: { deviceId, tmdbMovieId, title: "New matching reminder" },
+        });
+        const receipt =
+          Promise.withResolvers<Record<string, { status: "delivered" }>>();
+        let sends = 0;
+        expect(
+          await runReminderMatching(
+            db,
+            {
+              receipts: () => receipt.promise,
+              send: (messages) => {
+                sends++;
+                return accepted.send(messages);
+              },
+            },
+            { timeBudgetMs: 1_000 },
+          ),
+        ).toEqual({ candidates: 1, matched: 1 });
+        expect(sends).toBe(1);
+        if (settlement === "resolve") {
+          receipt.resolve({ "test-ticket": { status: "delivered" } });
+        } else {
+          receipt.reject(new Error("late synthetic receipt failure"));
+        }
+        expect((await reminder()).deliveryState).toBe("ACCEPTED");
+        expect(
+          await db.reminderPushAttempt.findFirstOrThrow({
+            where: { reminderId },
+          }),
+        ).toMatchObject({ state: "ACCEPTED", nextReceiptAt: new Date(0) });
+        expect(
+          await db.reminder.findUniqueOrThrow({ where: { id: pending.id } }),
+        ).toMatchObject({ deliveryState: "ACCEPTED", deliveryAttempts: 1 });
+      },
+    );
+
+    test.each([
+      "showing",
+      "reservation-start",
+      "reservation",
+      "sending",
+    ] as const)(
+      "budget exhaustion during %s never hands off a new push and leaves no lease",
+      async (phase) => {
+        let elapsed = 0;
+        let transactions = 0;
+        let sends = 0;
+        const delayedDb = new Proxy(db, {
+          get(target, key) {
+            if (key === "showing") {
+              return new Proxy(target.showing, {
+                get(model, method) {
+                  if (method === "findFirst") {
+                    return async (
+                      ...args: Parameters<typeof db.showing.findFirst>
+                    ) => {
+                      const result = await db.showing.findFirst(...args);
+                      if (phase === "showing") elapsed = 45_001;
+                      return result;
+                    };
+                  }
+                  return Reflect.get(model, method) as unknown;
+                },
+              });
+            }
+            if (key === "$transaction") {
+              return async (...args: Parameters<typeof db.$transaction>) => {
+                transactions++;
+                if (phase === "reservation-start" && transactions === 1)
+                  elapsed = 45_001;
+                const result = await db.$transaction(...args);
+                if (
+                  (phase === "reservation" && transactions === 1) ||
+                  (phase === "sending" && transactions === 2)
+                )
+                  elapsed = 45_001;
+                return result;
+              };
+            }
+            return Reflect.get(target, key) as unknown;
+          },
+        });
+        const clock = spyOn(performance, "now").mockImplementation(
+          () => elapsed,
+        );
+        try {
+          expect(
+            await runReminderMatching(delayedDb, {
+              send: (messages) => {
+                sends++;
+                return accepted.send(messages);
+              },
+            }),
+          ).toEqual({ candidates: 1, matched: 0 });
+        } finally {
+          clock.mockRestore();
+        }
+        expect(sends).toBe(0);
+        expect(await reminder()).toMatchObject({
+          deliveryState: "PENDING",
+          reservationId: null,
+          reservedUntil: null,
+          deliveryAttempts: 0,
+          notifiedAt: null,
+        });
+        const attempts = await db.reminderPushAttempt.findMany({
+          where: { reminderId },
+        });
+        if (phase === "showing" || phase === "reservation-start") {
+          expect(attempts).toHaveLength(0);
+        } else {
+          expect(attempts).toHaveLength(1);
+          expect(attempts[0]?.state).toBe("ABANDONED");
+        }
+        expect((await runReminderMatching(db, accepted)).matched).toBe(1);
+      },
+    );
   },
 );

@@ -37,6 +37,7 @@ export const NearbyCinemasInputSchema = z.object({
 export const FavoriteMoviesInputSchema = z.object({
   cinemaIds: z.array(z.number().int().positive().max(2147483647)).max(500),
   tmdbMovieId: z.number().int().positive().max(2147483647).optional(),
+  keepDayMetadata: z.boolean().optional(),
   date: z.coerce.date().optional(),
 });
 
@@ -99,11 +100,16 @@ export const RegisterDeviceInputSchema = z.object({
   country: z.enum(["GERMANY", "AUSTRIA"]).optional(),
 });
 
-export const ReportNearbyCinemasInputSchema = z.object({
-  deviceId: DeviceIdSchema,
-  cinemaIds: z.array(z.number().int().positive()).max(200),
-  favoriteCinemaIds: z.array(z.number().int().positive()).max(200).optional(),
-});
+export const ReportNearbyCinemasInputSchema = z
+  .object({
+    deviceId: DeviceIdSchema,
+    cinemaIds: z.array(z.number().int().positive()).max(200).optional(),
+    favoriteCinemaIds: z.array(z.number().int().positive()).max(200).optional(),
+  })
+  .refine(
+    (input) =>
+      input.cinemaIds !== undefined || input.favoriteCinemaIds !== undefined,
+  );
 
 export const AddReminderInputSchema = z.object({
   deviceId: DeviceIdSchema,

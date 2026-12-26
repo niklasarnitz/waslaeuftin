@@ -34,8 +34,8 @@ export const devicesRouter = createTRPCRouter({
       return { ok: true };
     }),
 
-  // Replace the current radius, never accumulate historical locations.
-  // Omitted favorites preserve the last explicit selection for older clients.
+  // Omitted lists are unknown (old clients or a failed location query).
+  // Only an explicit empty list clears a selection.
   reportNearbyCinemas: publicProcedure
     .input(ReportNearbyCinemasInputSchema)
     .mutation(async ({ input, ctx }) => {
@@ -47,24 +47,37 @@ export const devicesRouter = createTRPCRouter({
           create: { id: input.deviceId },
           update: { lastSeenAt: now },
         });
-        const favoriteIds =
+        const previous =
+          input.cinemaIds && input.favoriteCinemaIds
+            ? []
+            : await tx.deviceCinemaPopularity.findMany({
+                where: { deviceId: input.deviceId },
+                select: {
+                  cinemaId: true,
+                  isFavorite: true,
+                  isNearby: true,
+                  lastSeenAt: true,
+                },
+              });
+        const nearby = new Set(
+          input.cinemaIds ??
+            previous.filter((row) => row.isNearby).map((row) => row.cinemaId),
+        );
+        const favorites = new Set(
           input.favoriteCinemaIds ??
-          (
-            await tx.deviceCinemaPopularity.findMany({
-              where: { deviceId: input.deviceId, isFavorite: true },
-              select: { cinemaId: true },
-            })
-          ).map((row) => row.cinemaId);
+            previous.filter((row) => row.isFavorite).map((row) => row.cinemaId),
+        );
+        const lastSeen = new Map(
+          previous.map((row) => [row.cinemaId, row.lastSeenAt]),
+        );
         const known = await tx.cinema.findMany({
           where: {
             id: {
-              in: [...input.cinemaIds, ...favoriteIds],
+              in: [...nearby, ...favorites],
             },
           },
           select: { id: true },
         });
-        const nearby = new Set(input.cinemaIds);
-        const favorites = new Set(favoriteIds);
         await tx.deviceCinemaPopularity.deleteMany({
           where: { deviceId: input.deviceId },
         });
@@ -72,7 +85,7 @@ export const devicesRouter = createTRPCRouter({
           data: known.map(({ id: cinemaId }) => ({
             deviceId: input.deviceId,
             cinemaId,
-            lastSeenAt: now,
+            lastSeenAt: input.cinemaIds ? now : (lastSeen.get(cinemaId) ?? now),
             isNearby: nearby.has(cinemaId),
             isFavorite: favorites.has(cinemaId),
           })),

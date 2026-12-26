@@ -51,7 +51,11 @@ export function useReminderCinemas() {
   );
   const cinemaIds = cinemas.map((cinema) => cinema.id);
   const syncState = useProfileSyncState();
-  const selectionKey = JSON.stringify({ cinemaIds, favoriteCinemaIds });
+  const selectionKey = JSON.stringify({
+    cinemaIds:
+      coords && (nearby.isPending || nearby.isError) ? undefined : cinemaIds,
+    favoriteCinemaIds,
+  });
   const names = new Map(cinemas.map((cinema) => [cinema.id, cinema.name]));
   for (const id of favoriteCinemaIds) {
     names.set(
@@ -109,9 +113,9 @@ export function useSyncReminderCinemas() {
   );
   const payload = profile.selectionKey;
   useEffect(() => {
-    if (!deviceId || profile.isLoading || profile.isError) return;
+    if (!deviceId || profile.isLoading) return;
     const selection = JSON.parse(payload) as {
-      cinemaIds: number[];
+      cinemaIds?: number[];
       favoriteCinemaIds: number[];
     };
     const sync = () => mutate({ deviceId, ...selection });
@@ -124,7 +128,6 @@ export function useSyncReminderCinemas() {
     deviceId,
     payload,
     profile.isLoading,
-    profile.isError,
     profile.updatedAt,
     revision,
     mutate,
