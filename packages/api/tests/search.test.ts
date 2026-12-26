@@ -1,5 +1,7 @@
 import { expect, mock, test } from "bun:test";
 
+import type { db as prismaDb } from "@waslaeuftin/db/client";
+
 const cities = [
   { id: 1, name: "Aachen", slug: "aachen", latitude: 50.78, longitude: 6.08 },
   { id: 2, name: "Berlin", slug: "berlin", latitude: 52.52, longitude: 13.4 },
@@ -46,18 +48,20 @@ const cinemas = [
   },
 ];
 
-await mock.module("@waslaeuftin/db/client", () => ({
-  db: {
-    city: { findMany: () => Promise.resolve([...cities]) },
-    cinema: { findMany: () => Promise.resolve([...cinemas]) },
-  },
-}));
+// Pass each caller its own database; Bun module mocks are shared across files.
+const db = {
+  city: { findMany: () => Promise.resolve([...cities]) },
+  cinema: { findMany: () => Promise.resolve([...cinemas]) },
+} as unknown as typeof prismaDb;
+// Router context imports must not initialize a real connection or require env.
+await mock.module("@waslaeuftin/db/client", () => ({ db: {} }));
 await mock.module("@waslaeuftin/api/internal/umami", () => ({
   getAnalyticsPlatform: () => undefined,
   getAnalyticsSource: () => "web",
+  trackCinemaView: () => Promise.resolve(undefined),
   trackCityView: () => Promise.resolve(undefined),
+  trackMobileEvent: () => Promise.resolve(undefined),
 }));
-const { db } = await import("@waslaeuftin/db/client");
 const { citiesRouter } =
   await import("@waslaeuftin/api/internal/router/cities");
 const caller = citiesRouter.createCaller({ db, headers: new Headers() });

@@ -4,7 +4,7 @@ import { MobileAnalyticsEventInputSchema } from "@waslaeuftin/validators";
 
 describe("Mobile Analytics Event Schema", () => {
   test("retains only supported coarse platforms while accepting older clients", () => {
-    for (const platform of ["ios", "android"]) {
+    for (const platform of ["ios", "android"] as const) {
       expect(
         MobileAnalyticsEventInputSchema.parse({ name: "app-opened", platform })
           .platform,

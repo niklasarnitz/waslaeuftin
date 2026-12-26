@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 
+import type { db as prismaDb } from "@waslaeuftin/db/client";
 import {
   getScheduleDayRange,
   getScheduleDayShowingFilter,
@@ -12,6 +13,8 @@ import {
 const webDate = new Date("2026-09-28T22:00:00.000Z");
 const appDate = new Date("2026-09-29T12:00:00.000Z");
 
+await mock.module("@waslaeuftin/db/client", () => ({ db: {} }));
+
 describe("scheduleDay", () => {
   test("the no-date cinema API returns all upcoming listed slots, not retained history", async () => {
     const now = Date.now();
@@ -21,61 +24,60 @@ describe("scheduleDay", () => {
       { id: 3, dateTime: new Date(now + 3_600_000), isListed: false },
       { id: 4, dateTime: new Date(now + 30 * 86_400_000), isListed: true },
     ];
-    await mock.module("@waslaeuftin/db/client", () => ({
-      db: {
-        cinema: {
-          findFirst: (params: {
-            include: {
-              showings: {
-                where: {
-                  isListed?: boolean;
-                  dateTime?: { gte: Date };
-                  OR?: { dateTime: { gte: Date; lte: Date } }[];
-                };
+    const db = {
+      cinema: {
+        findMany: () => Promise.resolve([{ id: 10 }]),
+        findFirst: (params: {
+          include: {
+            showings: {
+              where: {
+                isListed?: boolean;
+                dateTime?: { gte: Date };
+                OR?: { dateTime: { gte: Date; lte: Date } }[];
               };
             };
-          }) => {
-            const where = params.include.showings.where;
-            return Promise.resolve({
-              id: 10,
-              name: "Fixture Cinema",
-              slug: "fixture",
-              country: "GERMANY",
-              city: { name: "Fixture City", slug: "fixture-city" },
-              showings: fixtures
-                .filter(
-                  (row) =>
-                    (where.isListed === undefined ||
-                      row.isListed === where.isListed) &&
-                    (!where.dateTime || row.dateTime >= where.dateTime.gte) &&
-                    (!where.OR ||
-                      where.OR.some(
-                        (clause) =>
-                          row.dateTime >= clause.dateTime.gte &&
-                          row.dateTime <= clause.dateTime.lte,
-                      )),
-                )
-                .map((row) => ({
-                  ...row,
-                  movie: {
-                    id: 99,
-                    name: "Fixture Film",
-                    coverUrl: null,
-                    tmdbMetadata: null,
-                  },
-                })),
-            });
-          },
+          };
+        }) => {
+          const where = params.include.showings.where;
+          return Promise.resolve({
+            id: 10,
+            name: "Fixture Cinema",
+            slug: "fixture",
+            country: "GERMANY",
+            city: { name: "Fixture City", slug: "fixture-city" },
+            showings: fixtures
+              .filter(
+                (row) =>
+                  (where.isListed === undefined ||
+                    row.isListed === where.isListed) &&
+                  (!where.dateTime || row.dateTime >= where.dateTime.gte) &&
+                  (!where.OR ||
+                    where.OR.some(
+                      (clause) =>
+                        row.dateTime >= clause.dateTime.gte &&
+                        row.dateTime <= clause.dateTime.lte,
+                    )),
+              )
+              .map((row) => ({
+                ...row,
+                movie: {
+                  id: 99,
+                  name: "Fixture Film",
+                  coverUrl: null,
+                  tmdbMetadata: null,
+                },
+              })),
+          });
         },
       },
-    }));
+    } as unknown as typeof prismaDb;
     await mock.module("@waslaeuftin/api/internal/umami", () => ({
       getAnalyticsPlatform: () => undefined,
       getAnalyticsSource: () => "web",
       trackCinemaView: () => Promise.resolve(undefined),
       trackCityView: () => Promise.resolve(undefined),
+      trackMobileEvent: () => Promise.resolve(undefined),
     }));
-    const { db } = await import("@waslaeuftin/db/client");
     const { cinemaRouter } =
       await import("@waslaeuftin/api/internal/router/cinema");
     const caller = cinemaRouter.createCaller({ db, headers: new Headers() });
