@@ -39,14 +39,11 @@
     "studio": {
       "cache": false,
       "persistent": true
-    },
-    "ui-add": {
-      "cache": false,
-      "interactive": true
     }
   },
   "globalEnv": [
     "DATABASE_URL",
+    "REMINDER_TEST_DATABASE_URL",
     "GITHUB_TOKEN",
     "TMDB_API_KEY",
     "TMDB_IMAGE_BASE_URL",
@@ -72,6 +69,7 @@
     "PORT",
     "EXPO_ACCESS_TOKEN",
     "WORKER_CRON",
+    "RUN_LIVE_PROVIDER_TESTS",
     "UCI_PROXY_URL"
   ],
   "globalPassThroughEnv": [

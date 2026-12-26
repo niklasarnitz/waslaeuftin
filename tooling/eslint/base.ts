@@ -44,10 +44,22 @@ export const restrictEnvAccess = defineConfig(
   },
 );
 
+// Neighbour imports are fine; crossing a workspace boundary must use exports.
+export const packageImportConfig = defineConfig({
+  plugins: { import: importPlugin },
+  settings: {
+    "import/resolver": {
+      node: { extensions: [".js", ".jsx", ".mjs", ".ts", ".tsx"] },
+    },
+  },
+  rules: { "import/no-relative-packages": "error" },
+});
+
 export const baseConfig = defineConfig(
   // Ignore files not tracked by VCS and any config files
   includeIgnoreFile(path.join(import.meta.dirname, "../../.gitignore")),
   { ignores: ["**/*.config.*"] },
+  ...packageImportConfig,
   {
     files: ["**/*.js", "**/*.ts", "**/*.tsx"],
     plugins: {
@@ -83,27 +95,6 @@ export const baseConfig = defineConfig(
       "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/no-deprecated": "error",
       "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              regex: "^\\.{1,2}/",
-              message:
-                "Use an @waslaeuftin/* alias instead of a relative import.",
-            },
-          ],
-        },
-      ],
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "ImportExpression[source.type='Literal'][source.value=/^\\.{1,2}\\//]",
-          message:
-            "Use an @waslaeuftin/* alias instead of a relative dynamic import.",
-        },
-      ],
     },
   },
   {

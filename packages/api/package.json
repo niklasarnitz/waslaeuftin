@@ -32,6 +32,7 @@
   "dependencies": {
     "@trpc/server": "catalog:",
     "@umami/node": "catalog:",
+    "@waslaeuftin/core": "workspace:*",
     "@waslaeuftin/db": "workspace:*",
     "@waslaeuftin/validators": "workspace:*",
     "moment-timezone": "catalog:",

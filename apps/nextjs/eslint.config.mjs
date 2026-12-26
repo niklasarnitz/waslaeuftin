@@ -1,8 +1,11 @@
 import nextVitals from "eslint-config-next/core-web-vitals";
 import tseslint from "typescript-eslint";
 
+import { packageImportConfig } from "@waslaeuftin/eslint-config/base";
+
 const config = [
   ...nextVitals,
+  ...packageImportConfig,
   {
     ignores: [".next/**", "tailwind.config.ts"],
     rules: {
@@ -17,22 +20,6 @@ const config = [
               message: "moment-timezone is used to ensure timezone support.",
             },
           ],
-          patterns: [
-            {
-              regex: "^\\.{1,2}/",
-              message:
-                "Use an @waslaeuftin/* alias instead of a relative import.",
-            },
-          ],
-        },
-      ],
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "ImportExpression[source.type='Literal'][source.value=/^\\.{1,2}\\//]",
-          message:
-            "Use an @waslaeuftin/* alias instead of a relative dynamic import.",
         },
       ],
     },
