@@ -18,7 +18,7 @@
     "reevaluate:unmatched:movies": "bun run with-env -- bun run update:movies:all --retry-unmatched",
     "start": "bun run with-env -- next start",
     "sync:covers:all": "bun run scripts/update-movies/syncAllMovieCovers.ts",
-    "test": "bun test",
+    "test": "bun test --isolate",
     "test:tmdb:confidence": "bun run scripts/update-movies/testTmdbConfidenceScore.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:watch": "bun run typecheck --watch",
