@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 
 import type { ListingCinemaEntry, ListingShowing } from "@waslaeuftin/core";
 import { InputFormField } from "@waslaeuftin/components/input-form-field";
+import { CinemaFilterBar } from "@waslaeuftin/components/movie-listing/CinemaFilterBar";
 import { CinemaShowingsCard } from "@waslaeuftin/components/movie-listing/CinemaShowingsCard";
 import { MovieCard } from "@waslaeuftin/components/movie-listing/MovieCard";
 import { ShowingTimePill } from "@waslaeuftin/components/movie-listing/ShowingTimePill";
@@ -152,6 +153,28 @@ test("filter selection is exposed and sorting is a labelled select", () => {
   expect(html).toContain('aria-pressed="true"');
   expect(html).toContain('aria-label="Filme sortieren"');
   expect(html).toContain('<option value="name" selected="">');
+});
+
+test("cinema selection distinguishes equal slugs and retains only the selected hidden ID", () => {
+  const html = renderToStaticMarkup(
+    <CinemaFilterBar
+      options={Array.from({ length: 7 }, (_, index) => ({
+        id: index + 1,
+        slug: "same-slug",
+        name: `Kino ${index + 1}`,
+      }))}
+      selectedIds={[6]}
+      onToggle={() => {}}
+      onClear={() => {}}
+    />,
+  );
+  const selected = html.match(
+    /<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/g,
+  );
+  expect(selected).toHaveLength(1);
+  expect(selected?.[0]).toContain("Kino 6");
+  expect(html).not.toContain("Kino 7");
+  expect(html).toContain("Kinoauswahl zurücksetzen");
 });
 
 test("input errors use their FormField context and link label, input and message", () => {

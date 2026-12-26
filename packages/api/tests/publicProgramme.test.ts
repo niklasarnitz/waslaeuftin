@@ -207,6 +207,7 @@ test("slug-only collisions do not select an arbitrary cinema; ID wins over stale
   expect(await cinemas.getCinemaBySlug({ cinemaSlug: "mitte" })).toBeNull();
   expect(queries).toHaveLength(1);
   expect((await cinemas.getCinemaBySlug({ cinemaSlug: "unique" }))?.id).toBe(3);
+  expect(queries).toHaveLength(3);
   const exact = await cinemas.getCinemaBySlug({
     cinemaSlug: "old-slug",
     cinemaId: 2,
@@ -214,9 +215,41 @@ test("slug-only collisions do not select an arbitrary cinema; ID wins over stale
   expect(exact?.id).toBe(2);
   expect(exact?.slug).toBe("mitte");
   expect(exact?.movies[0]?.movieId).toBe(10);
+  expect(queries).toHaveLength(4);
+  expect(queries[3]?.where).toEqual({ id: 2 });
   expect(
     await cinemas.getCinemaBySlug({ cinemaSlug: "unique", cinemaId: 999 }),
   ).toBeNull();
+  expect(queries).toHaveLength(5);
+});
+
+test("day movie details retain metadata after the last slot without expired tickets or invented distance", async () => {
+  const db = {
+    cinema: {
+      findMany: () =>
+        Promise.resolve(
+          fixtures.map((cinema) => ({
+            ...cinema,
+            showings: cinema.showings.map((showing) => ({
+              ...showing,
+              dateTime: new Date("2000-06-15T18:00:00Z"),
+            })),
+          })),
+        ),
+    },
+  } as unknown as typeof prismaDb;
+  const caller = cinemaRouter.createCaller({ db, headers: new Headers() });
+  const day = { cinemaIds: [1, 2], date: new Date("2000-06-15") };
+  const movies = await caller.getFavoriteMovies({
+    ...day,
+    keepDayMetadata: true,
+  });
+  expect(movies.map((movie) => movie.movieId)).toEqual([10, 20]);
+  expect(movies[0]?.tmdbMetadata?.tmdbId).toBe(10);
+  expect(movies[0]?.showingsCount).toBe(0);
+  expect(movies[0]?.cinemas[0]?.showings).toEqual([]);
+  expect(movies[0]?.cinemas[0]?.cinema.distanceKm).toBeNull();
+  expect(await caller.getFavoriteMovies(day)).toEqual([]);
 });
 
 test("all programme endpoints select public slots and keep catalogue identity", async () => {
@@ -240,6 +273,7 @@ test("all programme endpoints select public slots and keep catalogue identity", 
   expect(grouped[0]?.showingsCount).toBe(2);
   const favourites = await cinemas.getFavoriteMovies({ cinemaIds: [1, 2] });
   expect(favourites.map((movie) => movie.movieId)).toEqual([10, 20]);
+  expect(favourites[0]?.cinemas[0]?.cinema.distanceKm).toBeNull();
   const deepLink = await cinemas.getNearbyCinemasForMovie({
     ...location,
     tmdbMovieId: 123,

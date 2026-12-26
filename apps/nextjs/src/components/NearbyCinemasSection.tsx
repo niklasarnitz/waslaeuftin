@@ -20,6 +20,7 @@ import {
   useShowingFilters,
 } from "@waslaeuftin/core";
 import { listingPath } from "@waslaeuftin/helpers/seo";
+import { useCinemaSelection } from "@waslaeuftin/hooks/useCinemaSelection";
 import { useSortPreference } from "@waslaeuftin/hooks/useSortPreference";
 import { api } from "@waslaeuftin/trpc/react";
 
@@ -56,7 +57,6 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
-  const [selectedCinemaSlugs, setSelectedCinemaSlugs] = useState<string[]>([]);
   const { filters, toggleTag, selectTime, resetFilters } = useShowingFilters();
   const [sortBy, setSortBy] = useSortPreference("popularity");
   const [radiusKm, setRadiusKm] = useState(getInitialRadius);
@@ -107,49 +107,13 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
     }));
   }, [nearbyCinemas, date]);
 
-  const effectiveSelectedCinemaSlugs = useMemo(() => {
-    if (selectedCinemaSlugs.length === 0) {
-      return [];
-    }
-
-    const availableCinemaSlugs = new Set(
-      normalizedCinemas.map((cinema) => cinema.slug),
-    );
-
-    return selectedCinemaSlugs.filter((selectedCinemaSlug) =>
-      availableCinemaSlugs.has(selectedCinemaSlug),
-    );
-  }, [normalizedCinemas, selectedCinemaSlugs]);
-
-  const filteredCinemas = useMemo(() => {
-    if (effectiveSelectedCinemaSlugs.length === 0) {
-      return normalizedCinemas;
-    }
-
-    const selectedCinemaSlugsSet = new Set(effectiveSelectedCinemaSlugs);
-
-    return normalizedCinemas.filter((cinema) =>
-      selectedCinemaSlugsSet.has(cinema.slug),
-    );
-  }, [effectiveSelectedCinemaSlugs, normalizedCinemas]);
-
-  const isCinemaFilterActive = effectiveSelectedCinemaSlugs.length > 0;
+  const { selectedIds, filteredCinemas, toggleCinema, clearSelection } =
+    useCinemaSelection(normalizedCinemas);
+  const isCinemaFilterActive = selectedIds.length > 0;
   const drawerFilterCount =
-    effectiveSelectedCinemaSlugs.length +
+    selectedIds.length +
     filters.selectedTags.length +
     (appliedRadiusKm !== DEFAULT_RADIUS_KM ? 1 : 0);
-
-  const toggleCinemaFilter = (cinemaSlug: string) => {
-    setSelectedCinemaSlugs((previousSelectedCinemaSlugs) => {
-      if (previousSelectedCinemaSlugs.includes(cinemaSlug)) {
-        return previousSelectedCinemaSlugs.filter(
-          (selectedCinemaSlug) => selectedCinemaSlug !== cinemaSlug,
-        );
-      }
-
-      return [...previousSelectedCinemaSlugs, cinemaSlug];
-    });
-  };
 
   const nearbyMovies = useMemo(
     () => groupMoviesByTitle(filteredCinemas, { sortBy, filters }),
@@ -408,9 +372,9 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                 slug,
                 name,
               }))}
-              selectedSlugs={effectiveSelectedCinemaSlugs}
-              onToggle={toggleCinemaFilter}
-              onClear={() => setSelectedCinemaSlugs([])}
+              selectedIds={selectedIds}
+              onToggle={toggleCinema}
+              onClear={clearSelection}
             />
             <fieldset>
               <legend className="text-muted-foreground mb-2 text-xs font-medium">
@@ -434,7 +398,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedCinemaSlugs([]);
+                  clearSelection();
                   resetFilters();
                   setRadiusKm(DEFAULT_RADIUS_KM);
                   applyRadius(DEFAULT_RADIUS_KM);

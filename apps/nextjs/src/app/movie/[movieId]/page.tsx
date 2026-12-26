@@ -1,26 +1,68 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
 import { db } from "@waslaeuftin/db/client";
-import { listingId, listingPath, movieLabel } from "@waslaeuftin/helpers/seo";
+import {
+  listingId,
+  listingMetadata,
+  listingPath,
+  movieLabel,
+} from "@waslaeuftin/helpers/seo";
+
+type MoviePageProps = {
+  params: Promise<{ movieId: string }>;
+  searchParams: Promise<{ date?: string }>;
+};
+
+const getMovie = cache(async (movieId: number) => {
+  const movie = await db.movie.findUnique({
+    where: { id: movieId },
+    select: {
+      name: true,
+      tmdbMetadata: { select: { releaseDate: true } },
+      showings: {
+        where: { isListed: true, dateTime: { gt: new Date() } },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  });
+  if (!movie) notFound();
+  return movie;
+});
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: MoviePageProps): Promise<Metadata> {
+  const movieId = listingId((await params).movieId);
+  if (!movieId) notFound();
+  const movie = await getMovie(movieId);
+  const label = movieLabel(movie);
+  return {
+    ...listingMetadata(
+      `/movie/${movieId}`,
+      movie.showings.length > 0,
+      await searchParams,
+    ),
+    title: `${label} – Spielzeiten & Tickets | wasläuft.in`,
+    description: `Wo läuft ${label}? Finde Kinos, Städte und Spielzeiten und buche Tickets für deinen Kinobesuch.`,
+  };
+}
 
 export default async function MovieCities({
   params,
   searchParams,
-}: {
-  params: Promise<{ movieId: string }>;
-  searchParams: Promise<{ date?: string }>;
-}) {
+}: MoviePageProps) {
   const movieId = listingId((await params).movieId);
   if (!movieId) notFound();
   const { date } = await searchParams;
   const [movie, cities] = await Promise.all([
-    db.movie.findUnique({
-      where: { id: movieId },
-      select: { name: true, tmdbMetadata: { select: { releaseDate: true } } },
-    }),
+    getMovie(movieId),
     db.city.findMany({
       where: {
         cinemas: {
@@ -41,7 +83,6 @@ export default async function MovieCities({
       orderBy: { name: "asc" },
     }),
   ]);
-  if (!movie) notFound();
   const query = new URLSearchParams({ movieId: String(movieId) });
   if (date) query.set("date", date);
   return (

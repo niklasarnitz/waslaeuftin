@@ -7,25 +7,25 @@ import type { CinemaFilterOption } from "@waslaeuftin/core";
 
 type CinemaFilterBarProps = {
   options: CinemaFilterOption[];
-  selectedSlugs: string[];
-  onToggle: (slug: string) => void;
+  selectedIds: number[];
+  onToggle: (id: number) => void;
   onClear: () => void;
 };
 
 export const CinemaFilterBar = ({
   options,
-  selectedSlugs,
+  selectedIds,
   onToggle,
   onClear,
 }: CinemaFilterBarProps) => {
-  const isActive = selectedSlugs.length > 0;
+  const isActive = selectedIds.length > 0;
   const [expanded, setExpanded] = useState(false);
   const optionsId = useId();
   // Keep selected cinemas visible even after closing the full list.
   const visibleOptions = expanded
     ? options
     : options.filter(
-        (cinema, index) => index < 5 || selectedSlugs.includes(cinema.slug),
+        (cinema, index) => index < 5 || selectedIds.includes(cinema.id),
       );
 
   return (
@@ -37,13 +37,13 @@ export const CinemaFilterBar = ({
         Nach Kino filtern
       </span>
       {visibleOptions.map((cinema) => {
-        const isSelected = selectedSlugs.includes(cinema.slug);
+        const isSelected = selectedIds.includes(cinema.id);
 
         return (
           <button
             key={cinema.id}
             type="button"
-            onClick={() => onToggle(cinema.slug)}
+            onClick={() => onToggle(cinema.id)}
             aria-pressed={isSelected}
             className={`focus-visible:ring-ring rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none sm:px-3 sm:py-1 sm:text-xs ${
               isSelected

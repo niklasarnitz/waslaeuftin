@@ -7,7 +7,7 @@ import {
   getClientIp,
 } from "@waslaeuftin/api/server";
 import { buildHomepageMovieData } from "@waslaeuftin/app/api/homepage/movieData";
-import { validDateParam } from "@waslaeuftin/helpers/calendarDate";
+import { createScheduleDate } from "@waslaeuftin/core/date";
 import {
   LocationInputSchema,
   RawLocationInputSchema,
@@ -36,8 +36,20 @@ const getLocationInputFromRequest = (request: Request) => {
 export const GET = async (request: Request) => {
   try {
     const { searchParams } = new URL(request.url);
-    const dateParam = validDateParam(searchParams);
-    const date = dateParam ? new Date(dateParam) : undefined;
+    const dates = searchParams.getAll("date");
+    const parsedDate = z
+      .union([z.iso.date(), z.iso.datetime({ offset: true })])
+      .optional()
+      .safeParse(dates[0]);
+    if (dates.length > 1 || !parsedDate.success) {
+      return NextResponse.json(
+        { message: "Invalid date input" },
+        { status: 400 },
+      );
+    }
+    const date = parsedDate.data
+      ? createScheduleDate(0, new Date(parsedDate.data))
+      : undefined;
     const locationInput = getLocationInputFromRequest(request);
     const nearbyCinemas = await createApiCaller(
       request,

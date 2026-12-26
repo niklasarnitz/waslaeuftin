@@ -115,9 +115,12 @@ type NearbyCinema = Awaited<
   ReturnType<typeof getNearbyCinemasForInput>
 >[number];
 
-const buildNearbyMovies = (
-  nearbyCinemas: NearbyCinema[],
+const buildNearbyMovies = <
+  C extends Omit<NearbyCinema, "distanceKm"> & { distanceKm: number | null },
+>(
+  nearbyCinemas: C[],
   headers?: Headers,
+  keepDayMetadata = false,
 ) => {
   type NearbyMovie = NearbyCinema["movies"][number];
   type NearbyShowing = NearbyMovie["showings"][number];
@@ -126,7 +129,7 @@ const buildNearbyMovies = (
     string,
     Omit<NearbyMovie, "showings"> & {
       cinemas: {
-        cinema: Omit<NearbyCinema, "movies">;
+        cinema: Omit<C, "movies">;
         showings: NearbyShowing[];
       }[];
       showingsCount: number;
@@ -139,7 +142,7 @@ const buildNearbyMovies = (
       const showings = movie.showings.filter(
         (showing) => showing.dateTime.getTime() > nowTime,
       );
-      if (!showings.length) continue;
+      if (!showings.length && !keepDayMetadata) continue;
       const nextShowingDate = showings[0]?.dateTime;
       const key = getMovieGroupingKey(movie);
       const existing = grouped.get(key);
@@ -226,21 +229,21 @@ export const cinemaRouter = createTRPCRouter({
   getCinemaBySlug: publicProcedure
     .input(CinemaBySlugInputSchema)
     .query(async ({ input, ctx }) => {
-      const where =
-        input.cinemaId === undefined
-          ? { slug: input.cinemaSlug }
-          : { id: input.cinemaId };
       // A stable ID deliberately wins over a stale slug, enabling canonical
       // redirects. Legacy slug-only links are resolved only when unambiguous.
-      const candidates = await ctx.db.cinema.findMany({
-        where,
-        select: { id: true },
-        take: 2,
-      });
-      const [candidate] = candidates;
-      if (candidates.length !== 1 || !candidate) return null;
+      let cinemaId = input.cinemaId;
+      if (cinemaId === undefined) {
+        const candidates = await ctx.db.cinema.findMany({
+          where: { slug: input.cinemaSlug },
+          select: { id: true },
+          take: 2,
+        });
+        const [candidate] = candidates;
+        if (candidates.length !== 1 || !candidate) return null;
+        cinemaId = candidate.id;
+      }
       const rawCinema = await ctx.db.cinema.findFirst({
-        where: { id: candidate.id },
+        where: { id: cinemaId },
         include: programmeInclude(
           input.date
             ? getScheduleDayShowingFilter(input.date)
@@ -288,9 +291,10 @@ export const cinemaRouter = createTRPCRouter({
       return buildNearbyMovies(
         cinemas.map((cinema) => ({
           ...groupCinemaShowings(cinema),
-          distanceKm: 0,
+          distanceKm: null,
         })),
         ctx.headers,
+        !!input.date && input.keepDayMetadata,
       );
     }),
 });

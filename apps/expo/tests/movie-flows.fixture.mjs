@@ -128,6 +128,7 @@ renderToStaticMarkup(React.createElement(MovieDetail));
 assert.deepEqual(calls.findLast((call) => call.path === "context").input, {
   cinemaIds: [1, 2, 3],
   date: undefined,
+  keepDayMetadata: false,
   tmdbMovieId: 123,
 });
 
@@ -180,6 +181,14 @@ programme[0].cinemas[0].showings[0].dateTime = "2099-12-26T22:00:00Z";
 html = renderToStaticMarkup(React.createElement(MovieDetail));
 assert.ok(html.includes("2099-12-26T22:00:00Z"));
 assert.ok(!html.includes("2099-12-26T21:00:00Z"));
+assert.equal(
+  calls.findLast((call) => call.path === "context").input.keepDayMetadata,
+  true,
+);
+programme[0].cinemas[0].showings[0].dateTime = "2000-12-26T22:00:00Z";
+html = renderToStaticMarkup(React.createElement(MovieDetail));
+assert.ok(html.includes("Keine kommenden Vorstellungen"));
+assert.ok(!html.includes("2000-12-26T22:00:00Z"));
 
 const { useReminders } = await import("../src/utils/use-reminders.ts");
 let controls;

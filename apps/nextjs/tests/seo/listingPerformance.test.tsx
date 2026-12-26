@@ -47,7 +47,7 @@ test("cinema filters initially show five plus any selected cinema", () => {
   const html = renderToStaticMarkup(
     <CinemaFilterBar
       options={options}
-      selectedSlugs={["kino-6"]}
+      selectedIds={[6]}
       onToggle={() => {}}
       onClear={() => {}}
     />,
@@ -59,7 +59,7 @@ test("cinema filters initially show five plus any selected cinema", () => {
   const small = renderToStaticMarkup(
     <CinemaFilterBar
       options={options.slice(0, 5)}
-      selectedSlugs={[]}
+      selectedIds={[]}
       onToggle={() => {}}
       onClear={() => {}}
     />,

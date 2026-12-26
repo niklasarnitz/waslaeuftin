@@ -118,6 +118,7 @@ export default function MovieDetailScreen() {
       {
         cinemaIds: contextIds,
         date,
+        keepDayMetadata: !!date,
         tmdbMovieId: !date && hasTmdbId ? tmdbMovieId : undefined,
       },
       {
@@ -161,17 +162,35 @@ export default function MovieDetailScreen() {
           );
   const freshMovie: GroupedMovie | null | undefined = hasTarget
     ? targetQuery.data
-      ? groupMoviesByTitle([targetQuery.data]).find(matchesMovie)
+      ? groupMoviesByTitle([targetQuery.data], {
+          filterPastShowings: false,
+        }).find(matchesMovie)
       : null
     : contextQuery.data?.find(matchesMovie);
+  const futureCinemas = (freshMovie?.cinemas ?? [])
+    .map((entry) => ({
+      ...entry,
+      showings: entry.showings.filter(
+        (showing) => new Date(showing.dateTime).getTime() > Date.now(),
+      ),
+    }))
+    .filter((entry) => entry.showings.length > 0);
   // Installed links may contain a snapshot. It is metadata-only while reloading,
   // never a permanent source of booking links (including after pull-to-refresh).
   const movie: GroupedMovie | null = programmeError
     ? null
-    : (freshMovie ??
-      (programmeLoading && paramMovie
+    : freshMovie
+      ? {
+          ...freshMovie,
+          cinemas: futureCinemas,
+          showingsCount: futureCinemas.reduce(
+            (count, entry) => count + entry.showings.length,
+            0,
+          ),
+        }
+      : (programmeLoading || !!date) && paramMovie
         ? { ...paramMovie, cinemas: [], showingsCount: 0 }
-        : null));
+        : null;
 
   useEffect(() => {
     navigation.setOptions({
@@ -530,6 +549,11 @@ export default function MovieDetailScreen() {
               laden.
             </Text>
           </Pressable>
+        )}
+        {hasVerifiedProgramme && movie.cinemas.length === 0 && (
+          <Text className="text-muted-foreground">
+            Keine kommenden Vorstellungen für diesen Spieltag.
+          </Text>
         )}
         {hasVerifiedProgramme &&
           movie.cinemas.map(({ cinema, showings }) => (

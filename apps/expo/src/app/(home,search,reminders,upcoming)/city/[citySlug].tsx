@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   RefreshControl,
   Text,
   View,
@@ -69,6 +70,19 @@ export default function CityScreen() {
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={primaryColor} size="large" />
+        </View>
+      ) : cityQuery.isError ? (
+        <View className="flex-1 items-center justify-center p-6">
+          <Text className="text-foreground text-base font-semibold">
+            Spielplan konnte nicht geladen werden
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void cityQuery.refetch()}
+            className="p-4"
+          >
+            <Text className="text-primary">Erneut versuchen</Text>
+          </Pressable>
         </View>
       ) : groupedMovies.length > 0 ? (
         <FlatList

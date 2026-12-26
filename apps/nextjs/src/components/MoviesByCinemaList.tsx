@@ -12,6 +12,7 @@ import { ShowingFilterBar } from "@waslaeuftin/components/ShowingFilterBar";
 import { groupMoviesByTitle } from "@waslaeuftin/core";
 import { listingPath } from "@waslaeuftin/helpers/seo";
 import { getDateString } from "@waslaeuftin/helpers/similarity/getDateString";
+import { useCinemaSelection } from "@waslaeuftin/hooks/useCinemaSelection";
 import { useSortPreference } from "@waslaeuftin/hooks/useSortPreference";
 
 export type MoviesByCinemaListProps = {
@@ -20,7 +21,6 @@ export type MoviesByCinemaListProps = {
 };
 
 export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
-  const [selectedCinemaSlugs, setSelectedCinemaSlugs] = useState<string[]>([]);
   const [showingFilters, setShowingFilters] = useState<WebShowingFilterOptions>(
     {
       selectedTags: [],
@@ -52,31 +52,9 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
     [city.cinemas, city.name, city.slug, city.movieMetadata, date],
   );
 
-  const effectiveSelectedCinemaSlugs = useMemo(() => {
-    const validSlugs = new Set(normalizedCinemas.map((cinema) => cinema.slug));
-    return selectedCinemaSlugs.filter((slug) => validSlugs.has(slug));
-  }, [normalizedCinemas, selectedCinemaSlugs]);
-
-  const isCinemaFilterActive = effectiveSelectedCinemaSlugs.length > 0;
-
-  const filteredCinemas = useMemo(() => {
-    if (!isCinemaFilterActive) {
-      return normalizedCinemas;
-    }
-
-    const selectedSet = new Set(effectiveSelectedCinemaSlugs);
-    return normalizedCinemas.filter((cinema) => selectedSet.has(cinema.slug));
-  }, [effectiveSelectedCinemaSlugs, isCinemaFilterActive, normalizedCinemas]);
-
-  const toggleCinemaFilter = (cinemaSlug: string) => {
-    setSelectedCinemaSlugs((prev) => {
-      if (prev.includes(cinemaSlug)) {
-        return prev.filter((slug) => slug !== cinemaSlug);
-      }
-
-      return [...prev, cinemaSlug];
-    });
-  };
+  const { selectedIds, filteredCinemas, toggleCinema, clearSelection } =
+    useCinemaSelection(normalizedCinemas);
+  const isCinemaFilterActive = selectedIds.length > 0;
 
   const groupedMovies = useMemo(
     () =>
@@ -136,9 +114,9 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
             slug,
             name,
           }))}
-          selectedSlugs={effectiveSelectedCinemaSlugs}
-          onToggle={toggleCinemaFilter}
-          onClear={() => setSelectedCinemaSlugs([])}
+          selectedIds={selectedIds}
+          onToggle={toggleCinema}
+          onClear={clearSelection}
         />
       </div>
 

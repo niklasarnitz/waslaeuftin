@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, Film, MapPin, Search } from "lucide-react";
 
@@ -30,6 +30,20 @@ export function CommandSearch({
   }>();
   const id = useId();
   const router = useRouter();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const changeOpen = useCallback((value: boolean) => {
+    if (value) {
+      returnFocusRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    } else {
+      setIndex(0);
+      setText("");
+    }
+    setOpen(value);
+  }, []);
   const visible = open || (inline && !!text.trim());
   const pending = query !== text.trim();
   useEffect(() => {
@@ -41,12 +55,12 @@ export function CommandSearch({
     function shortcut(event: KeyboardEvent) {
       if (event.key === "k" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        setOpen((prev) => !prev);
+        changeOpen(!open);
       }
     }
     document.addEventListener("keydown", shortcut);
     return () => document.removeEventListener("keydown", shortcut);
-  }, [inline]);
+  }, [inline, open, changeOpen]);
   useEffect(() => {
     if (!open || !navigator.geolocation) return;
     let cancelled = false;
@@ -206,8 +220,9 @@ export function CommandSearch({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => changeOpen(true)}
         aria-label="Suche öffnen"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -219,17 +234,18 @@ export function CommandSearch({
           ⌘K
         </kbd>
       </button>
-      <Dialog
-        open={open}
-        onOpenChange={(value) => {
-          setOpen(value);
-          if (!value) {
-            setIndex(0);
-            setText("");
-          }
-        }}
-      >
-        <DialogContent className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg [&>button:last-child]:hidden">
+      <Dialog open={open} onOpenChange={changeOpen}>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const previous = returnFocusRef.current;
+            (previous?.isConnected && previous !== document.body
+              ? previous
+              : triggerRef.current
+            )?.focus();
+          }}
+          className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg [&>button:last-child]:hidden"
+        >
           <DialogTitle className="sr-only">Suche</DialogTitle>
           {content}
         </DialogContent>
