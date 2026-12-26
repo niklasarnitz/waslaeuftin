@@ -86,14 +86,40 @@ jobs:
 
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # A durable schema approval, not a diff against the preceding push: later code-only pushes
+      # must remain blocked too. No production credentials or migrations belong in this job.
+      - name: Require production schema approval before accessing ops
+        env:
+          APPROVED_SCHEMA_TREE: ${{ vars.PRODUCTION_SCHEMA_TREE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema_tree=$(git rev-parse 'HEAD:packages/db/prisma')
+          test "$(git cat-file -t "$schema_tree")" = tree
+          echo "Required PRODUCTION_SCHEMA_TREE=${schema_tree} (source ${GITHUB_SHA})"
+          if [[ ! "$APPROVED_SCHEMA_TREE" =~ ^[0-9a-f]{40}$ ]] || [[ "$APPROVED_SCHEMA_TREE" != "$schema_tree" ]]; then
+            echo "::error::Production schema is not approved. Follow README deployment and database changes; approve this exact Prisma tree only after production verification, then start a new main workflow run."
+            exit 1
+          fi
+
       - uses: actions/checkout@v5
         with:
           repository: niklasarnitz/ops
           ssh-key: ${{ secrets.OPS_DEPLOY_KEY }}
+          path: ops
 
       - name: Pin image tag in ops
+        working-directory: ops
         env:
           TAG: ${{ needs.build.outputs.tag }}
           SOURCE_SHA: ${{ github.sha }}

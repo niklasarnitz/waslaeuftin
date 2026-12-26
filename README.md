@@ -159,6 +159,10 @@ but accepting an omitted subtitle requires an authoritative complete alias.
 Default imports check source slots under a cinema-row transaction lock. Identity
 changes are held and logged, not inserted as duplicate screenings or silently
 remapped; distinct established provider film IDs can still share a title/time.
+An ambiguous start time keeps its existing sessions without blocking the rest of
+the schedule. The venue remains due for refresh. `--retry-unmatched` can promote
+a source-local fallback to a verified TMDB match only for the same session and
+source evidence in a complete future window. It cannot replace a confirmed film.
 
 **Apply the nullable showing-provenance migration before deploying this resolver.**
 The Docker entrypoint does not run migrations. Existing ambiguous rows require
@@ -218,6 +222,29 @@ approved target before releasing code that requires the schema. Do not use
 rolling back an image does not undo database changes. For an incompatible
 migration, stop the rollout and use the reviewed restore/forward-fix plan rather
 than automatically dropping columns or resetting the database.
+
+#### Production schema release gate
+
+Image publishes tags independently of deployment. Production must use the
+immutable `sha-<commit>` pin in Ops, never the mutable `main` tag. Only `main`
+can update that pin. The workflow checks a release operator's approval, without
+access to the production database. A missing or mismatched approval blocks the
+pin even on later code-only pushes.
+
+For first activation and every change under `packages/db/prisma`:
+
+1. Record the current image and backup. Pause Image, drain or cancel running and
+   queued jobs, and remove the repository Actions variable `PRODUCTION_SCHEMA_TREE`.
+   Existing runs may retain the old value.
+2. Test the upgrade on a restored copy and check compatibility with the running
+   and rollback images. Stop incompatible writers. Follow the migration steps
+   above, then verify schema drift, migrated data and application behavior.
+3. Only after verification, a trusted release operator sets `PRODUCTION_SCHEMA_TREE`
+   to the full output of `git rev-parse HEAD:packages/db/prisma` from the verified
+   release checkout. Record the commit, tree, checks and approver.
+4. Re-enable Image and start a **new** run on `main`. Check the Ops pin, app and
+   jobs. To roll back, pause and drain again before pinning a verified compatible
+   image. Never restore an old approval without checking the actual database.
 
 The image build requires real Git LFS objects at both download paths:
 `apps/nextjs/public/waslaeuftin.apk` and
