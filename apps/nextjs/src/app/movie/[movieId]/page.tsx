@@ -26,6 +26,8 @@ const getMovie = cache(async (movieId: number) => {
       tmdbMetadata: { select: { releaseDate: true } },
       showings: {
         where: { isListed: true, dateTime: { gt: new Date() } },
+        // Prisma otherwise orders by ID for take, bypassing the movie/time index.
+        orderBy: { dateTime: "asc" },
         select: { id: true },
         take: 1,
       },
