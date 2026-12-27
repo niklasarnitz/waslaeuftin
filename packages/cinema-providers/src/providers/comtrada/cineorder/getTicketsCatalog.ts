@@ -51,7 +51,7 @@ export const getTicketsCatalog = async (
   const movies = new Map<string, ProviderCatalog["movies"][number]>();
   const seen = new Map<string, { filmId: string; time: number }>();
 
-  // Both sites render ten days at a time, advancing by seven. Presale notices
+  // Both sites advance by seven days with overlapping schedules. Presale notices
   // name later dates even on otherwise empty weeks (Weil supplies no link).
   // Visit every intervening week, then stop at an empty, unadvertised week.
   for (let page = 0; ; page++) {
@@ -133,7 +133,10 @@ export const getTicketsCatalog = async (
           .find(".program-table-row:not(.program-table-row-info)")
           .toArray()) {
           const columns = $(schedule).children("div").toArray();
-          if (columns.length !== dates.length)
+          // Scala still renders ten days under eight consecutive headers.
+          // The last two days overlap the next page, checked by session ID below.
+          const extended = dates.length === 8 && columns.length === 10;
+          if (columns.length !== dates.length && !extended)
             throw new Error(`Misaligned tickets date columns: ${url.href}`);
           const presentation = $(schedule)
             .prevAll(".program-table-title")
@@ -142,23 +145,14 @@ export const getTicketsCatalog = async (
             .trim();
           for (const [index, column] of columns.entries()) {
             for (const link of $(column).find("a.schedule-link").toArray()) {
-              const href = $(link).attr("href");
-              const booking = new URL(href ?? "", source);
-              const performance = booking.searchParams.get("performance");
-              if (
-                !href ||
-                booking.origin !== bookingOrigin ||
-                booking.username ||
-                booking.password ||
-                booking.pathname !== "/landingpage" ||
-                booking.searchParams.getAll("center").length !== 1 ||
-                booking.searchParams.get("center") !== centerId ||
-                booking.searchParams.getAll("performance").length !== 1 ||
-                !performance?.trim()
-              )
-                throw new Error(`Invalid tickets booking link: ${href}`);
-              const time = $(link).text().trim();
-              const day = dates[index];
+              const label = $(link).clone();
+              const badge = label
+                .find(".schedule-badge")
+                .remove()
+                .text()
+                .trim();
+              const time = label.text().trim();
+              const day = dates[index] ?? dates[0]?.clone().add(index, "days");
               const date = moment.tz(
                 `${day?.format("YYYY-MM-DD")} ${time}`,
                 "YYYY-MM-DD HH:mm",
@@ -173,6 +167,26 @@ export const getTicketsCatalog = async (
                 throw new Error(`Invalid tickets screening time: ${time}`);
               parsedLinks++;
               rowLinks++;
+              const href = $(link).attr("href");
+              // Before sales open there is no performance ID or booking URL.
+              const inactive = !href && label.hasClass("inactive");
+              if (inactive && date.isBefore()) continue;
+              const booking = inactive ? null : new URL(href ?? "", source);
+              const performance = booking
+                ? booking.searchParams.get("performance")
+                : `inactive:${filmId}:${date.valueOf()}:${presentation}:${badge}`;
+              if (
+                !performance?.trim() ||
+                (booking &&
+                  (booking.origin !== bookingOrigin ||
+                    booking.username ||
+                    booking.password ||
+                    booking.pathname !== "/landingpage" ||
+                    booking.searchParams.getAll("center").length !== 1 ||
+                    booking.searchParams.get("center") !== centerId ||
+                    booking.searchParams.getAll("performance").length !== 1))
+              )
+                throw new Error(`Invalid tickets booking link: ${href}`);
               const previous = seen.get(performance);
               if (previous) {
                 if (
@@ -192,8 +206,8 @@ export const getTicketsCatalog = async (
                 providerFilmId: filmId,
                 providerSessionId: performance,
                 dateTime: date.toDate(),
-                bookingUrl: booking.href,
-                showingAdditionalData: presentation ? [presentation] : [],
+                bookingUrl: booking?.href ?? null,
+                showingAdditionalData: [presentation, badge].filter(Boolean),
               });
             }
           }

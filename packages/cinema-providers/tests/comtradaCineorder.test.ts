@@ -569,6 +569,77 @@ test("Scala and Weil follow rolling seven-day windows on Mondays, other weekdays
   }
 });
 
+test("Scala keeps unlabelled days, inactive presales and badges across overlapping weeks", async () => {
+  const base = "https://www.scala-tuttlingen.de/tickets/";
+  const next = `${base}?filterStart=1798930800`;
+  const centerId = "32000000014XOOPIXC";
+  const load = () =>
+    getComtradaCineOrderMovies(2951, {
+      ...metadata("https://cineorder.scala-tuttlingen.de", "scala"),
+      centerId,
+    });
+  const page = (
+    dates: string[],
+    offset: number,
+  ) => `<div class="program-table-wrapper"><table>
+    <tr class="header-row"><th><div class="program-table-row">${dates.map((d) => `<div>${d}</div>`).join("")}</div></th></tr>
+    <tr><td><h4><a href="/film/chopin/11111111-1111-4111-8111-111111111111/">Chopin</a></h4></td>
+    <td><div class="program-table-title">OmU</div><div class="program-table-row">
+    ${"<div></div>".repeat(offset)}
+    <div><a class="schedule-link" href="https://iframe.cineorder.scala-tuttlingen.de/landingpage?center=${centerId}&performance=show"><span class="schedule-row"><span class="schedule-badge">3D</span>20:00</span></a></div>
+    <div><a class="schedule-link inactive"><span class="schedule-badge">2D</span>13:20</a></div>
+    </div></td></tr></table></div>`;
+  const first = page(
+    [
+      "Heute",
+      "Morgen",
+      "29.12.",
+      "30.12.",
+      "31.12.",
+      "01.01.27",
+      "02.01.27",
+      "03.01.27",
+    ],
+    8,
+  );
+  try {
+    setSystemTime(new Date("2026-12-27T12:00:00Z"));
+    await withPages(
+      {
+        [base]:
+          first +
+          `<div class="program-table-navbar"><a href="${next}">Weiter</a></div>`,
+        [next]: page(["03.01.27", "04.01.27", "05.01.27"], 1),
+      },
+      async () => {
+        const { showings } = await load();
+        expect(
+          showings.map((s) => [
+            s.dateTime.toISOString(),
+            s.showingAdditionalData,
+          ]),
+        ).toEqual([
+          ["2027-01-04T19:00:00.000Z", ["OmU", "3D"]],
+          ["2027-01-05T12:20:00.000Z", ["OmU", "2D"]],
+        ]);
+        expect(showings[1]?.bookingUrl).toBeNull();
+      },
+    );
+    for (const invalid of [
+      first.replace("<div></div>", ""),
+      first.replace("schedule-link inactive", "schedule-link"),
+      first.replace("20:00", "20:00 21:00"),
+    ]) {
+      await withPages({ [base]: invalid }, async () => {
+        const result = await load().catch((error: unknown) => error);
+        expect(result).toBeInstanceOf(Error);
+      });
+    }
+  } finally {
+    setSystemTime();
+  }
+});
+
 test("blocked, malformed, empty and wrong-cinema programmes fail instead of returning a successful empty catalog", async () => {
   const url = "https://rastatt.forumcinemas.de/programmuebersicht/";
   const wrongCinema = pmkino();
