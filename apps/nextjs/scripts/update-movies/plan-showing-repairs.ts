@@ -5,6 +5,7 @@ import type {
   ShowingReviewDecision,
   ShowingReviewInput,
 } from "@waslaeuftin/helpers/catalogUpdater/planShowingRepairs";
+import type { RepairTargetSlot } from "@waslaeuftin/scripts/audit-queries";
 import { getKinoTicketsExpressMovies } from "@waslaeuftin/cinema-providers/server";
 import { db } from "@waslaeuftin/db/client";
 import {
@@ -15,6 +16,7 @@ import {
   MOVIE_MATCHER_VERSION,
   TmdbMovieMatcher,
 } from "@waslaeuftin/helpers/tmdb/TmdbMovieMatcher";
+import { repairOccupancyQuery } from "@waslaeuftin/scripts/audit-queries";
 import { MovieIdentityEvidenceSchema } from "@waslaeuftin/validators";
 
 // Deliberately no --apply mode and no database writes. Existing bulk movie
@@ -173,10 +175,6 @@ if ("showings" in queue) {
       { column_name: string }[]
     >`SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'Showing' AND column_name IN ('sourceProvider', 'providerFilmId', 'sourceEvidence')`;
     const provenanceAvailable = columns.length === 3;
-    const movies = await db.movie.findMany({
-      select: { id: true, tmdbMovieId: true },
-    });
-    const moviesById = new Map(movies.map((movie) => [movie.id, movie]));
     const storedShowings = await db.showing.findMany({
       where: {
         dateTime: { gte: capturedAt },
@@ -197,10 +195,15 @@ if ("showings" in queue) {
       },
       orderBy: { id: "asc" },
     });
-    const occupiedSlots = await db.showing.findMany({
-      where: { dateTime: { gte: capturedAt } },
-      select: { cinemaId: true, movieId: true, dateTime: true },
-    });
+    const movies = storedShowings.length
+      ? await db.movie.findMany({
+          where: {
+            id: { in: [...new Set(storedShowings.map((row) => row.movieId))] },
+          },
+          select: { id: true, tmdbMovieId: true },
+        })
+      : [];
+    const moviesById = new Map(movies.map((movie) => [movie.id, movie]));
     const showings: ShowingReviewInput[] = [];
     const decisions = new Map<number, ShowingReviewDecision>();
     const groups = new Map<string, ShowingReviewInput[]>();
@@ -238,6 +241,9 @@ if ("showings" in queue) {
     });
     const matcher = new TmdbMovieMatcher();
     const evaluations = [];
+    const targetTmdbIds = new Set<number>();
+    const evaluatedSlots: Pick<RepairTargetSlot, "cinemaId" | "dateTime">[] =
+      [];
     for (const [key, group] of rankedGroups.slice(0, limit)) {
       const source = group[0]!;
       let decision: ShowingReviewDecision;
@@ -254,15 +260,36 @@ if ("showings" in queue) {
         };
       }
       evaluations.push({ key, showingCount: group.length, ...decision });
+      if ("evaluation" in decision && decision.evaluation.acceptedCandidate) {
+        targetTmdbIds.add(decision.evaluation.acceptedCandidate.tmdbMovieId);
+        for (const { cinemaId, dateTime } of group)
+          evaluatedSlots.push({ cinemaId, dateTime });
+      }
       for (const showing of group) decisions.set(showing.id, decision);
       if (evaluations.length % 20 === 0)
         console.info(
           `Evaluated ${evaluations.length}/${Math.min(limit, rankedGroups.length)} matching inputs`,
         );
     }
+    // Only accepted candidates can become targets. Keep all source movies for
+    // reporting/priority, and resolve targets globally by their unique TMDB ID:
+    // a target need not itself have any future showings or review flags.
+    const targetMovies = targetTmdbIds.size
+      ? await db.movie.findMany({
+          where: { tmdbMovieId: { in: [...targetTmdbIds] } },
+          select: { id: true, tmdbMovieId: true },
+        })
+      : [];
+    // Include occupants outside the review scope, regardless of listing or
+    // provenance. The planner still checks collisions between proposals too.
+    const occupiedSlots = evaluatedSlots.length
+      ? await db.$queryRaw<RepairTargetSlot[]>(
+          repairOccupancyQuery(evaluatedSlots),
+        )
+      : [];
     const rows = planShowingRepairs(
       showings,
-      movies,
+      [...movies, ...targetMovies],
       decisions,
       occupiedSlots,
     ).map((row) => ({

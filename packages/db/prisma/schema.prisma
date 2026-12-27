@@ -55,6 +55,7 @@ model Movie {
   showings     Showing[]
 
   @@index([name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Movie_name_trgm_idx")
   @@index([normalizedTitle])
 }
 

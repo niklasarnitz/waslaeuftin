@@ -1,4 +1,6 @@
+import type { CinemaWithoutRecentShowings } from "@waslaeuftin/scripts/audit-queries";
 import { db } from "@waslaeuftin/db/client";
+import { cinemasWithoutRecentShowingsQuery } from "@waslaeuftin/scripts/audit-queries";
 
 const LOOKBACK_MONTHS = 2;
 
@@ -8,56 +10,24 @@ const shouldDeleteNeverShown = args.has("--delete-never-shown");
 const cutoffDate = new Date();
 cutoffDate.setMonth(cutoffDate.getMonth() - LOOKBACK_MONTHS);
 
-const cinemas = await db.cinema.findMany({
-  where: {
-    showings: {
-      none: {
-        dateTime: {
-          gte: cutoffDate,
-        },
-      },
-    },
-  },
-  select: {
-    id: true,
-    name: true,
-    slug: true,
-    city: {
-      select: {
-        name: true,
-      },
-    },
-    showings: {
-      orderBy: {
-        dateTime: "desc",
-      },
-      take: 1,
-      select: {
-        dateTime: true,
-      },
-    },
-  },
-  orderBy: [{ city: { name: "asc" } }, { name: "asc" }],
-});
+const cinemas = await db.$queryRaw<CinemaWithoutRecentShowings[]>(
+  cinemasWithoutRecentShowingsQuery(cutoffDate),
+);
 
 console.log(
   `Cinemas without showings newer than ${cutoffDate.toISOString()} (lookback: ${LOOKBACK_MONTHS} months): ${cinemas.length}`,
 );
 
 for (const cinema of cinemas) {
-  const latestShowing = cinema.showings[0];
-
-  const latestShowingLabel = latestShowing
-    ? latestShowing.dateTime.toISOString()
-    : "none";
+  const latestShowingLabel = cinema.latestShowing?.toISOString() ?? "none";
 
   console.log(
-    `[${cinema.id}] ${cinema.name} (${cinema.city.name}) slug=${cinema.slug} latestShowing=${latestShowingLabel}`,
+    `[${cinema.id}] ${cinema.name} (${cinema.cityName}) slug=${cinema.slug} latestShowing=${latestShowingLabel}`,
   );
 }
 
 const neverShownCinemas = cinemas.filter(
-  (cinema) => cinema.showings.length === 0,
+  (cinema) => cinema.latestShowing === null,
 );
 
 console.log(`\nNever had any showings: ${neverShownCinemas.length}`);
@@ -73,6 +43,8 @@ if (shouldDeleteNeverShown) {
         id: {
           in: cinemaIdsToDelete,
         },
+        // A showing may have arrived since the audit query.
+        showings: { none: {} },
       },
     });
 

@@ -43,6 +43,7 @@ const storedMappings = new Map<number, number>();
 let providerCinemas: Cinema[] = [];
 
 type ShowingWhere = {
+  id?: { notIn: number[] };
   cinemaId?: number | { in: number[] };
   movieId?: number;
   rawMovieName?: string;
@@ -60,6 +61,7 @@ const matchesShowing = (
   row: Prisma.ShowingCreateManyInput,
   where: ShowingWhere,
 ): boolean => {
+  if (row.id !== undefined && where.id?.notIn.includes(row.id)) return false;
   for (const field of [
     "movieId",
     "rawMovieName",
@@ -158,33 +160,7 @@ const findShowings = async (params: {
     dateTime?: { in: Date[] };
     OR?: { cinemaId: number; dateTime: Date | string }[];
   };
-  distinct?: string[];
-}) => {
-  if (typeof params.where.cinemaId === "number")
-    return storedShowings.filter((row) => matchesShowing(row, params.where));
-  if (params.where.OR) {
-    const slots = params.where.OR;
-    return storedShowings.filter((row) =>
-      slots.some(
-        (slot) =>
-          slot.cinemaId === row.cinemaId &&
-          new Date(slot.dateTime).getTime() ===
-            new Date(row.dateTime).getTime(),
-      ),
-    );
-  }
-  const rows = [...cachedShowings, ...storedShowings];
-  if (!params.distinct) return rows;
-  const seen = new Set<string>();
-  return rows.filter((row) => {
-    const key = JSON.stringify(
-      params.distinct!.map((field) => Reflect.get(row, field)),
-    );
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-};
+}) => storedShowings.filter((row) => matchesShowing(row, params.where));
 
 const replacementTransaction = {
   $queryRaw: mock(async () => []),
@@ -272,6 +248,7 @@ const replacementTransaction = {
 };
 
 const db = {
+  $queryRaw: async () => [...cachedShowings, ...storedShowings],
   $transaction: mock(
     async (
       callback: (tx: typeof replacementTransaction) => Promise<unknown>,

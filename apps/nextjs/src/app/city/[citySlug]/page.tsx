@@ -55,7 +55,7 @@ export async function generateMetadata({
     };
   }
 
-  const city = await cityProgramme(citySlug, date);
+  const city = await cityProgramme(citySlug, date, listingId(query.movieId));
 
   if (!city) {
     return {
@@ -85,13 +85,13 @@ export default async function MoviesInCity({
     notFound();
   }
 
-  const city = await cityProgramme(citySlug, decodedParams.date);
+  const movieId = listingId(decodedParams.movieId);
+  const city = await cityProgramme(citySlug, decodedParams.date, movieId);
 
   if (!city) {
     notFound();
   }
 
-  const movieId = listingId(decodedParams.movieId);
   const movie = movieId
     ? await db.movie.findUnique({
         where: { id: movieId },
@@ -100,15 +100,6 @@ export default async function MoviesInCity({
     : null;
   if (decodedParams.movieId && !movie) notFound();
   const highlights = movie ? null : await cityHighlights(city.id, city.cinemas);
-  const programme = movie
-    ? {
-        ...city,
-        cinemas: city.cinemas.map((cinema) => ({
-          ...cinema,
-          movies: cinema.movies.filter((item) => item.movieId === movieId),
-        })),
-      }
-    : city;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -142,7 +133,7 @@ export default async function MoviesInCity({
             </p>
           )}
           <MoviesByCinemaList
-            city={compactCityProgramme(programme)}
+            city={compactCityProgramme(city)}
             date={decodedParams.date}
           />
           {highlights && (

@@ -7,11 +7,13 @@ import { buildHighlights } from "@waslaeuftin/helpers/programme";
 import { api } from "@waslaeuftin/trpc/server";
 
 // Primitive keys share one request's data across metadata and page.
-export const cityProgramme = cache((slug: string, date?: string) =>
-  api.cities.getCityMoviesAndShowingsBySlug({
-    slug,
-    date: parseScheduleDate(date) ?? createScheduleDate(),
-  }),
+export const cityProgramme = cache(
+  (slug: string, date?: string, movieId?: number) =>
+    api.cities.getCityMoviesAndShowingsBySlug({
+      slug,
+      movieId,
+      date: parseScheduleDate(date) ?? createScheduleDate(),
+    }),
 );
 export const cinemaProgramme = cache(
   (cinemaId: number, slug: string, date?: string) =>

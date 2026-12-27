@@ -106,7 +106,9 @@ export const citiesRouter = createTRPCRouter({
             },
             include: {
               showings: {
-                where: showingsFilter,
+                // Filter only slots, not cinemas: empty cinemas still supply
+                // navigation, freshness, structured data and the city count.
+                where: { ...showingsFilter, movieId: input.movieId },
                 orderBy: {
                   dateTime: "asc",
                 },

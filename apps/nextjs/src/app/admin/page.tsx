@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { type Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -9,7 +10,11 @@ import {
 import { AutoRefresh } from "@waslaeuftin/app/admin/_components/AutoRefresh";
 import { ProgressBar } from "@waslaeuftin/app/admin/_components/ProgressBar";
 import { StartUpdateButton } from "@waslaeuftin/app/admin/_components/StartUpdateButton";
-import { getAdminInventory, getAdminRuns } from "@waslaeuftin/app/admin/data";
+import {
+  getAdminInventory,
+  getAdminRuns,
+  getAdminShowingCount,
+} from "@waslaeuftin/app/admin/data";
 import {
   Card,
   CardContent,
@@ -282,16 +287,38 @@ const Stat = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-const StatCard = ({ label, value }: { label: string; value: number }) => (
+const StatCard = ({
+  label,
+  value,
+  description,
+}: {
+  label: string;
+  value: number | null;
+  description?: string;
+}) => (
   <Card>
     <CardHeader className="p-4">
       <CardDescription>{label}</CardDescription>
       <CardTitle className="text-2xl tabular-nums">
         {formatCount(value)}
       </CardTitle>
+      {description ? (
+        <CardDescription className="text-xs">{description}</CardDescription>
+      ) : null}
     </CardHeader>
   </Card>
 );
+
+const ShowingCountCard = async () => {
+  const { count, countedAt } = await getAdminShowingCount();
+  return (
+    <StatCard
+      label="Showings"
+      value={count}
+      description={`Exact · as of ${formatDate(new Date(countedAt))} (Europe/Berlin)`}
+    />
+  );
+};
 
 const SignInScreen = ({ error }: { error?: string }) => (
   <main className="mx-auto flex w-full max-w-md flex-col items-center px-4 py-24">
@@ -335,8 +362,7 @@ export default async function AdminPage({
     getAdminInventory(),
     getAdminRuns(),
   ]);
-  const { movieCount, showingCount, cinemaCount, cityCount, cinemaCountries } =
-    inventory;
+  const { movieCount, cinemaCount, cityCount, cinemaCountries } = inventory;
   const providers = inventory.providers.map(
     ({ provider, cinemasByCountry }) => ({
       provider,
@@ -390,7 +416,8 @@ export default async function AdminPage({
               </>
             )}{" "}
             Progress refreshes every {updateActive ? "3" : "30"} seconds;
-            inventory counts are cached for 60 seconds.
+            inventory counts are cached for 60 seconds, the exact showings count
+            for 15 minutes (then refreshed in the background).
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -407,7 +434,17 @@ export default async function AdminPage({
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard label="Movies" value={movieCount} />
-        <StatCard label="Showings" value={showingCount} />
+        <Suspense
+          fallback={
+            <StatCard
+              label="Showings"
+              value={null}
+              description="Loading exact count…"
+            />
+          }
+        >
+          <ShowingCountCard />
+        </Suspense>
         <StatCard label="Cinemas" value={cinemaCount} />
         <StatCard label="Cities" value={cityCount} />
         <StatCard label="Countries" value={cinemaCountries.length} />

@@ -15,6 +15,7 @@ const refreshShowingBatch = async (
     data: rows,
     skipDuplicates: true,
   });
+  if (result.count === rows.length) return result.count;
   await tx.$executeRaw`
     UPDATE "Showing" AS s SET
       "isListed" = true,
@@ -40,6 +41,13 @@ const refreshShowingBatch = async (
       AND s."movieId" = incoming."movieId"
       AND s."dateTime" = incoming."dateTime"
       AND s."providerSessionId" = incoming."providerSessionId"
+      AND (NOT s."isListed" OR
+        (s."rawMovieName", s."bookingUrl", s."showingAdditionalData", s."sourceProvider",
+         s."providerFilmId", s."sourceMetadata", s."sourceEvidence", s."matcherVersion",
+         s."matchEvaluatedAt", s."matchEvaluation") IS DISTINCT FROM
+        (incoming."rawMovieName", incoming."bookingUrl", incoming."showingAdditionalData", incoming."sourceProvider",
+         incoming."providerFilmId", incoming."sourceMetadata", incoming."sourceEvidence", incoming."matcherVersion",
+         incoming."matchEvaluatedAt", incoming."matchEvaluation"))
   `;
   return result.count;
 };
@@ -154,6 +162,7 @@ export const reconcileProgramme = async (
   );
 
   const select = {
+    id: true,
     cinemaId: true,
     movieId: true,
     dateTime: true,
@@ -166,7 +175,10 @@ export const reconcileProgramme = async (
   type Slot = Pick<Prisma.ShowingCreateManyInput, keyof typeof select>;
   // Legacy rows may lack a session ID, so compare all parallel sessions at
   // one venue/time before choosing which rows can safely replace the old ones.
-  type SlotGroup = { incoming: typeof showings; previous: Slot[] };
+  type SlotGroup = {
+    incoming: typeof showings;
+    previous: Prisma.ShowingGetPayload<{ select: typeof select }>[];
+  };
   const byCinema = new Map<number, Map<number, SlotGroup>>();
   for (const row of showings) {
     const times = byCinema.get(row.cinemaId) ?? new Map<number, SlotGroup>();
@@ -177,6 +189,7 @@ export const reconcileProgramme = async (
     byCinema.set(row.cinemaId, times);
   }
   const held = new Map<number, Date[]>();
+  const retained = new Map<number, number[]>();
   const admitted: typeof showings = [];
   let heldShowings = 0;
   for (const [cinemaId, groups] of byCinema) {
@@ -198,6 +211,7 @@ export const reconcileProgramme = async (
       }
     }
     const protectedTimes: Date[] = [];
+    const keptIds: number[] = [];
     for (const [timestamp, { incoming: group, previous }] of groups) {
       const time = new Date(timestamp);
       const unique: typeof showings = [];
@@ -282,6 +296,17 @@ export const reconcileProgramme = async (
         });
       });
       if (!conflict) {
+        // Keep the exact listed rows. Missing parallel sessions must still be withdrawn.
+        for (const old of previous) {
+          if (
+            unique.some(
+              (row) =>
+                row.movieId === old.movieId &&
+                (row.providerSessionId ?? "") === old.providerSessionId,
+            )
+          )
+            keptIds.push(old.id);
+        }
         admitted.push(...unique);
         continue;
       }
@@ -291,6 +316,10 @@ export const reconcileProgramme = async (
       heldShowings += group.length;
     }
     if (protectedTimes.length) held.set(cinemaId, protectedTimes);
+    // Leave headroom under Prisma's 32,766 bind limit. For oversized feeds
+    // the refresh below re-lists admitted sessions in the same transaction.
+    if (keptIds.length && keptIds.length + protectedTimes.length < 32_000)
+      retained.set(cinemaId, keptIds);
   }
   for (const window of windows) {
     const providers =
@@ -302,6 +331,8 @@ export const reconcileProgramme = async (
     await tx.showing.updateMany({
       where: {
         cinemaId: window.cinemaId,
+        isListed: true,
+        id: { notIn: retained.get(window.cinemaId) ?? [] },
         OR:
           scope === "provider"
             ? [{ sourceProvider: { in: providers } }, { sourceProvider: null }]

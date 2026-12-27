@@ -1,4 +1,5 @@
 import { db } from "@waslaeuftin/db/client";
+import { confidenceSampleQuery } from "@waslaeuftin/scripts/audit-queries";
 import { evaluateMovieTitleAgainstTmdb } from "@waslaeuftin/scripts/update-movies/syncTmdbMovieCovers";
 
 const TARGET_CINEMAS = ["Filmpalast am ZKM", "Kinemathek Karlsruhe"] as const;
@@ -10,6 +11,7 @@ try {
       where: {
         name: cinemaName,
       },
+      select: { id: true, name: true },
     });
 
     if (!cinema) {
@@ -17,15 +19,9 @@ try {
       continue;
     }
 
-    // Get unique movies shown at this cinema via showings
-    const showings = await db.showing.findMany({
-      where: { cinemaId: cinema.id },
-      select: { movie: { select: { id: true, name: true } } },
-      distinct: ["movieId"],
-      take: SAMPLE_SIZE_PER_CINEMA,
-    });
-
-    const movies = showings.map((s) => s.movie);
+    const movies = await db.$queryRaw<{ id: number; name: string }[]>(
+      confidenceSampleQuery(cinema.id, SAMPLE_SIZE_PER_CINEMA),
+    );
 
     console.info(
       `[TMDB Confidence Test] ${cinema.name}: evaluating ${movies.length} movies`,

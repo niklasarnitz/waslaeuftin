@@ -202,12 +202,17 @@ const getNearbyMovieByTmdbId = async (
 ) => {
   const { cinemaIds, distanceById } = await getNearbyCinemaDistances(input, db);
   if (!cinemaIds.length) return null;
+  const catalogueMovie = await db.movie.findUnique({
+    where: { tmdbMovieId: input.tmdbMovieId },
+    select: { id: true },
+  });
+  if (!catalogueMovie) return null;
   const cinemas = await db.cinema.findMany({
     where: { id: { in: cinemaIds } },
     include: programmeInclude({
       isListed: true,
       dateTime: { gte: new Date() },
-      movie: { tmdbMovieId: input.tmdbMovieId },
+      movieId: catalogueMovie.id,
     }),
   });
   const movie = buildNearbyMovies(
@@ -277,15 +282,20 @@ export const cinemaRouter = createTRPCRouter({
     .input(FavoriteMoviesInputSchema)
     .query(async ({ input, ctx }) => {
       if (!input.cinemaIds.length) return [];
+      const movie = input.tmdbMovieId
+        ? await ctx.db.movie.findUnique({
+            where: { tmdbMovieId: input.tmdbMovieId },
+            select: { id: true },
+          })
+        : null;
+      if (input.tmdbMovieId && !movie) return [];
       const cinemas = await ctx.db.cinema.findMany({
         where: { id: { in: input.cinemaIds } },
         include: programmeInclude({
           ...(input.tmdbMovieId && !input.date
             ? { isListed: true, dateTime: { gt: new Date() } }
             : getScheduleDayShowingFilter(input.date)),
-          ...(input.tmdbMovieId
-            ? { movie: { tmdbMovieId: input.tmdbMovieId } }
-            : {}),
+          ...(movie ? { movieId: movie.id } : {}),
         }),
       });
       return buildNearbyMovies(

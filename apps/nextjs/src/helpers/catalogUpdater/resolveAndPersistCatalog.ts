@@ -4,7 +4,7 @@ import type {
   ProviderCatalog,
   RawProviderMovie,
 } from "@waslaeuftin/cinema-providers/server";
-import type { Prisma } from "@waslaeuftin/db";
+import type { Prisma, Showing } from "@waslaeuftin/db";
 import type { TmdbMatchEvaluation } from "@waslaeuftin/types/TmdbMatchEvaluation";
 import {
   classifySneakTitle,
@@ -161,25 +161,47 @@ export const resolveAndPersistCatalog = async (
   const lookupStarted = performance.now();
   const lookupHeap = process.memoryUsage().heapUsed;
   console.info(`[Resolver] Loading existing movies from database...`);
+  // Many sessions share one evaluation. Collapse only identical decisions:
+  // a newer invalid row must not mask an older valid decision or fallback.
+  const requested = Array.from(
+    sources.values(),
+    ({ cinemaId, name, provider, providerFilmId }) => ({
+      cinemaId,
+      name,
+      provider,
+      providerFilmId,
+    }),
+  );
+  const cacheRows = await db.$queryRaw<
+    Pick<
+      Showing,
+      | "cinemaId"
+      | "rawMovieName"
+      | "sourceProvider"
+      | "providerFilmId"
+      | "movieId"
+      | "sourceEvidence"
+      | "matcherVersion"
+      | "matchEvaluation"
+      | "matchEvaluatedAt"
+    >[]
+  >`
+    WITH requested AS (
+      SELECT DISTINCT * FROM jsonb_to_recordset(${JSON.stringify(requested)}::jsonb)
+        AS r("cinemaId" int, name text, provider text, "providerFilmId" text)
+    )
+    SELECT s."cinemaId", s."rawMovieName", s."sourceProvider", s."providerFilmId",
+           s."movieId", s."sourceEvidence", s."matcherVersion", s."matchEvaluation",
+           max(s."matchEvaluatedAt") AS "matchEvaluatedAt"
+    FROM requested r JOIN "Showing" s ON s."cinemaId" = r."cinemaId"
+      AND s."rawMovieName" = r.name AND coalesce(s."sourceProvider", 'unknown') = r.provider
+      AND s."providerFilmId" IS NOT DISTINCT FROM r."providerFilmId"
+    WHERE s."matchEvaluatedAt" IS NOT NULL AND s."matchEvaluation" IS NOT NULL
+    GROUP BY 1,2,3,4,5,6,7,8
+    ORDER BY "matchEvaluatedAt" DESC
+  `;
   const dbMovies = await db.movie.findMany({
-    where: {
-      showings: {
-        some: {
-          cinemaId: {
-            in: [
-              ...new Set(
-                [...sources.values()].map((source) => source.cinemaId),
-              ),
-            ],
-          },
-          rawMovieName: {
-            in: [
-              ...new Set([...sources.values()].map((source) => source.name)),
-            ],
-          },
-        },
-      },
-    },
+    where: { id: { in: [...new Set(cacheRows.map((row) => row.movieId))] } },
     select: {
       id: true,
       canonicalKey: true,
@@ -193,39 +215,7 @@ export const resolveAndPersistCatalog = async (
     },
   });
 
-  // Build lookup maps for database movies
-  const dbMovieByTmdbId = new Map<number, (typeof dbMovies)[number]>();
   const dbMovieById = new Map(dbMovies.map((movie) => [movie.id, movie]));
-  for (const movie of dbMovies) {
-    if (movie.tmdbMovieId) {
-      dbMovieByTmdbId.set(movie.tmdbMovieId, movie);
-    }
-  }
-
-  const cacheRows = await db.showing.findMany({
-    where: {
-      cinemaId: {
-        in: [
-          ...new Set([...sources.values()].map((source) => source.cinemaId)),
-        ],
-      },
-      rawMovieName: {
-        in: [...new Set([...sources.values()].map((source) => source.name))],
-      },
-    },
-    orderBy: { matchEvaluatedAt: "desc" },
-    select: {
-      cinemaId: true,
-      movieId: true,
-      rawMovieName: true,
-      sourceProvider: true,
-      providerFilmId: true,
-      sourceEvidence: true,
-      matchEvaluation: true,
-      matchEvaluatedAt: true,
-      matcherVersion: true,
-    },
-  });
   const cachedSources = new Map<
     string,
     {
@@ -482,6 +472,7 @@ export const resolveAndPersistCatalog = async (
       ),
     ),
   ];
+  const dbMovieByTmdbId = new Map<number, (typeof dbMovies)[number]>();
   if (acceptedIds.length) {
     const matchedMovies = await db.movie.findMany({
       where: { tmdbMovieId: { in: acceptedIds } },

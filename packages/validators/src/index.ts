@@ -58,6 +58,7 @@ export const CityIdSchema = z.number();
 
 export const CityMoviesAndShowingsInputSchema = z.object({
   slug: z.string(),
+  movieId: z.number().int().positive().max(2147483647).optional(),
   date: z.coerce.date().optional(),
 });
 

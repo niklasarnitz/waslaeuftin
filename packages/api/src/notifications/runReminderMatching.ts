@@ -271,6 +271,17 @@ export const runReminderMatching = async (
         },
       },
     });
+    if (!reminders.length) break;
+    if (performance.now() >= deadline) return { candidates, matched };
+    const movies = await db.movie.findMany({
+      where: {
+        tmdbMovieId: { in: [...new Set(reminders.map((r) => r.tmdbMovieId))] },
+      },
+      select: { id: true, tmdbMovieId: true },
+    });
+    const movieIdByTmdbId = new Map(
+      movies.map((movie) => [movie.tmdbMovieId, movie.id]),
+    );
     for (const reminder of reminders) {
       if (performance.now() >= deadline) return { candidates, matched };
       after = { id: reminder.id, nextAttemptAt: reminder.nextAttemptAt };
@@ -280,27 +291,29 @@ export const runReminderMatching = async (
       candidates++;
       const token = reminder.device.expoPushToken;
       if (!token) continue;
-      const showing = reminder.device.cinemaPopularity.length
-        ? await db.showing.findFirst({
-            where: {
-              isListed: true,
-              dateTime: {
-                gte: new Date(),
-                lte: new Date(Date.now() + 4 * DAY),
+      const movieId = movieIdByTmdbId.get(reminder.tmdbMovieId);
+      const showing =
+        movieId !== undefined && reminder.device.cinemaPopularity.length
+          ? await db.showing.findFirst({
+              where: {
+                isListed: true,
+                dateTime: {
+                  gte: new Date(),
+                  lte: new Date(Date.now() + 4 * DAY),
+                },
+                cinemaId: {
+                  in: reminder.device.cinemaPopularity.map((c) => c.cinemaId),
+                },
+                movieId,
               },
-              cinemaId: {
-                in: reminder.device.cinemaPopularity.map((c) => c.cinemaId),
+              orderBy: [{ dateTime: "asc" }, { id: "asc" }],
+              select: {
+                dateTime: true,
+                cinemaId: true,
+                cinema: { select: { name: true, slug: true } },
               },
-              movie: { tmdbMovieId: reminder.tmdbMovieId },
-            },
-            orderBy: [{ dateTime: "asc" }, { id: "asc" }],
-            select: {
-              dateTime: true,
-              cinemaId: true,
-              cinema: { select: { name: true, slug: true } },
-            },
-          })
-        : null;
+            })
+          : null;
       if (!showing) {
         await db.reminder.updateMany({
           where: { id: reminder.id, deliveryState: "PENDING" },

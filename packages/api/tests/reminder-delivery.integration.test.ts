@@ -92,6 +92,28 @@ describe.skipIf(!enabled)(
         data: { nextReceiptAt: new Date(0) },
       });
 
+    const trackMatchingQueries = () => {
+      const movieQueries: Parameters<typeof db.movie.findMany>[0][] = [];
+      const showingQueries: Parameters<typeof db.showing.findFirst>[0][] = [];
+      const trackingDb = db.$extends({
+        query: {
+          movie: {
+            findMany({ args, query }) {
+              movieQueries.push(args);
+              return query(args);
+            },
+          },
+          showing: {
+            findFirst({ args, query }) {
+              showingQueries.push(args);
+              return query(args);
+            },
+          },
+        },
+      }) as unknown as typeof prismaDb;
+      return { trackingDb, movieQueries, showingQueries };
+    };
+
     beforeAll(async () => {
       const url = new URL(process.env.REMINDER_TEST_DATABASE_URL ?? "");
       if (
@@ -208,6 +230,47 @@ describe.skipIf(!enabled)(
           })
         ).state,
       ).toBe("ACCEPTED");
+    });
+
+    test("a page resolves duplicate TMDB IDs once and queries showings by the internal movie ID", async () => {
+      const secondDeviceId = `${deviceId}-second`;
+      await caller.registerDevice({
+        deviceId: secondDeviceId,
+        expoPushToken: token,
+      });
+      try {
+        await caller.reportNearbyCinemas({
+          deviceId: secondDeviceId,
+          favoriteCinemaIds: [cinemaId],
+        });
+        await caller.addReminder({
+          deviceId: secondDeviceId,
+          tmdbMovieId,
+          title: "Same movie",
+        });
+        const { trackingDb, movieQueries, showingQueries } =
+          trackMatchingQueries();
+        expect(await runReminderMatching(trackingDb, accepted)).toEqual({
+          candidates: 2,
+          matched: 2,
+        });
+        expect(movieQueries).toEqual([
+          {
+            where: { tmdbMovieId: { in: [tmdbMovieId] } },
+            select: { id: true, tmdbMovieId: true },
+          },
+        ]);
+        expect(showingQueries).toHaveLength(2);
+        for (const query of showingQueries) {
+          expect(query).toMatchObject({
+            where: { movieId, isListed: true, cinemaId: { in: [cinemaId] } },
+            orderBy: [{ dateTime: "asc" }, { id: "asc" }],
+          });
+          expect(query?.where).not.toHaveProperty("movie");
+        }
+      } finally {
+        await db.device.deleteMany({ where: { id: secondDeviceId } });
+      }
     });
 
     test("two overlapping runs hand off the reminder exactly once", async () => {
@@ -522,10 +585,28 @@ describe.skipIf(!enabled)(
           nextAttemptAt: new Date(0),
         })),
       });
-      expect(await runReminderMatching(db, accepted)).toEqual({
+      const { trackingDb, movieQueries, showingQueries } =
+        trackMatchingQueries();
+      expect(await runReminderMatching(trackingDb, accepted)).toEqual({
         candidates: 201,
         matched: 1,
       });
+      expect(movieQueries.map((query) => query?.where?.tmdbMovieId)).toEqual([
+        { in: Array.from({ length: 100 }, (_, index) => 1_000_000 + index) },
+        { in: Array.from({ length: 100 }, (_, index) => 1_000_100 + index) },
+        { in: [tmdbMovieId] },
+      ]);
+      expect(showingQueries).toHaveLength(1);
+      expect(showingQueries[0]?.where).toMatchObject({ movieId });
+      expect(
+        await db.reminder.count({
+          where: {
+            deviceId,
+            deliveryState: "PENDING",
+            nextAttemptAt: { gt: new Date() },
+          },
+        }),
+      ).toBe(200);
       expect((await reminder()).deliveryState).toBe("ACCEPTED");
       expect(await runReminderMatching(db, accepted)).toEqual({
         candidates: 0,

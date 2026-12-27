@@ -109,6 +109,11 @@ jobs:
       - name: Web tests
         run: bun run test:web
 
+      - name: PostgreSQL audit queries
+        env:
+          SCRIPT_AUDIT_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: bun test apps/nextjs/tests/scripts/auditQueries.test.ts
+
       - name: Expo programme and reminder tests
         run: bun --filter @waslaeuftin/expo test
 

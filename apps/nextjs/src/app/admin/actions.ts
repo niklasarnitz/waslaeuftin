@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 
 import { getAdminSession } from "@waslaeuftin/helpers/auth/getAdminSession";
 import { startProviderUpdates } from "@waslaeuftin/helpers/catalogUpdater/providerUpdateRunner";
@@ -25,7 +25,8 @@ export async function startUpdateAction(
 
   try {
     const result = await startProviderUpdates({ providers, trigger: "manual" });
-    revalidatePath("/admin");
+    // Run progress is uncached; keep the inventory/count caches intact.
+    refresh();
     return result.started
       ? { ok: true, message: "Update started." }
       : { ok: false, message: result.reason };
