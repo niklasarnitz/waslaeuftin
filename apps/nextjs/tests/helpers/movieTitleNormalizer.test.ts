@@ -4,6 +4,66 @@ import { normalizeMovieTitle } from "@waslaeuftin/core";
 import { auditedSneakTitles } from "@waslaeuftin/tests/fixtures/auditedSneakTitles";
 
 describe("normalizeMovieTitle", () => {
+  test("extracts only recognized festival edition suffixes", () => {
+    for (const tag of ["FFF27", "PFF26"]) {
+      expect(normalizeMovieTitle(`Pacific (${tag})`)).toEqual({
+        normalizedTitle: "Pacific",
+        tags: [tag],
+      });
+    }
+    for (const title of ["Pacific (ABC27)", "Pacific (FFF)", "FFF27 Pacific"])
+      expect(normalizeMovieTitle(title).normalizedTitle).toBe(title);
+  });
+
+  test("preserves title words while extracting explicit screening and language labels", () => {
+    expect(normalizeMovieTitle("Wie verhext (FK)")).toEqual({
+      normalizedTitle: "Wie verhext",
+      tags: ["FK"],
+    });
+    expect(normalizeMovieTitle("FK Sarajevo").normalizedTitle).toBe(
+      "FK Sarajevo",
+    );
+    expect(
+      normalizeMovieTitle("Broken English: Marianne Faithfull (English)"),
+    ).toEqual({
+      normalizedTitle: "Broken English: Marianne Faithfull",
+      tags: ["English"],
+    });
+    expect(normalizeMovieTitle("The English Patient - English")).toEqual({
+      normalizedTitle: "The English Patient",
+      tags: ["English"],
+    });
+    expect(
+      normalizeMovieTitle(
+        "Best of Rausch: Film II Stummfilmkonzert mit Tuten&Blasen",
+      ),
+    ).toEqual({
+      normalizedTitle: "Film II",
+      tags: ["Best of Rausch", "Stummfilmkonzert mit Tuten&Blasen"],
+    });
+    expect(
+      normalizeMovieTitle("A History of Ukrainian Cinema").normalizedTitle,
+    ).toBe("A History of Ukrainian Cinema");
+  });
+
+  test("keeps special screenings and named shorts as tags without erasing sequels", () => {
+    expect(
+      normalizeMovieTitle(
+        'Sommerkino 2026: Der Kater mit Hut (mit Kurzfilm "Daffy Season")',
+      ),
+    ).toEqual({
+      normalizedTitle: "Der Kater mit Hut",
+      tags: ["Sommerkino 2026", 'mit Kurzfilm "Daffy Season"'],
+    });
+    expect(
+      normalizeMovieTitle("(ani-mittwoch) Dune 2 - Die Rückkehr")
+        .normalizedTitle,
+    ).toBe("Dune 2 - Die Rückkehr");
+    expect(normalizeMovieTitle("Dune (mit Teil 2)").normalizedTitle).toBe(
+      "Dune (mit Teil 2)",
+    );
+  });
+
   test.each([
     ["  *The   Matrix (OV)* | CinemaxX  ", "The Matrix", ["OV"]],
     ["  **Sneak   Over | CinemaxX** ", "Sneak Over", []],

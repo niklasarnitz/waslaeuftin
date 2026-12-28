@@ -1,0 +1,1403 @@
+{
+  "capturedAt": "2026-12-27",
+  "sources": {
+    "hamburg-2026-12-28": "https://waslaeuft.in/api/homepage?lat=53.55&lng=10&radiusKm=50&date=2026-12-28",
+    "essen-2026-12-28": "https://waslaeuft.in/api/homepage?lat=51.45&lng=7.01&radiusKm=50&date=2026-12-28",
+    "frankfurt-2026-12-28": "https://waslaeuft.in/api/homepage?lat=50.11&lng=8.68&radiusKm=50&date=2026-12-28",
+    "cologne-2026-12-28": "https://waslaeuft.in/api/homepage?lat=50.94&lng=6.96&radiusKm=50&date=2026-12-28",
+    "stuttgart-2026-12-28": "https://waslaeuft.in/api/homepage?lat=48.78&lng=9.18&radiusKm=50&date=2026-12-28",
+    "leipzig-2026-12-28": "https://waslaeuft.in/api/homepage?lat=51.34&lng=12.37&radiusKm=50&date=2026-12-28",
+    "dresden-2026-12-28": "https://waslaeuft.in/api/homepage?lat=51.05&lng=13.74&radiusKm=50&date=2026-12-28",
+    "hannover-2026-12-28": "https://waslaeuft.in/api/homepage?lat=52.37&lng=9.73&radiusKm=50&date=2026-12-28",
+    "berlin-2026-12-28": "https://waslaeuft.in/api/homepage?lat=52.52&lng=13.405&radiusKm=50&date=2026-12-28",
+    "berlin-2026-12-31": "https://waslaeuft.in/api/homepage?lat=52.52&lng=13.405&radiusKm=50&date=2026-12-31",
+    "hamburg-2026-12-31": "https://waslaeuft.in/api/homepage?lat=53.55&lng=10&radiusKm=50&date=2026-12-31",
+    "cologne-2026-12-31": "https://waslaeuft.in/api/homepage?lat=50.94&lng=6.96&radiusKm=50&date=2026-12-31",
+    "essen-2026-12-31": "https://waslaeuft.in/api/homepage?lat=51.45&lng=7.01&radiusKm=50&date=2026-12-31",
+    "berlin-2027-01-03": "https://waslaeuft.in/api/homepage?lat=52.52&lng=13.405&radiusKm=50&date=2027-01-03"
+  },
+  "cases": [
+    {
+      "title": "Angry Birds 3 - Der Film",
+      "showingId": 83667630,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1300926
+    },
+    {
+      "title": "Asterix und das Königreich Nubien",
+      "showingId": 83667679,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1084728
+    },
+    {
+      "title": "Ebenezer - Eine Weihnachtsgeschichte",
+      "showingId": 83667699,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1567605
+    },
+    {
+      "title": "Wie verhext (FK)",
+      "showingId": 83746884,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1538497
+    },
+    {
+      "title": "Kochschule Schwarz",
+      "showingId": 83739659,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1470039
+    },
+    {
+      "title": "Nur geträumt",
+      "showingId": 83739593,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1404684
+    },
+    {
+      "title": "Wild Horse Nine",
+      "showingId": 83739629,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 891621
+    },
+    {
+      "title": "You Can See Everything (OmU)",
+      "showingId": 83746776,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1765072
+    },
+    {
+      "title": "DON'T COME KNOCKIN'",
+      "showingId": 80139164,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 3527
+    },
+    {
+      "title": "PICCADILLY Stummfilmkonzert mit Tuten&Blasen",
+      "showingId": 81059699,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 51079
+    },
+    {
+      "title": "Der Festländer",
+      "showingId": 83701480,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1554956
+    },
+    {
+      "title": "Der Regenbogenfisch",
+      "showingId": 83701462,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "George Michael - The Faith Tour",
+      "showingId": 83701534,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1649403
+    },
+    {
+      "title": "We Are All Strangers (OmU)",
+      "showingId": 83746879,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 884692
+    },
+    {
+      "title": "Down and out in Paris",
+      "showingId": 82944599,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1430820
+    },
+    {
+      "title": "Meine Frau, unsere Schwiegertochter und ich",
+      "showingId": 82944568,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1400336
+    },
+    {
+      "title": "Auf der Suche nach der Weihnachtswerkstatt (FK)",
+      "showingId": 83746864,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1578318
+    },
+    {
+      "title": "Rafadan Tayfa: Gordion (OmU)",
+      "showingId": 83746872,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1234054
+    },
+    {
+      "title": "Wir, das Orchester",
+      "showingId": 83506698,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1459622
+    },
+    {
+      "title": "Behemoth! Stücke eines Lebens",
+      "showingId": 83411400,
+      "source": "hamburg-2026-12-28",
+      "expectedTmdbId": 1452168
+    },
+    {
+      "title": "Zwischen den Welten",
+      "showingId": 83694461,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Bloody Tennis",
+      "showingId": 81004418,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 1314122
+    },
+    {
+      "title": "Turning Tide – Zwischen den Wellen",
+      "showingId": 83263525,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 149087
+    },
+    {
+      "title": "Strawalde - Ein Leben in Bildern",
+      "showingId": 74082936,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 852018
+    },
+    {
+      "title": "Wildwood (OmU)",
+      "showingId": 83746736,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "De-lovely",
+      "showingId": 83834828,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 15237
+    },
+    {
+      "title": "Crazy Christmas - Ukrainian Cinema",
+      "showingId": 83926324,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 1554138
+    },
+    {
+      "title": "Broken English: Marianne Faithfull",
+      "showingId": 83331980,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 1517161
+    },
+    {
+      "title": "Ein Mädchen in der Suppe",
+      "showingId": 81757800,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 42599
+    },
+    {
+      "title": "Heimsuchung – Eine Jahrhundertgeschichte",
+      "showingId": 81757793,
+      "source": "frankfurt-2026-12-28",
+      "expectedTmdbId": 1477572
+    },
+    {
+      "title": "2m² - Wo ist dein Platz für die Ewigkeit?",
+      "showingId": 83894461,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 1447887
+    },
+    {
+      "title": "Barrio Triste",
+      "showingId": 83894462,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 1310573
+    },
+    {
+      "title": "Drei Kameradinnen",
+      "showingId": 83894458,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 1452242
+    },
+    {
+      "title": "Zuzana Music is Life",
+      "showingId": 83894456,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 632849
+    },
+    {
+      "title": "Block 10",
+      "showingId": 83724060,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "2 Aile Arasinda",
+      "showingId": 83660221,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 1301248
+    },
+    {
+      "title": "Der Grinch",
+      "showingId": 69444237,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Ein leichtes Mädchen ",
+      "showingId": 83948358,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 575479
+    },
+    {
+      "title": "TWILIGHT - BISS ZUM MORGENGRAUEN",
+      "showingId": 81365011,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 8966
+    },
+    {
+      "title": "Amityville - Face of Terror",
+      "showingId": 83951325,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 41671
+    },
+    {
+      "title": "Die Muppets Weihnachtsgeschichte",
+      "showingId": 82659089,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 10437
+    },
+    {
+      "title": "Follies - Die Lust mit der Liebe",
+      "showingId": 83951318,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 1403189
+    },
+    {
+      "title": "Tivolirevyen 2025",
+      "showingId": 83951313,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 1605333
+    },
+    {
+      "title": "Familienweihnachten",
+      "showingId": 83952833,
+      "source": "cologne-2026-12-28",
+      "expectedTmdbId": 1741037
+    },
+    {
+      "title": "I Play Rocky",
+      "showingId": 83717518,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1286656
+    },
+    {
+      "title": "Die Heilung - Eine Geschichte vom Weitermachen",
+      "showingId": 83619320,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1630790
+    },
+    {
+      "title": "Athimanoharam (Malayalam mit engl. Untertiteln)",
+      "showingId": 83161930,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1504729
+    },
+    {
+      "title": "Lichter der Großstadt",
+      "showingId": 80218515,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 901
+    },
+    {
+      "title": "EIN TALENT FÜRS MORDEN",
+      "showingId": 81084455,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1084409
+    },
+    {
+      "title": "Glennkill: Ein Schafskrimi",
+      "showingId": 83699280,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1301421
+    },
+    {
+      "title": "EIN MÄDCHEN NAMENS WILLOW",
+      "showingId": 70282049,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1176932
+    },
+    {
+      "title": "Night Stage",
+      "showingId": 62663987,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1403903
+    },
+    {
+      "title": "Bibi Blocksberg - Die total verhexte Zeitreise",
+      "showingId": 83739526,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 1492574
+    },
+    {
+      "title": "Vier Fäuste für ein Hallelujah",
+      "showingId": 64607644,
+      "source": "stuttgart-2026-12-28",
+      "expectedTmdbId": 11829
+    },
+    {
+      "title": "Das Eichhörnchen",
+      "showingId": 83704601,
+      "source": "leipzig-2026-12-28",
+      "expectedTmdbId": 683367
+    },
+    {
+      "title": "The running Man (1987)",
+      "showingId": 80989512,
+      "source": "leipzig-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Alte Liebe",
+      "showingId": 83622240,
+      "source": "dresden-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Biermann",
+      "showingId": 83741738,
+      "source": "dresden-2026-12-28",
+      "expectedTmdbId": 1512629
+    },
+    {
+      "title": "Corpus Delicti",
+      "showingId": 83741742,
+      "source": "dresden-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Other Mommy",
+      "showingId": 83921060,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1400837
+    },
+    {
+      "title": "Doktor Schiwago",
+      "showingId": 83899739,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 907
+    },
+    {
+      "title": "Ticket ins Leben",
+      "showingId": 72707639,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1306293
+    },
+    {
+      "title": "Hadoota",
+      "showingId": 83939778,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1658555
+    },
+    {
+      "title": "Insidious: Out of the Further",
+      "showingId": 83939787,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1291595
+    },
+    {
+      "title": "Frau Winkler verlässt das Haus",
+      "showingId": 81049281,
+      "source": "essen-2026-12-28",
+      "expectedTmdbId": 1176971
+    },
+    {
+      "title": "Igor Levit – No Fear",
+      "showingId": 82764901,
+      "source": "hannover-2026-12-28",
+      "expectedTmdbId": 1025038
+    },
+    {
+      "title": "Der letzte Walsänger",
+      "showingId": 83124178,
+      "source": "hannover-2026-12-28",
+      "expectedTmdbId": 677558
+    },
+    {
+      "title": "Schöne Seelen",
+      "showingId": 83124152,
+      "source": "hannover-2026-12-28",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "The Only Living Pickpocket in New York",
+      "showingId": 83124070,
+      "source": "hannover-2026-12-28",
+      "expectedTmdbId": 1458099
+    },
+    {
+      "title": "Der Traum von fünf Prozent",
+      "showingId": 83956219,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 873781
+    },
+    {
+      "title": "Cinema! Italia!: La vita da grandi [Das Leben als Erwachsene]",
+      "showingId": 83559641,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1421309
+    },
+    {
+      "title": "Helene Weigel - Revolutionärin im Rampenlicht",
+      "showingId": 83639150,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1675935
+    },
+    {
+      "title": "Wiener Blues – The Loneliest Man in Town",
+      "showingId": 83639139,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1426957
+    },
+    {
+      "title": "BEST OF RAUSCH: DISCLOSURE DAY",
+      "showingId": 82163567,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1275779
+    },
+    {
+      "title": "Das Debüt - Ihr großer Auftritt",
+      "showingId": 83739093,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 1391239
+    },
+    {
+      "title": "Das Phantom der Oper",
+      "showingId": 80072893,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Is' was, Doc?",
+      "showingId": 61920628,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Chaplin`s The Gold Rush with LIVE Orchestra",
+      "showingId": 77732789,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 962
+    },
+    {
+      "title": "Cinema! Italia!: Il bene comune [Gut für alle]",
+      "showingId": 83559631,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 1493024
+    },
+    {
+      "title": "To Be or Not To Be",
+      "showingId": 83559670,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "CLUB KID",
+      "showingId": 83439896,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 1585239
+    },
+    {
+      "title": "FJORD",
+      "showingId": 83439891,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "JIMPA (OmU)",
+      "showingId": 83439892,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 1286491
+    },
+    {
+      "title": "Gohan – Drei Leben auf vier Pfoten",
+      "showingId": 83904534,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 1319522
+    },
+    {
+      "title": "Werwulf",
+      "showingId": 83904535,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 1421903
+    },
+    {
+      "title": "The Cycle of Love",
+      "showingId": 82012845,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 1537518
+    },
+    {
+      "title": "HELLZAPOPPIN' - IN DER HÖLLE IST DER TEUFEL LOS",
+      "showingId": 82171991,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 19136
+    },
+    {
+      "title": "Casablanca",
+      "showingId": 61895750,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Greatest Showman",
+      "showingId": 82263551,
+      "source": "berlin-2026-12-31",
+      "expectedTmdbId": 316029
+    },
+    {
+      "title": "Der rosarote Panther",
+      "showingId": 80485686,
+      "source": "hamburg-2026-12-31",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "Alter weißer Mann",
+      "showingId": 83305375,
+      "source": "hamburg-2026-12-31",
+      "expectedTmdbId": 1219560
+    },
+    {
+      "title": "Die Feuerzangenbowle",
+      "showingId": 75889216,
+      "source": "hamburg-2026-12-31",
+      "expectedTmdbId": null
+    },
+    {
+      "title": "The History of Sound",
+      "showingId": 82654097,
+      "source": "cologne-2026-12-31",
+      "expectedTmdbId": 891584
+    },
+    {
+      "title": "EPiC: Elvis Presley In Concert",
+      "showingId": 83152512,
+      "source": "cologne-2026-12-31",
+      "expectedTmdbId": 1445363
+    },
+    {
+      "title": "Die Hüter des Lichts 3D",
+      "showingId": 69444240,
+      "source": "cologne-2026-12-31",
+      "expectedTmdbId": 81188
+    },
+    {
+      "title": "Der Partyschreck",
+      "showingId": 61885081,
+      "source": "cologne-2026-12-31",
+      "expectedTmdbId": 10794
+    },
+    {
+      "title": "Ein Prinz zu Silvester",
+      "showingId": 82721570,
+      "source": "cologne-2026-12-31",
+      "expectedTmdbId": 474979
+    },
+    {
+      "title": "Das letzte Einhorn",
+      "showingId": 80979669,
+      "source": "cologne-2026-12-31",
+      "expectedTmdbId": 10150
+    },
+    {
+      "title": "Needle in a Timestack",
+      "showingId": 83116539,
+      "source": "essen-2026-12-31",
+      "expectedTmdbId": 452019
+    },
+    {
+      "title": "Forman & Friends: Larks on a String",
+      "showingId": 83835510,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 12078
+    }
+  ],
+  "candidates": [
+    {
+      "id": 1300926,
+      "title": "Angry Birds 3 – Der Film",
+      "original_title": "The Angry Birds Movie 3",
+      "release_date": "2026"
+    },
+    {
+      "id": 153518,
+      "title": "Angry Birds - Der Film",
+      "original_title": "The Angry Birds Movie",
+      "release_date": "2016"
+    },
+    {
+      "id": 1084728,
+      "title": "Asterix und das Königreich Nubien",
+      "original_title": "Astérix - Le Royaume de Nubie",
+      "release_date": "2026"
+    },
+    {
+      "id": 1567605,
+      "title": "Ebenezer – Eine Weihnachtsgeschichte",
+      "original_title": "Ebenezer",
+      "release_date": "2026"
+    },
+    {
+      "id": 1538497,
+      "title": "Wie verhext",
+      "original_title": "Hexed",
+      "release_date": "2026"
+    },
+    {
+      "id": 824127,
+      "title": "Rosamunde Pilcher: Wie verhext",
+      "original_title": "Rosamunde Pilcher: Wie verhext",
+      "release_date": "2021"
+    },
+    {
+      "id": 1470039,
+      "title": "Kochschule Schwarz",
+      "original_title": "Kochschule Schwarz",
+      "release_date": "2026"
+    },
+    {
+      "id": 1404684,
+      "title": "Nur geträumt",
+      "original_title": "Juste une illusion",
+      "release_date": "2026"
+    },
+    {
+      "id": 891621,
+      "title": "Wild Horse Nine",
+      "original_title": "Wild Horse Nine",
+      "release_date": "2026"
+    },
+    {
+      "id": 1765072,
+      "title": "You Can See Everything",
+      "original_title": "You Can See Everything",
+      "release_date": "2026"
+    },
+    {
+      "id": 3527,
+      "title": "Don't Come Knocking",
+      "original_title": "Don't Come Knocking",
+      "release_date": "2006"
+    },
+    {
+      "id": 51079,
+      "title": "Piccadilly",
+      "original_title": "Piccadilly",
+      "release_date": "1929"
+    },
+    {
+      "id": 1554956,
+      "title": "Der Festländer",
+      "original_title": "The Incomer",
+      "release_date": "2026"
+    },
+    {
+      "id": 1625344,
+      "title": "Der Regenbogenfisch",
+      "original_title": "Der Regenbogenfisch",
+      "release_date": "2026"
+    },
+    {
+      "id": 310572,
+      "title": "Der Regenbogenfisch",
+      "original_title": "The Rainbow Fish",
+      "release_date": "1997"
+    },
+    {
+      "id": 1649403,
+      "title": "George Michael: The Faith Tour",
+      "original_title": "George Michael: The Faith Tour",
+      "release_date": "2026"
+    },
+    {
+      "id": 884692,
+      "title": "We Are All Strangers",
+      "original_title": "我们不是陌生人",
+      "release_date": "2026"
+    },
+    {
+      "id": 1430820,
+      "title": "Down and Out in Paris",
+      "original_title": "À pied d’œuvre",
+      "release_date": "2025"
+    },
+    {
+      "id": 1400336,
+      "title": "Meine Frau, unsere Schwiegertochter und ich",
+      "original_title": "Focker In-Law",
+      "release_date": "2026"
+    },
+    {
+      "id": 1578318,
+      "title": "Auf der Suche nach der Weihnachtswerkstatt",
+      "original_title": "Julenissens verksted",
+      "release_date": "2026"
+    },
+    {
+      "id": 1234054,
+      "title": "Rafadan Tayfa: Gordion",
+      "original_title": "Rafadan Tayfa: Gordion",
+      "release_date": "2026"
+    },
+    {
+      "id": 1459622,
+      "title": "Wir, das Orchester",
+      "original_title": "Nous, l'Orchestre",
+      "release_date": "2026"
+    },
+    {
+      "id": 1452168,
+      "title": "Behemoth! Stücke eines Lebens",
+      "original_title": "Behemoth!",
+      "release_date": "2026"
+    },
+    {
+      "id": 1706730,
+      "title": "Zwischen den Welten",
+      "original_title": "Hijamat",
+      "release_date": "2026"
+    },
+    {
+      "id": 830228,
+      "title": "Zwischen den Welten",
+      "original_title": "Zwischen den Welten",
+      "release_date": "2006"
+    },
+    {
+      "id": 259530,
+      "title": "Zwischen den Welten",
+      "original_title": "Entre la mer et l'eau douce",
+      "release_date": "1967"
+    },
+    {
+      "id": 1314122,
+      "title": "Bloody Tennis",
+      "original_title": "Bloody Tennis",
+      "release_date": "2026"
+    },
+    {
+      "id": 149087,
+      "title": "Turning Tide - Zwischen den Wellen",
+      "original_title": "En solitaire",
+      "release_date": "2014"
+    },
+    {
+      "id": 852018,
+      "title": "Strawalde - Ein Leben in Bildern",
+      "original_title": "Strawalde - Ein Leben in Bildern",
+      "release_date": "2021"
+    },
+    {
+      "id": 791523,
+      "title": "Wildwood",
+      "original_title": "Wildwood",
+      "release_date": "2026"
+    },
+    {
+      "id": 1702928,
+      "title": "Wildwood",
+      "original_title": "Wildwood",
+      "release_date": "2014"
+    },
+    {
+      "id": 15237,
+      "title": "De-Lovely - Die Cole Porter Story",
+      "original_title": "De-Lovely",
+      "release_date": "2004"
+    },
+    {
+      "id": 1554138,
+      "title": "Crazy Christmas",
+      "original_title": "Скажене Різдво",
+      "release_date": "2026"
+    },
+    {
+      "id": 1517161,
+      "title": "Broken English: Marianne Faithful",
+      "original_title": "Broken English",
+      "release_date": "2026"
+    },
+    {
+      "id": 13337,
+      "title": "Broken English",
+      "original_title": "Broken English",
+      "release_date": "2007"
+    },
+    {
+      "id": 124680,
+      "title": "Broken English",
+      "original_title": "Broken English",
+      "release_date": "1997"
+    },
+    {
+      "id": 42599,
+      "title": "Ein Mädchen in der Suppe",
+      "original_title": "There's a Girl in My Soup",
+      "release_date": "1970"
+    },
+    {
+      "id": 1477572,
+      "title": "Heimsuchung – Eine Jahrhundertgeschichte",
+      "original_title": "Heimsuchung – Eine Jahrhundertgeschichte",
+      "release_date": "2026"
+    },
+    {
+      "id": 1447887,
+      "title": "2m² - Wo ist dein Platz für die Ewigkeit",
+      "original_title": "2m²",
+      "release_date": "2026"
+    },
+    {
+      "id": 1310573,
+      "title": "Barrio Triste",
+      "original_title": "Barrio Triste",
+      "release_date": "2026"
+    },
+    {
+      "id": 1452242,
+      "title": "Drei Kameradinnen",
+      "original_title": "Drei Kameradinnen",
+      "release_date": "2026"
+    },
+    {
+      "id": 632849,
+      "title": "Zuzana Music is Life",
+      "original_title": "Zuzana Music is Life",
+      "release_date": "2019"
+    },
+    {
+      "id": 1540151,
+      "title": "Block 10",
+      "original_title": "Block 10",
+      "release_date": "2026"
+    },
+    {
+      "id": 1713339,
+      "title": "Block 10",
+      "original_title": "بلوک ده",
+      "release_date": "2023"
+    },
+    {
+      "id": 1301248,
+      "title": "Between 2 Families",
+      "original_title": "2 Aile Arasında",
+      "release_date": "2026"
+    },
+    {
+      "id": 477313,
+      "title": "In the Family",
+      "original_title": "Aile Arasında",
+      "release_date": "2017"
+    },
+    {
+      "id": 8871,
+      "title": "Der Grinch",
+      "original_title": "How the Grinch Stole Christmas",
+      "release_date": "2000"
+    },
+    {
+      "id": 360920,
+      "title": "Der Grinch",
+      "original_title": "The Grinch",
+      "release_date": "2018"
+    },
+    {
+      "id": 575479,
+      "title": "Ein leichtes Mädchen",
+      "original_title": "Une fille facile",
+      "release_date": "2020"
+    },
+    {
+      "id": 8966,
+      "title": "Twilight – Biss zum Morgengrauen",
+      "original_title": "Twilight",
+      "release_date": "2008"
+    },
+    {
+      "id": 41671,
+      "title": "Amityville - Face of Terror",
+      "original_title": "Amityville 1992: It's About Time",
+      "release_date": "1992"
+    },
+    {
+      "id": 10437,
+      "title": "Die Muppets Weihnachtsgeschichte",
+      "original_title": "The Muppet Christmas Carol",
+      "release_date": "1992"
+    },
+    {
+      "id": 1403189,
+      "title": "Follies - Die Lust mit der Liebe",
+      "original_title": "Folichonneries",
+      "release_date": "2026"
+    },
+    {
+      "id": 1605333,
+      "title": "Tivolirevyen 2025",
+      "original_title": "Tivolirevyen 2025",
+      "release_date": "2025"
+    },
+    {
+      "id": 1741037,
+      "title": "Familienweihnachten",
+      "original_title": "Родинне свято",
+      "release_date": "2026"
+    },
+    {
+      "id": 1286656,
+      "title": "I Play Rocky",
+      "original_title": "I Play Rocky",
+      "release_date": "2026"
+    },
+    {
+      "id": 1630790,
+      "title": "Die Heilung – Eine Geschichte vom Weitermachen",
+      "original_title": "Die Heilung – Eine Geschichte vom Weitermachen",
+      "release_date": "2026"
+    },
+    {
+      "id": 1504729,
+      "title": "Athimanoharam",
+      "original_title": "അതിമനോഹരം",
+      "release_date": "2026"
+    },
+    {
+      "id": 901,
+      "title": "Lichter der Großstadt",
+      "original_title": "City Lights",
+      "release_date": "1931"
+    },
+    {
+      "id": 1084409,
+      "title": "Ein Talent fürs Morden",
+      "original_title": "A Talent for Murder",
+      "release_date": "2026"
+    },
+    {
+      "id": 1301421,
+      "title": "Glennkill: Ein Schafskrimi",
+      "original_title": "The Sheep Detectives",
+      "release_date": "2026"
+    },
+    {
+      "id": 1176932,
+      "title": "Ein Mädchen namens Willow",
+      "original_title": "Ein Mädchen namens Willow",
+      "release_date": "2025"
+    },
+    {
+      "id": 1403903,
+      "title": "Night Stage",
+      "original_title": "Ato Noturno",
+      "release_date": "2025"
+    },
+    {
+      "id": 1492574,
+      "title": "Bibi Blocksberg - Die total verhexte Zeitreise",
+      "original_title": "Bibi Blocksberg - Die total verhexte Zeitreise",
+      "release_date": "2026"
+    },
+    {
+      "id": 11829,
+      "title": "Vier Fäuste für ein Halleluja",
+      "original_title": "...continuavano a chiamarlo Trinità",
+      "release_date": "1972"
+    },
+    {
+      "id": 683367,
+      "title": "Das Eichhörnchen",
+      "original_title": "Orava",
+      "release_date": "2026"
+    },
+    {
+      "id": 798645,
+      "title": "The Running Man",
+      "original_title": "The Running Man",
+      "release_date": "2025"
+    },
+    {
+      "id": 865,
+      "title": "Running Man",
+      "original_title": "The Running Man",
+      "release_date": "1987"
+    },
+    {
+      "id": 144299,
+      "title": "Der zweite Mann",
+      "original_title": "The Running Man",
+      "release_date": "1963"
+    },
+    {
+      "id": 1711281,
+      "title": "The Running Man",
+      "original_title": "The Running Man",
+      "release_date": "1987"
+    },
+    {
+      "id": 1477576,
+      "title": "Alte Liebe",
+      "original_title": "Alte Liebe",
+      "release_date": "2026"
+    },
+    {
+      "id": 970759,
+      "title": "Alte Liebe",
+      "original_title": "Alte Liebe",
+      "release_date": "1981"
+    },
+    {
+      "id": 279371,
+      "title": "Alte Liebe",
+      "original_title": "When Sparks Fly",
+      "release_date": "2014"
+    },
+    {
+      "id": 1512629,
+      "title": "Biermann",
+      "original_title": "Biermann",
+      "release_date": "2026"
+    },
+    {
+      "id": 1477583,
+      "title": "Corpus Delicti",
+      "original_title": "Corpus Delicti",
+      "release_date": "2026"
+    },
+    {
+      "id": 594179,
+      "title": "Corpus Delicti",
+      "original_title": "Corpus Delicti",
+      "release_date": "2017"
+    },
+    {
+      "id": 1400837,
+      "title": "Other Mommy",
+      "original_title": "Other Mommy",
+      "release_date": "2026"
+    },
+    {
+      "id": 907,
+      "title": "Doktor Schiwago",
+      "original_title": "Doctor Zhivago",
+      "release_date": "1965"
+    },
+    {
+      "id": 1306293,
+      "title": "Ticket ins Leben",
+      "original_title": "Aimons-nous vivants",
+      "release_date": "2025"
+    },
+    {
+      "id": 1658555,
+      "title": "Hadoota",
+      "original_title": "حدوتة",
+      "release_date": "2026"
+    },
+    {
+      "id": 1291595,
+      "title": "Insidious: Out of the Further",
+      "original_title": "Insidious: Out of the Further",
+      "release_date": "2026"
+    },
+    {
+      "id": 1176971,
+      "title": "Frau Winkler verlässt das Haus",
+      "original_title": "Frau Winkler verlässt das Haus",
+      "release_date": "2026"
+    },
+    {
+      "id": 1025038,
+      "title": "Igor Levit: No Fear",
+      "original_title": "Igor Levit: No Fear",
+      "release_date": "2022"
+    },
+    {
+      "id": 677558,
+      "title": "Der letzte Walsänger",
+      "original_title": "The Last Whale Singer",
+      "release_date": "2026"
+    },
+    {
+      "id": 1677441,
+      "title": "Schöne Seelen",
+      "original_title": "Schöne Seelen",
+      "release_date": "2026"
+    },
+    {
+      "id": 938495,
+      "title": "Schöne Seelen",
+      "original_title": "Schöne Seelen",
+      "release_date": "1966"
+    },
+    {
+      "id": 1458099,
+      "title": "The Only Living Pickpocket in New York",
+      "original_title": "The Only Living Pickpocket in New York",
+      "release_date": "2026"
+    },
+    {
+      "id": 873781,
+      "title": "Der Traum von fünf Prozent",
+      "original_title": "Der Traum von fünf Prozent",
+      "release_date": "2021"
+    },
+    {
+      "id": 1421309,
+      "title": "Siblings",
+      "original_title": "La vita da grandi",
+      "release_date": "2025"
+    },
+    {
+      "id": 1675935,
+      "title": "Helene Weigel - Revolutionärin im Rampenlicht",
+      "original_title": "Helene Weigel - Revolutionärin im Rampenlicht",
+      "release_date": "2026"
+    },
+    {
+      "id": 1426957,
+      "title": "Wiener Blues – The Loneliest Man in Town",
+      "original_title": "The Loneliest Man in Town",
+      "release_date": "2026"
+    },
+    {
+      "id": 1275779,
+      "title": "Disclosure Day – Der Tag der Wahrheit",
+      "original_title": "Disclosure Day",
+      "release_date": "2026"
+    },
+    {
+      "id": 1391239,
+      "title": "Das Debüt - Ihr großer Auftritt",
+      "original_title": "The Debut",
+      "release_date": "2026"
+    },
+    {
+      "id": 9833,
+      "title": "Das Phantom der Oper",
+      "original_title": "The Phantom of the Opera",
+      "release_date": "2004"
+    },
+    {
+      "id": 964,
+      "title": "Das Phantom der Oper",
+      "original_title": "The Phantom of the Opera",
+      "release_date": "1925"
+    },
+    {
+      "id": 481284,
+      "title": "Das Phantom der Oper",
+      "original_title": "Das Phantom der Oper",
+      "release_date": "1916"
+    },
+    {
+      "id": 10593,
+      "title": "Das Phantom der Oper",
+      "original_title": "Il fantasma dell'Opera",
+      "release_date": "1999"
+    },
+    {
+      "id": 6949,
+      "title": "Is' was, Doc",
+      "original_title": "What's Up, Doc?",
+      "release_date": "1972"
+    },
+    {
+      "id": 52974,
+      "title": "Is' was Doc?",
+      "original_title": "What's Up, Doc?",
+      "release_date": "1950"
+    },
+    {
+      "id": 962,
+      "title": "Goldrausch",
+      "original_title": "The Gold Rush",
+      "release_date": "1925"
+    },
+    {
+      "id": 731243,
+      "title": "The Gold Rush",
+      "original_title": "The Gold Rush",
+      "release_date": "2006"
+    },
+    {
+      "id": 1537491,
+      "title": "The Gold Rush",
+      "original_title": "Золота лихоманка",
+      "release_date": "2003"
+    },
+    {
+      "id": 1493024,
+      "title": "The Greater Good",
+      "original_title": "Il Bene Comune",
+      "release_date": "2026"
+    },
+    {
+      "id": 198,
+      "title": "Sein oder Nichtsein",
+      "original_title": "To Be or Not to Be",
+      "release_date": "1942"
+    },
+    {
+      "id": 22998,
+      "title": "Sein oder Nichtsein",
+      "original_title": "To Be or Not to Be",
+      "release_date": "1983"
+    },
+    {
+      "id": 1579793,
+      "title": "To Be or Not to Be",
+      "original_title": "To Be or Not to Be",
+      "release_date": "2025"
+    },
+    {
+      "id": 1585239,
+      "title": "Club Kid",
+      "original_title": "Club Kid",
+      "release_date": "2026"
+    },
+    {
+      "id": 1401459,
+      "title": "Fjord",
+      "original_title": "Fjord",
+      "release_date": "2026"
+    },
+    {
+      "id": 345443,
+      "title": "Fjord",
+      "original_title": "Fjord",
+      "release_date": "2009"
+    },
+    {
+      "id": 1286491,
+      "title": "Jimpa",
+      "original_title": "Jimpa",
+      "release_date": "2026"
+    },
+    {
+      "id": 1319522,
+      "title": "Gohan – Drei Leben auf vier Pfoten",
+      "original_title": "โกฮัง..หัวใจโกโฮม",
+      "release_date": "2026"
+    },
+    {
+      "id": 1421903,
+      "title": "Werwulf",
+      "original_title": "Werwulf",
+      "release_date": "2026"
+    },
+    {
+      "id": 1537518,
+      "title": "The Cycle of Love",
+      "original_title": "The Cycle of Love",
+      "release_date": "2026"
+    },
+    {
+      "id": 19136,
+      "title": "In der Hölle ist der Teufel los",
+      "original_title": "Hellzapoppin'",
+      "release_date": "1941"
+    },
+    {
+      "id": 289,
+      "title": "Casablanca",
+      "original_title": "Casablanca",
+      "release_date": "1943"
+    },
+    {
+      "id": 603404,
+      "title": "Casablanca",
+      "original_title": "كازابلانكا",
+      "release_date": "2019"
+    },
+    {
+      "id": 316029,
+      "title": "Greatest Showman",
+      "original_title": "The Greatest Showman",
+      "release_date": "2017"
+    },
+    {
+      "id": 936,
+      "title": "Der rosarote Panther",
+      "original_title": "The Pink Panther",
+      "release_date": "1964"
+    },
+    {
+      "id": 12096,
+      "title": "Der rosarote Panther",
+      "original_title": "The Pink Panther",
+      "release_date": "2006"
+    },
+    {
+      "id": 1219560,
+      "title": "Alter weißer Mann",
+      "original_title": "Alter weißer Mann",
+      "release_date": "2024"
+    },
+    {
+      "id": 878,
+      "title": "Die Feuerzangenbowle",
+      "original_title": "Die Feuerzangenbowle",
+      "release_date": "1944"
+    },
+    {
+      "id": 145657,
+      "title": "Die Feuerzangenbowle",
+      "original_title": "Die Feuerzangenbowle",
+      "release_date": "1970"
+    },
+    {
+      "id": 891584,
+      "title": "The History of Sound",
+      "original_title": "The History of Sound",
+      "release_date": "2025"
+    },
+    {
+      "id": 1445363,
+      "title": "EPiC: Elvis Presley in Concert",
+      "original_title": "EPiC: Elvis Presley in Concert",
+      "release_date": "2026"
+    },
+    {
+      "id": 81188,
+      "title": "Die Hüter des Lichts",
+      "original_title": "Rise of the Guardians",
+      "release_date": "2012"
+    },
+    {
+      "id": 10794,
+      "title": "Der Partyschreck",
+      "original_title": "The Party",
+      "release_date": "1968"
+    },
+    {
+      "id": 474979,
+      "title": "Ein Prinz zu Silvester",
+      "original_title": "Royal New Year's Eve",
+      "release_date": "2017"
+    },
+    {
+      "id": 10150,
+      "title": "Das letzte Einhorn",
+      "original_title": "The Last Unicorn",
+      "release_date": "1982"
+    },
+    {
+      "id": 452019,
+      "title": "Needle in a Timestack",
+      "original_title": "Needle in a Timestack",
+      "release_date": "2021"
+    },
+    {
+      "id": 12078,
+      "title": "Lerchen am Faden",
+      "original_title": "Skřivánci na niti",
+      "release_date": "1990"
+    }
+  ]
+}

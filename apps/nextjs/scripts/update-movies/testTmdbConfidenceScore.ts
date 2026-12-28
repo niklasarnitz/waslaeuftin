@@ -56,19 +56,19 @@ try {
 
       totalConfidence += best.confidence;
 
-      const status =
-        best.confidence < evaluation.threshold
+      const status = evaluation.acceptedCandidate
+        ? "ACCEPTED"
+        : best.confidence < evaluation.threshold
           ? "LOW_CONFIDENCE"
-          : !best.posterPath
-            ? "NO_POSTER"
-            : "ACCEPTED";
+          : "NO_MATCH";
 
       if (status === "ACCEPTED") {
         accepted += 1;
+        if (!best.posterPath) noPoster += 1;
       } else if (status === "LOW_CONFIDENCE") {
         lowConfidence += 1;
       } else {
-        noPoster += 1;
+        noMatch += 1;
       }
 
       console.info(

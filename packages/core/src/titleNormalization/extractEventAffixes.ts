@@ -1,3 +1,13 @@
+import { filmProgrammes } from "./filmProgrammes";
+
+const programmePatterns = filmProgrammes.map(({ label, suffix }) => {
+  const literal = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(
+    suffix ? `\\s+[-–—]\\s*(${literal})$` : `^(${literal})\\s*:\\s*(?=\\S)`,
+    "i",
+  );
+});
+
 export const extractEventAffixes = (
   title: string,
 ): { base: string; extracted: string[] } => {
@@ -5,6 +15,9 @@ export const extractEventAffixes = (
   let base = title;
 
   const prefixPatterns = [
+    ...programmePatterns,
+    /^(Sommerkino(?: (?:19|20)\d{2})?|Studio Ghibli|(?:[A-Z]{2,5}-)?Klassiker)\s*:\s*(?=\S)/i,
+    /^\((Throwback Thursday|ani-mittwoch)\)\s+(?=\S)/i,
     /^\s*(CineMathek|CineClassic|CineSneak|Senioren Kino|Kino für Senioren|Seniorenkino|Premieren Abend|VHS-Filmclub|Leuchtturmveranstaltung|Strickkino|SHORTS|Doku|LN|Open Air|Open-Air|OpenAir)\b\s*[:-]?\s*/i,
     /^\s*(Frühstück)\s*[:-]\s*/i,
     /^\s*(CineSpecial|FILMKUNST|V&K)\s*:\s*/i,
@@ -13,6 +26,11 @@ export const extractEventAffixes = (
   ];
 
   const suffixPatterns = [
+    /\s+\((FK|(?:FFF|PFF)\d{2})\)$/i,
+    /\s+(Stummfilmkonzert mit [\p{L} &.'-]+|with live orchestra)$/iu,
+    /\s+[-–—]\s*(English|Englisch)$/i,
+    /\s+\((mit (?:Kurzfilm|Vorfilm) ["„“«][^"“”»()]+["“”»])\)$/i,
+    /\s+[-–—:]\s*(Final Cut)$/i,
     /\s*[:–—-]?\s*(Das Kinoerlebnis|Early Fan Preview|Vorpremiere|\d+(?:st|nd|rd|th)\s+Anniversary|Jubiläum\s+\d+\s+Jahre)\s*$/i,
     /\s*,?\s*(D,\s*ab\s*\d+)\s*$/i,
     /\s*[:-]?\s*(CinePride\s*-\s*Dein PinkMonday|CinePride|PinkMonday|Kino Café|Montagsfilm|BoC|Best of Cinema|KoKi|CineSpecial|K\+K|CineMoments|Seniorenkino|Mein erster Kinobesuch|Mitmachkino|Mitmachparty|Happy Family|zum Kinofest|Kinofest)\s*$/i,

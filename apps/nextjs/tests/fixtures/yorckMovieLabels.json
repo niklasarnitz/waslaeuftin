@@ -1,0 +1,1707 @@
+{
+  "capturedAt": "2026-12-28",
+  "source": "https://www.yorck.de/filme/{slug}",
+  "method": "340 distinct Yorck titles in sitemap order, excluding prior titles and target IDs. Each has a Vista ID, matching slug and a TMDB ID confirmed in search or movie details. Replaced three missing TMDB records (1, 1769694, 1631404) and the double feature Suspiria / Demons with the next eligible listings. Only raw titles are passed to the matcher.",
+  "cases": [
+    {
+      "title": "Jackpot - Bei Geld hört die Familie auf",
+      "expectedTmdbId": 1625205,
+      "slug": "jackpot-bei-geld-hort-die-familie-auf"
+    },
+    {
+      "title": "5 More Minutes (FFF27)",
+      "expectedTmdbId": 1422441,
+      "slug": "5-more-minutes-fff27"
+    },
+    {
+      "title": "Hallowarrior (FFF27)",
+      "expectedTmdbId": 1393929,
+      "slug": "hallowarrior-fff27"
+    },
+    {
+      "title": "The Spiral (FFF27)",
+      "expectedTmdbId": 1412795,
+      "slug": "the-spiral-fff27"
+    },
+    {
+      "title": "DreamQuil (FFF27)",
+      "expectedTmdbId": 1125627,
+      "slug": "dreamquil-fff27"
+    },
+    {
+      "title": "Levitating (FFF27)",
+      "expectedTmdbId": 1247038,
+      "slug": "levitating-fff27"
+    },
+    {
+      "title": "Kick On (FFF27)",
+      "expectedTmdbId": 1744889,
+      "slug": "kick-on-fff27"
+    },
+    {
+      "title": "Colony (FFF27)",
+      "expectedTmdbId": 1375646,
+      "slug": "colony-fff27"
+    },
+    {
+      "title": "Full Phil (FFF27)",
+      "expectedTmdbId": 1554364,
+      "slug": "full-phil-fff27"
+    },
+    {
+      "title": "Drag (FFF27)",
+      "expectedTmdbId": 1451238,
+      "slug": "drag-fff27"
+    },
+    {
+      "title": "Black Sheeps (FFF27)",
+      "expectedTmdbId": 1383190,
+      "slug": "black-sheeps-fff27"
+    },
+    {
+      "title": "Sick (FFF27)",
+      "expectedTmdbId": 1550492,
+      "slug": "sick-fff27"
+    },
+    {
+      "title": "Grind (FFF27)",
+      "expectedTmdbId": 1329467,
+      "slug": "grind-fff27"
+    },
+    {
+      "title": "In a Violent Nature 2 (FFF27)",
+      "expectedTmdbId": 1321883,
+      "slug": "in-a-violent-nature-2-fff27"
+    },
+    {
+      "title": "Upiro (FFF27)",
+      "expectedTmdbId": 1486020,
+      "slug": "upiro-fff27"
+    },
+    {
+      "title": "Girl in the Night (FFF27)",
+      "expectedTmdbId": 1095027,
+      "slug": "girl-in-the-night-fff27"
+    },
+    {
+      "title": "Pacific (FFF27)",
+      "expectedTmdbId": 890216,
+      "slug": "pacific-fff27"
+    },
+    {
+      "title": "Vintage Violence (FFF27)",
+      "expectedTmdbId": 1608727,
+      "slug": "vintage-violence-fff27"
+    },
+    {
+      "title": "Wicker – Kein Mann von der Stange (FFF27)",
+      "expectedTmdbId": 1195803,
+      "slug": "wicker-kein-mann-von-der-stange-fff27"
+    },
+    {
+      "title": "Coward",
+      "expectedTmdbId": 1437981,
+      "slug": "coward"
+    },
+    {
+      "title": "Eurotrash",
+      "expectedTmdbId": 1399459,
+      "slug": "eurotrash"
+    },
+    {
+      "title": "Comédie Française",
+      "expectedTmdbId": 1496491,
+      "slug": "comedie-francaise"
+    },
+    {
+      "title": "Das NEINhorn – Der Film!",
+      "expectedTmdbId": 1619903,
+      "slug": "das-neinhorn-der-film"
+    },
+    {
+      "title": "Legend (2015)",
+      "expectedTmdbId": 276907,
+      "slug": "legend-2015"
+    },
+    {
+      "title": "The Station",
+      "expectedTmdbId": 1529848,
+      "slug": "the-station"
+    },
+    {
+      "title": "Stille zwischen uns",
+      "expectedTmdbId": 1868953,
+      "slug": "stille-zwischen-uns"
+    },
+    {
+      "title": "Ink",
+      "expectedTmdbId": 1532610,
+      "slug": "ink"
+    },
+    {
+      "title": "Oase",
+      "expectedTmdbId": 1470034,
+      "slug": "oase"
+    },
+    {
+      "title": "Elsinore",
+      "expectedTmdbId": 1599230,
+      "slug": "elsinore"
+    },
+    {
+      "title": "Test Screening",
+      "expectedTmdbId": 1234194,
+      "slug": "test-screening"
+    },
+    {
+      "title": "Slayground",
+      "expectedTmdbId": 1442761,
+      "slug": "slayground"
+    },
+    {
+      "title": "Krux",
+      "expectedTmdbId": 1653830,
+      "slug": "krux"
+    },
+    {
+      "title": "De Gaulle - Zeit des Widerstands",
+      "expectedTmdbId": 1165366,
+      "slug": "de-gaulle-zeit-des-widerstands"
+    },
+    {
+      "title": "Euphoria",
+      "expectedTmdbId": 1056272,
+      "slug": "euphoria"
+    },
+    {
+      "title": "Die Ideen",
+      "expectedTmdbId": 1767269,
+      "slug": "die-ideen"
+    },
+    {
+      "title": "Iron Boy",
+      "expectedTmdbId": 947493,
+      "slug": "iron-boy"
+    },
+    {
+      "title": "Objet a",
+      "expectedTmdbId": 1228841,
+      "slug": "objet-a"
+    },
+    {
+      "title": "Die Venus von Paris",
+      "expectedTmdbId": 1442669,
+      "slug": "die-venus-von-paris"
+    },
+    {
+      "title": "Once Upon a Time in a Cinema",
+      "expectedTmdbId": 1396640,
+      "slug": "once-upon-a-time-in-a-cinema"
+    },
+    {
+      "title": "Frank & Louis",
+      "expectedTmdbId": 1596287,
+      "slug": "frank-and-louis"
+    },
+    {
+      "title": "No Good Men",
+      "expectedTmdbId": 1241574,
+      "slug": "no-good-men"
+    },
+    {
+      "title": "Musk",
+      "expectedTmdbId": 1096228,
+      "slug": "musk"
+    },
+    {
+      "title": "Die Jahre mit dir",
+      "expectedTmdbId": 1571904,
+      "slug": "die-jahre-mit-dir"
+    },
+    {
+      "title": "Die Allee",
+      "expectedTmdbId": 1376516,
+      "slug": "die-allee"
+    },
+    {
+      "title": "Wintermärchen",
+      "expectedTmdbId": 10241,
+      "slug": "wintermarchen"
+    },
+    {
+      "title": "Árru",
+      "expectedTmdbId": 1431677,
+      "slug": "arru"
+    },
+    {
+      "title": "Verdächtig nette Nachbarn",
+      "expectedTmdbId": 1471224,
+      "slug": "verdachtig-nette-nachbarn"
+    },
+    {
+      "title": "Armee im Schatten",
+      "expectedTmdbId": 15383,
+      "slug": "armee-im-schatten"
+    },
+    {
+      "title": "Niko - Ein Rentier hebt ab",
+      "expectedTmdbId": 25741,
+      "slug": "niko-ein-rentier-hebt-ab"
+    },
+    {
+      "title": "Re-Animator",
+      "expectedTmdbId": 1694,
+      "slug": "re-animator"
+    },
+    {
+      "title": "Touch Me",
+      "expectedTmdbId": 1400763,
+      "slug": "touch-me"
+    },
+    {
+      "title": "Fame - Der Weg zum Ruhm",
+      "expectedTmdbId": 3537,
+      "slug": "fame-der-weg-zum-ruhm"
+    },
+    {
+      "title": "All About Eve",
+      "expectedTmdbId": 705,
+      "slug": "all-about-eve"
+    },
+    {
+      "title": "Sein oder Nichtsein",
+      "expectedTmdbId": 198,
+      "slug": "sein-oder-nichtsein"
+    },
+    {
+      "title": "Brautalarm",
+      "expectedTmdbId": 55721,
+      "slug": "brautalarm"
+    },
+    {
+      "title": "e-m@il für Dich",
+      "expectedTmdbId": 9489,
+      "slug": "e-mil-fur-dich"
+    },
+    {
+      "title": "All That Jazz",
+      "expectedTmdbId": 16858,
+      "slug": "all-that-jazz"
+    },
+    {
+      "title": "Nurejew",
+      "expectedTmdbId": 1652226,
+      "slug": "nurejew"
+    },
+    {
+      "title": "NO!",
+      "expectedTmdbId": 110398,
+      "slug": "no"
+    },
+    {
+      "title": "The Limits of Control",
+      "expectedTmdbId": 8284,
+      "slug": "the-limits-of-control"
+    },
+    {
+      "title": "I Am Love",
+      "expectedTmdbId": 41110,
+      "slug": "i-am-love"
+    },
+    {
+      "title": "Jam",
+      "expectedTmdbId": 592551,
+      "slug": "jam"
+    },
+    {
+      "title": "Y Tu Mamá También - Lust for Life",
+      "expectedTmdbId": 1391,
+      "slug": "y-tu-mama-tambien-lust-for-life"
+    },
+    {
+      "title": "Dune: Part Three",
+      "expectedTmdbId": 1170608,
+      "slug": "dune-part-three"
+    },
+    {
+      "title": "ZOMA",
+      "expectedTmdbId": 1472472,
+      "slug": "zoma"
+    },
+    {
+      "title": "The Game",
+      "expectedTmdbId": 2649,
+      "slug": "the-game"
+    },
+    {
+      "title": "Deep Cover - Jenseits der weißen Linie",
+      "expectedTmdbId": 20676,
+      "slug": "deep-cover-jenseits-der-weissen-linie"
+    },
+    {
+      "title": "Asphalt-Cowboy",
+      "expectedTmdbId": 3116,
+      "slug": "asphalt-cowboy"
+    },
+    {
+      "title": "Tote schlafen fest",
+      "expectedTmdbId": 910,
+      "slug": "tote-schlafen-fest"
+    },
+    {
+      "title": "Two Mountains Weighing Down My Chest",
+      "expectedTmdbId": 1599790,
+      "slug": "two-mountains-weighing-down-my-chest"
+    },
+    {
+      "title": "Guten Abend, du Schöne",
+      "expectedTmdbId": 1759977,
+      "slug": "guten-abend-du-schone"
+    },
+    {
+      "title": "Porco Rosso",
+      "expectedTmdbId": 11621,
+      "slug": "porco-rosso"
+    },
+    {
+      "title": "Eine unbekannte Frau",
+      "expectedTmdbId": 1511780,
+      "slug": "eine-unbekannte-frau"
+    },
+    {
+      "title": "Das Mädchen mit der Leica",
+      "expectedTmdbId": 1544437,
+      "slug": "das-madchen-mit-der-leica"
+    },
+    {
+      "title": "The Wave",
+      "expectedTmdbId": 1229563,
+      "slug": "the-wave"
+    },
+    {
+      "title": "Freitag der 13. - Das letzte Kapitel",
+      "expectedTmdbId": 9730,
+      "slug": "freitag-der-13-das-letzte-kapitel"
+    },
+    {
+      "title": "National Theatre Live: Fleabag",
+      "expectedTmdbId": 620350,
+      "slug": "national-theatre-live-fleabag"
+    },
+    {
+      "title": "Look Back",
+      "expectedTmdbId": 1591675,
+      "slug": "look-back"
+    },
+    {
+      "title": "Ein langer Winter",
+      "expectedTmdbId": 1534221,
+      "slug": "ein-langer-winter"
+    },
+    {
+      "title": "Death Has No Master",
+      "expectedTmdbId": 1379747,
+      "slug": "death-has-no-master"
+    },
+    {
+      "title": "The Beloved – Mein liebster Mensch",
+      "expectedTmdbId": 1074074,
+      "slug": "the-beloved-mein-liebster-mensch"
+    },
+    {
+      "title": "I'll Be Gone in June",
+      "expectedTmdbId": 1441105,
+      "slug": "ill-be-gone-in-june"
+    },
+    {
+      "title": "Falling House",
+      "expectedTmdbId": 1736497,
+      "slug": "falling-house"
+    },
+    {
+      "title": "All of a Sudden",
+      "expectedTmdbId": 1476614,
+      "slug": "all-of-a-sudden"
+    },
+    {
+      "title": "Rehearsals for a Revolution",
+      "expectedTmdbId": 1666864,
+      "slug": "rehearsals-for-a-revolution"
+    },
+    {
+      "title": "Nowhere to Lay My Eyes",
+      "expectedTmdbId": 1728590,
+      "slug": "nowhere-to-lay-my-eyes"
+    },
+    {
+      "title": "Elefanten im Nebel",
+      "expectedTmdbId": 1661926,
+      "slug": "elefanten-im-nebel"
+    },
+    {
+      "title": "La Gradiva",
+      "expectedTmdbId": 1154730,
+      "slug": "la-gradiva"
+    },
+    {
+      "title": "Tangles – Durcheinander",
+      "expectedTmdbId": 1316999,
+      "slug": "tangles-durcheinander"
+    },
+    {
+      "title": "The Man I Love",
+      "expectedTmdbId": 1458914,
+      "slug": "the-man-i-love"
+    },
+    {
+      "title": "If I Go Will They Miss Me",
+      "expectedTmdbId": 1596248,
+      "slug": "if-i-go-will-they-miss-me"
+    },
+    {
+      "title": "Parallele Leben",
+      "expectedTmdbId": 1157869,
+      "slug": "parallele-leben"
+    },
+    {
+      "title": "Das schweigende Klassenzimmer",
+      "expectedTmdbId": 454693,
+      "slug": "das-schweigende-klassenzimmer"
+    },
+    {
+      "title": "NAZA",
+      "expectedTmdbId": 1755291,
+      "slug": "naza"
+    },
+    {
+      "title": "Hokum",
+      "expectedTmdbId": 1430077,
+      "slug": "hokum"
+    },
+    {
+      "title": "Selten wache ich träumend auf",
+      "expectedTmdbId": 1522183,
+      "slug": "selten-wache-ich-traumend-auf"
+    },
+    {
+      "title": "Brunello: Der sanfte Visionär",
+      "expectedTmdbId": 1498729,
+      "slug": "brunello-der-sanfte-visionar"
+    },
+    {
+      "title": "Gremlins - Kleine Monster",
+      "expectedTmdbId": 927,
+      "slug": "gremlins-kleine-monster"
+    },
+    {
+      "title": "Parasite",
+      "expectedTmdbId": 496243,
+      "slug": "parasite"
+    },
+    {
+      "title": "From Inside Out",
+      "expectedTmdbId": 1355885,
+      "slug": "from-inside-out"
+    },
+    {
+      "title": "Die Kinder des Monsieur Mathieu",
+      "expectedTmdbId": 5528,
+      "slug": "die-kinder-des-monsieur-mathieu"
+    },
+    {
+      "title": "Eine Schule für Jane Cumming",
+      "expectedTmdbId": 1609274,
+      "slug": "eine-schule-fur-jane-cumming"
+    },
+    {
+      "title": "Gerry",
+      "expectedTmdbId": 1956,
+      "slug": "gerry"
+    },
+    {
+      "title": "Flesh & Fuel",
+      "expectedTmdbId": 1084814,
+      "slug": "flesh-and-fuel"
+    },
+    {
+      "title": "Plan F",
+      "expectedTmdbId": 1559060,
+      "slug": "plan-f"
+    },
+    {
+      "title": "Tun & Lassen",
+      "expectedTmdbId": 1764309,
+      "slug": "tun-and-lassen"
+    },
+    {
+      "title": "Und wieder ist Freitag der 13.",
+      "expectedTmdbId": 9728,
+      "slug": "und-wieder-ist-freitag-der-13"
+    },
+    {
+      "title": "Lieblingsmenschen",
+      "expectedTmdbId": 1185542,
+      "slug": "lieblingsmenschen"
+    },
+    {
+      "title": "Die Tribute von Panem: Sunrise on the Reaping",
+      "expectedTmdbId": 1300968,
+      "slug": "die-tribute-von-panem-sunrise-on-the-reaping"
+    },
+    {
+      "title": "Ein Mann seiner Zeit",
+      "expectedTmdbId": 1318864,
+      "slug": "ein-mann-seiner-zeit"
+    },
+    {
+      "title": "Das goldene Zeitalter",
+      "expectedTmdbId": 1049439,
+      "slug": "das-goldene-zeitalter"
+    },
+    {
+      "title": "Les Misérables",
+      "expectedTmdbId": 1241803,
+      "slug": "les-miserables"
+    },
+    {
+      "title": "Der Fall Marie-Claire",
+      "expectedTmdbId": 1003494,
+      "slug": "der-fall-marie-claire"
+    },
+    {
+      "title": "Congo Boy",
+      "expectedTmdbId": 1666683,
+      "slug": "congo-boy"
+    },
+    {
+      "title": "Diya – Blutgeld",
+      "expectedTmdbId": 1430865,
+      "slug": "diya-blutgeld"
+    },
+    {
+      "title": "Hey, Happy!",
+      "expectedTmdbId": 41870,
+      "slug": "hey-happy"
+    },
+    {
+      "title": "Mein Freund Barry",
+      "expectedTmdbId": 1494724,
+      "slug": "mein-freund-barry"
+    },
+    {
+      "title": "Ailos Reise",
+      "expectedTmdbId": 478503,
+      "slug": "ailos-reise"
+    },
+    {
+      "title": "Eine fantastische Frau",
+      "expectedTmdbId": 429191,
+      "slug": "eine-fantastische-frau"
+    },
+    {
+      "title": "Peggy Sue hat geheiratet",
+      "expectedTmdbId": 10013,
+      "slug": "peggy-sue-hat-geheiratet"
+    },
+    {
+      "title": "Teen Witch - Hokuspokus in der Highschool",
+      "expectedTmdbId": 25199,
+      "slug": "teen-witch-hokuspokus-in-der-highschool"
+    },
+    {
+      "title": "Batman & Robin",
+      "expectedTmdbId": 415,
+      "slug": "batman-and-robin"
+    },
+    {
+      "title": "Die Herrschaft des Feuers",
+      "expectedTmdbId": 6278,
+      "slug": "die-herrschaft-des-feuers"
+    },
+    {
+      "title": "Dick Tracy",
+      "expectedTmdbId": 8592,
+      "slug": "dick-tracy"
+    },
+    {
+      "title": "Street Fighter - Die entscheidende Schlacht",
+      "expectedTmdbId": 11667,
+      "slug": "street-fighter-die-entscheidende-schlacht"
+    },
+    {
+      "title": "The Shaolin Invincibles",
+      "expectedTmdbId": 269651,
+      "slug": "the-shaolin-invincibles"
+    },
+    {
+      "title": "Glengarry Glen Ross",
+      "expectedTmdbId": 9504,
+      "slug": "glengarry-glen-ross"
+    },
+    {
+      "title": "The Baronesses",
+      "expectedTmdbId": 1255792,
+      "slug": "the-baronesses"
+    },
+    {
+      "title": "Dandelion's Odyssey – Planètes",
+      "expectedTmdbId": 999140,
+      "slug": "dandelions-odyssey-planetes"
+    },
+    {
+      "title": "La Danse des renards",
+      "expectedTmdbId": 1020829,
+      "slug": "la-danse-des-renards"
+    },
+    {
+      "title": "Züchte Raben…",
+      "expectedTmdbId": 51857,
+      "slug": "zuchte-raben"
+    },
+    {
+      "title": "Schöne Bescherung",
+      "expectedTmdbId": 5825,
+      "slug": "schone-bescherung"
+    },
+    {
+      "title": "Kevin - Allein in New York",
+      "expectedTmdbId": 772,
+      "slug": "kevin-allein-in-new-york"
+    },
+    {
+      "title": "Stirb langsam",
+      "expectedTmdbId": 562,
+      "slug": "stirb-langsam"
+    },
+    {
+      "title": "Her Private Hell",
+      "expectedTmdbId": 1469342,
+      "slug": "her-private-hell"
+    },
+    {
+      "title": "Godzilla Minus Zero",
+      "expectedTmdbId": 1381071,
+      "slug": "godzilla-minus-zero"
+    },
+    {
+      "title": "The Wizard of Oz",
+      "expectedTmdbId": 630,
+      "slug": "the-wizard-of-oz"
+    },
+    {
+      "title": "Meet Me in St. Louis",
+      "expectedTmdbId": 909,
+      "slug": "meet-me-in-st-louis"
+    },
+    {
+      "title": "An American Werewolf in London",
+      "expectedTmdbId": 814,
+      "slug": "an-american-werewolf-in-london"
+    },
+    {
+      "title": "An American in Paris",
+      "expectedTmdbId": 2769,
+      "slug": "an-american-in-paris"
+    },
+    {
+      "title": "Carmen Jones",
+      "expectedTmdbId": 51044,
+      "slug": "carmen-jones"
+    },
+    {
+      "title": "Black Christmas",
+      "expectedTmdbId": 16938,
+      "slug": "black-christmas"
+    },
+    {
+      "title": "Dead End",
+      "expectedTmdbId": 11427,
+      "slug": "dead-end"
+    },
+    {
+      "title": "Silent Night, Deadly Night",
+      "expectedTmdbId": 27414,
+      "slug": "silent-night-deadly-night84"
+    },
+    {
+      "title": "Cameron Winter at Carnegie Hall",
+      "expectedTmdbId": 1597242,
+      "slug": "cameron-winter-at-carnegie-hall"
+    },
+    {
+      "title": "Paper Tiger",
+      "expectedTmdbId": 1381273,
+      "slug": "paper-tiger"
+    },
+    {
+      "title": "Die Ferien des Monsieur Hulot",
+      "expectedTmdbId": 778,
+      "slug": "die-ferien-des-monsieur-hulot"
+    },
+    {
+      "title": "Was vom Tage übrig blieb",
+      "expectedTmdbId": 1245,
+      "slug": "was-vom-tage-ubrig-blieb"
+    },
+    {
+      "title": "300 Briefe",
+      "expectedTmdbId": 1279093,
+      "slug": "300-briefe"
+    },
+    {
+      "title": "Der Preis des Widerstands",
+      "expectedTmdbId": 1675748,
+      "slug": "der-preis-des-widerstands"
+    },
+    {
+      "title": "Notting Hill",
+      "expectedTmdbId": 509,
+      "slug": "notting-hill"
+    },
+    {
+      "title": "Rocky",
+      "expectedTmdbId": 1366,
+      "slug": "rocky"
+    },
+    {
+      "title": "Hope",
+      "expectedTmdbId": 1058424,
+      "slug": "hope"
+    },
+    {
+      "title": "Boyz n the Hood - Jungs im Viertel",
+      "expectedTmdbId": 650,
+      "slug": "boyz-n-the-hood-jungs-im-viertel"
+    },
+    {
+      "title": "Mr. Smith geht nach Washington",
+      "expectedTmdbId": 3083,
+      "slug": "mr-smith-geht-nach-washington"
+    },
+    {
+      "title": "Django - Ein Leben für die Musik",
+      "expectedTmdbId": 436334,
+      "slug": "django-ein-leben-fur-die-musik"
+    },
+    {
+      "title": "Blame",
+      "expectedTmdbId": 1413708,
+      "slug": "blame"
+    },
+    {
+      "title": "Niñxs - Das Leben glitzert",
+      "expectedTmdbId": 1447567,
+      "slug": "ninxs-das-leben-glitzert"
+    },
+    {
+      "title": "The Cowboy",
+      "expectedTmdbId": 1510434,
+      "slug": "the-cowboy"
+    },
+    {
+      "title": "Glaube",
+      "expectedTmdbId": 1443576,
+      "slug": "glaube"
+    },
+    {
+      "title": "Wildwood",
+      "expectedTmdbId": 791523,
+      "slug": "wildwood"
+    },
+    {
+      "title": "Strange Harvest",
+      "expectedTmdbId": 1330443,
+      "slug": "strange-harvest"
+    },
+    {
+      "title": "Geister",
+      "expectedTmdbId": 1447206,
+      "slug": "geister"
+    },
+    {
+      "title": "Klara und die Sonne",
+      "expectedTmdbId": 858035,
+      "slug": "klara-und-die-sonne"
+    },
+    {
+      "title": "Das Geheimnis der gestohlenen Maske",
+      "expectedTmdbId": 1185537,
+      "slug": "das-geheimnis-der-gestohlenen-maske"
+    },
+    {
+      "title": "Crazy Old Lady",
+      "expectedTmdbId": 1255674,
+      "slug": "crazy-old-lady"
+    },
+    {
+      "title": "Barbara Buser – Pionierin der Nachhaltigkeit",
+      "expectedTmdbId": 1604480,
+      "slug": "barbara-buser-pionierin-der-nachhaltigkeit"
+    },
+    {
+      "title": "All My Sisters",
+      "expectedTmdbId": 1555871,
+      "slug": "all-my-sisters"
+    },
+    {
+      "title": "DJ Ahmet",
+      "expectedTmdbId": 1400743,
+      "slug": "dj-ahmet"
+    },
+    {
+      "title": "Die Wilde Nordsee",
+      "expectedTmdbId": 1340711,
+      "slug": "die-wilde-nordsee"
+    },
+    {
+      "title": "Romys Salon",
+      "expectedTmdbId": 622139,
+      "slug": "romys-salon"
+    },
+    {
+      "title": "Zirkuskind",
+      "expectedTmdbId": 1418529,
+      "slug": "zirkuskind"
+    },
+    {
+      "title": "Der Fremde",
+      "expectedTmdbId": 1429348,
+      "slug": "der-fremde"
+    },
+    {
+      "title": "Ich verstehe Ihren Unmut",
+      "expectedTmdbId": 1616184,
+      "slug": "ich-verstehe-ihren-unmut"
+    },
+    {
+      "title": "Der Tod ist ein Arschloch",
+      "expectedTmdbId": 1424513,
+      "slug": "der-tod-ist-ein-arschloch"
+    },
+    {
+      "title": "Ninja Motherf*cking Destruction",
+      "expectedTmdbId": 1411193,
+      "slug": "ninja-motherfcking-destruction"
+    },
+    {
+      "title": "Ein Kuchen für den Präsidenten",
+      "expectedTmdbId": 1464883,
+      "slug": "ein-kuchen-fur-den-prasidenten"
+    },
+    {
+      "title": "Paternal Leave",
+      "expectedTmdbId": 1243800,
+      "slug": "paternal-leave"
+    },
+    {
+      "title": "Future Council",
+      "expectedTmdbId": 1319849,
+      "slug": "future-council"
+    },
+    {
+      "title": "Amelie rennt",
+      "expectedTmdbId": 433763,
+      "slug": "amelie-rennt"
+    },
+    {
+      "title": "I Accidentally Wrote a Book",
+      "expectedTmdbId": 1142501,
+      "slug": "i-accidentally-wrote-a-book"
+    },
+    {
+      "title": "Das Deutsche Volk",
+      "expectedTmdbId": 1421162,
+      "slug": "das-deutsche-volk"
+    },
+    {
+      "title": "Der frechste Troll der Welt",
+      "expectedTmdbId": 1583409,
+      "slug": "der-frechste-troll-der-welt"
+    },
+    {
+      "title": "Elio",
+      "expectedTmdbId": 1022787,
+      "slug": "elio"
+    },
+    {
+      "title": "Prinzessin Mononoke",
+      "expectedTmdbId": 128,
+      "slug": "prinzessin-mononoke"
+    },
+    {
+      "title": "Sunny Dancer",
+      "expectedTmdbId": 1280015,
+      "slug": "sunny-dancer"
+    },
+    {
+      "title": "Die jüngste Tochter",
+      "expectedTmdbId": 961077,
+      "slug": "die-jungste-tochter"
+    },
+    {
+      "title": "Babystar",
+      "expectedTmdbId": 1356474,
+      "slug": "babystar"
+    },
+    {
+      "title": "Staatsschutz",
+      "expectedTmdbId": 1599784,
+      "slug": "staatsschutz"
+    },
+    {
+      "title": "Die Schatzsuche im Blaumeisental",
+      "expectedTmdbId": 989246,
+      "slug": "die-schatzsuche-im-blaumeisental"
+    },
+    {
+      "title": "Verflucht normal - I swear",
+      "expectedTmdbId": 1317149,
+      "slug": "verflucht-normal-i-swear"
+    },
+    {
+      "title": "Nulpen",
+      "expectedTmdbId": 1410175,
+      "slug": "nulpen"
+    },
+    {
+      "title": "Kevin - Allein zu Haus",
+      "expectedTmdbId": 771,
+      "slug": "kevin-allein-zu-haus"
+    },
+    {
+      "title": "Für eine Handvoll Dollar",
+      "expectedTmdbId": 391,
+      "slug": "fur-eine-handvoll-dollar"
+    },
+    {
+      "title": "Moritz in der Litfaßsäule",
+      "expectedTmdbId": 13622,
+      "slug": "moritz-in-der-litfasssaule"
+    },
+    {
+      "title": "Shana",
+      "expectedTmdbId": 1483319,
+      "slug": "shana"
+    },
+    {
+      "title": "My Life in Versailles – The Movie",
+      "expectedTmdbId": 1489456,
+      "slug": "my-life-in-versailles-the-movie"
+    },
+    {
+      "title": "The Divine Sarah Bernhardt",
+      "expectedTmdbId": 1228322,
+      "slug": "the-divine-sarah-bernhardt"
+    },
+    {
+      "title": "Garance",
+      "expectedTmdbId": 1507877,
+      "slug": "garance"
+    },
+    {
+      "title": "Edmund und Luzie - Winterabenteuer",
+      "expectedTmdbId": 1202205,
+      "slug": "edmund-und-luzie-winterabenteuer"
+    },
+    {
+      "title": "Moulin",
+      "expectedTmdbId": 1437925,
+      "slug": "moulin"
+    },
+    {
+      "title": "Lügen und Geheimnisse",
+      "expectedTmdbId": 11159,
+      "slug": "lugen-und-geheimnisse"
+    },
+    {
+      "title": "Mr. Turner - Meister des Lichts",
+      "expectedTmdbId": 245700,
+      "slug": "mr-turner-meister-des-lichts"
+    },
+    {
+      "title": "Singing in the Rain",
+      "expectedTmdbId": 872,
+      "slug": "singing-in-the-rain"
+    },
+    {
+      "title": "Gentlemen Prefer Blondes",
+      "expectedTmdbId": 759,
+      "slug": "gentlemen-prefer-blondes"
+    },
+    {
+      "title": "Marie Antoinette",
+      "expectedTmdbId": 1887,
+      "slug": "marie-antoinette"
+    },
+    {
+      "title": "Happy-Go-Lucky",
+      "expectedTmdbId": 10503,
+      "slug": "happy-go-lucky"
+    },
+    {
+      "title": "Sisters - Die Schwestern des Bösen",
+      "expectedTmdbId": 22307,
+      "slug": "sisters-die-schwestern-des-bosen"
+    },
+    {
+      "title": "Orange-Flavoured Wedding",
+      "expectedTmdbId": 1563891,
+      "slug": "orange-flavoured-wedding"
+    },
+    {
+      "title": "Das goldene Zeitalter (1930)",
+      "expectedTmdbId": 5729,
+      "slug": "das-goldene-zeitalter-1930"
+    },
+    {
+      "title": "Tatis herrliche Zeiten – Playtime",
+      "expectedTmdbId": 10227,
+      "slug": "tatis-herrliche-zeiten-playtime"
+    },
+    {
+      "title": "The Birthday Party",
+      "expectedTmdbId": 1191818,
+      "slug": "the-birthday-party"
+    },
+    {
+      "title": "Moscas – Fliegen und andere Gäste",
+      "expectedTmdbId": 1437703,
+      "slug": "moscas-fliegen-und-andere-gaste"
+    },
+    {
+      "title": "Mr. Long",
+      "expectedTmdbId": 436350,
+      "slug": "mr-long"
+    },
+    {
+      "title": "Hereditary – Das Vermächtnis",
+      "expectedTmdbId": 493922,
+      "slug": "hereditary-das-vermachtnis"
+    },
+    {
+      "title": "Possible Love",
+      "expectedTmdbId": 1483525,
+      "slug": "possible-love"
+    },
+    {
+      "title": "Die andere Seite",
+      "expectedTmdbId": 1419383,
+      "slug": "die-andere-seite"
+    },
+    {
+      "title": "Clayface",
+      "expectedTmdbId": 1400940,
+      "slug": "clayface"
+    },
+    {
+      "title": "Chopin - Eine Sonate in Paris",
+      "expectedTmdbId": 1299799,
+      "slug": "chopin-eine-sonate-in-paris"
+    },
+    {
+      "title": "Liebhaberinnen",
+      "expectedTmdbId": 1452018,
+      "slug": "liebhaberinnen"
+    },
+    {
+      "title": "The World of Love",
+      "expectedTmdbId": 1317512,
+      "slug": "the-world-of-love"
+    },
+    {
+      "title": "It's OK",
+      "expectedTmdbId": 1546855,
+      "slug": "its-ok"
+    },
+    {
+      "title": "The Toddling Youths",
+      "expectedTmdbId": 1550321,
+      "slug": "the-toddling-youths"
+    },
+    {
+      "title": "3670",
+      "expectedTmdbId": 1425485,
+      "slug": "3670"
+    },
+    {
+      "title": "Ah Girl",
+      "expectedTmdbId": 747509,
+      "slug": "ah-girl"
+    },
+    {
+      "title": "Jin-Roh - Die Wolfsbrigade",
+      "expectedTmdbId": 823,
+      "slug": "jin-roh-die-wolfsbrigade"
+    },
+    {
+      "title": "Ödipussi",
+      "expectedTmdbId": 4645,
+      "slug": "odipussi"
+    },
+    {
+      "title": "Bridget Jones - Schokolade zum Frühstück",
+      "expectedTmdbId": 634,
+      "slug": "bridget-jones-schokolade-zum-fruhstuck"
+    },
+    {
+      "title": "A-Men to That",
+      "expectedTmdbId": 1612287,
+      "slug": "a-men-to-that"
+    },
+    {
+      "title": "Das fünfte Element",
+      "expectedTmdbId": 18,
+      "slug": "das-funfte-element"
+    },
+    {
+      "title": "Lola",
+      "expectedTmdbId": 2264,
+      "slug": "lola-1981"
+    },
+    {
+      "title": "Mein Name ist Nobody",
+      "expectedTmdbId": 9474,
+      "slug": "mein-name-ist-nobody"
+    },
+    {
+      "title": "Meeting the Buddha",
+      "expectedTmdbId": 1611111,
+      "slug": "meeting-the-buddha"
+    },
+    {
+      "title": "Despereaux - Der kleine Mäuseheld",
+      "expectedTmdbId": 10199,
+      "slug": "despereaux-der-kleine-mauseheld"
+    },
+    {
+      "title": "Coco - Lebendiger als das Leben",
+      "expectedTmdbId": 354912,
+      "slug": "coco-lebendiger-als-das-leben"
+    },
+    {
+      "title": "Brot und Tulpen",
+      "expectedTmdbId": 552,
+      "slug": "brot-und-tulpen"
+    },
+    {
+      "title": "Über Unterbiberger - Vom Woid in die Welt",
+      "expectedTmdbId": 1559083,
+      "slug": "uber-unterbiberger-vom-woid-in-die-welt"
+    },
+    {
+      "title": "Einar Schleef",
+      "expectedTmdbId": 1616868,
+      "slug": "einar-schleef"
+    },
+    {
+      "title": "Whistleblower",
+      "expectedTmdbId": 1675931,
+      "slug": "whistleblower"
+    },
+    {
+      "title": "Enzo (OmU)",
+      "expectedTmdbId": 1277872,
+      "slug": "enzo-omu"
+    },
+    {
+      "title": "Ma Frère (OmU)",
+      "expectedTmdbId": 1290436,
+      "slug": "ma-frere-omu"
+    },
+    {
+      "title": "Le Secret de Khéops (Omu)",
+      "expectedTmdbId": 1217483,
+      "slug": "le-secret-de-kheops-omu"
+    },
+    {
+      "title": "La Petite Cuisine de Mehdi (OmU)",
+      "expectedTmdbId": 1266826,
+      "slug": "la-petite-cuisine-de-mehdi-omu"
+    },
+    {
+      "title": "Die kleine Hexe",
+      "expectedTmdbId": 425194,
+      "slug": "die-kleine-hexe"
+    },
+    {
+      "title": "L'Enfant du désert (Omu)",
+      "expectedTmdbId": 1266800,
+      "slug": "lenfant-du-desert-omu"
+    },
+    {
+      "title": "Lügen über meine Mutter",
+      "expectedTmdbId": 1452237,
+      "slug": "lugen-uber-meine-mutter"
+    },
+    {
+      "title": "The Killer (1989)",
+      "expectedTmdbId": 10835,
+      "slug": "the-killer-1989"
+    },
+    {
+      "title": "Shin Godzilla",
+      "expectedTmdbId": 315011,
+      "slug": "shin-godzilla"
+    },
+    {
+      "title": "Sebastiane",
+      "expectedTmdbId": 42241,
+      "slug": "sebastiane"
+    },
+    {
+      "title": "Junkies of Dreaming - Mahler 3 Currentzis",
+      "expectedTmdbId": 1646767,
+      "slug": "junkies-of-dreaming-mahler-3-currentzis"
+    },
+    {
+      "title": "Call Me Queen",
+      "expectedTmdbId": 1185539,
+      "slug": "call-me-queen"
+    },
+    {
+      "title": "Trick 'r Treat - Die Nacht der Schrecken",
+      "expectedTmdbId": 23202,
+      "slug": "trick-r-treat-die-nacht-der-schrecken"
+    },
+    {
+      "title": "Bridge of Spies: Der Unterhändler",
+      "expectedTmdbId": 296098,
+      "slug": "bridge-of-spies-der-unterhandler"
+    },
+    {
+      "title": "Tanz der Teufel",
+      "expectedTmdbId": 764,
+      "slug": "tanz-der-teufel"
+    },
+    {
+      "title": "The Hours - Von Ewigkeit zu Ewigkeit",
+      "expectedTmdbId": 590,
+      "slug": "the-hours-von-ewigkeit-zu-ewigkeit"
+    },
+    {
+      "title": "Der Tod kommt zweimal",
+      "expectedTmdbId": 11507,
+      "slug": "der-tod-kommt-zweimal"
+    },
+    {
+      "title": "Digger",
+      "expectedTmdbId": 1248832,
+      "slug": "digger"
+    },
+    {
+      "title": "Sinn und Sinnlichkeit (2026)",
+      "expectedTmdbId": 1503762,
+      "slug": "sinn-und-sinnlichkeit-2026"
+    },
+    {
+      "title": "The Social Reckoning",
+      "expectedTmdbId": 1281331,
+      "slug": "the-social-reckoning"
+    },
+    {
+      "title": "Emil und die Detektive (2026)",
+      "expectedTmdbId": 1426805,
+      "slug": "emil-und-die-detektive-2026"
+    },
+    {
+      "title": "Maspalomas",
+      "expectedTmdbId": 1400214,
+      "slug": "maspalomas"
+    },
+    {
+      "title": "Von Scham und Geld",
+      "expectedTmdbId": 1553591,
+      "slug": "von-scham-und-geld"
+    },
+    {
+      "title": "Manche mögen’s heiß",
+      "expectedTmdbId": 239,
+      "slug": "manche-mogens-heiss"
+    },
+    {
+      "title": "Pressure",
+      "expectedTmdbId": 1318413,
+      "slug": "pressure"
+    },
+    {
+      "title": "Stop! That! Train!",
+      "expectedTmdbId": 1541560,
+      "slug": "stop-that-train"
+    },
+    {
+      "title": "Teenage Sex and Death at Camp Miasma",
+      "expectedTmdbId": 1240889,
+      "slug": "teenage-sex-and-death-at-camp-miasma"
+    },
+    {
+      "title": "Gentle Monster",
+      "expectedTmdbId": 1473148,
+      "slug": "gentle-monster"
+    },
+    {
+      "title": "First Cow",
+      "expectedTmdbId": 558582,
+      "slug": "first-cow"
+    },
+    {
+      "title": "French Connection - Brennpunkt Brooklyn",
+      "expectedTmdbId": 1051,
+      "slug": "french-connection-brennpunkt-brooklyn"
+    },
+    {
+      "title": "Gilda",
+      "expectedTmdbId": 3767,
+      "slug": "gilda"
+    },
+    {
+      "title": "Bad Apples",
+      "expectedTmdbId": 1198654,
+      "slug": "bad-apples"
+    },
+    {
+      "title": "Rattennest",
+      "expectedTmdbId": 18030,
+      "slug": "rattennest"
+    },
+    {
+      "title": "Prom Night - Die Nacht des Schlächters",
+      "expectedTmdbId": 36599,
+      "slug": "prom-night-die-nacht-des-schlachters"
+    },
+    {
+      "title": "Resident Evil (2026)",
+      "expectedTmdbId": 1423191,
+      "slug": "resident-evil-2026"
+    },
+    {
+      "title": "Shaun das Schaf - Spuk im Kürbisfeld",
+      "expectedTmdbId": 1477104,
+      "slug": "shaun-das-schaf-spuk-im-kurbisfeld"
+    },
+    {
+      "title": "Jim Queen",
+      "expectedTmdbId": 1061798,
+      "slug": "jim-queen"
+    },
+    {
+      "title": "Arnie & Barney retten das Wasser",
+      "expectedTmdbId": 1365598,
+      "slug": "arnie-and-barney-retten-das-wasser"
+    },
+    {
+      "title": "Das gewisse Etwas",
+      "expectedTmdbId": 1553672,
+      "slug": "das-gewisse-etwas"
+    },
+    {
+      "title": "Eine Matrosengeschichte",
+      "expectedTmdbId": 1486475,
+      "slug": "eine-matrosengeschichte"
+    },
+    {
+      "title": "Blue Film",
+      "expectedTmdbId": 1398655,
+      "slug": "blue-film"
+    },
+    {
+      "title": "Bearcave",
+      "expectedTmdbId": 1518731,
+      "slug": "bearcave"
+    },
+    {
+      "title": "Iván & Hadoum",
+      "expectedTmdbId": 1514847,
+      "slug": "ivan-and-hadoum"
+    },
+    {
+      "title": "Paris Was a Woman",
+      "expectedTmdbId": 96288,
+      "slug": "paris-was-a-woman"
+    },
+    {
+      "title": "Free at Heart",
+      "expectedTmdbId": 1427540,
+      "slug": "free-at-heart"
+    },
+    {
+      "title": "Fucking Different Generations",
+      "expectedTmdbId": 1658910,
+      "slug": "fucking-different-generations"
+    },
+    {
+      "title": "Die Passion nach G.H.B.",
+      "expectedTmdbId": 1568085,
+      "slug": "die-passion-nach-ghb"
+    },
+    {
+      "title": "On the Sea",
+      "expectedTmdbId": 1507796,
+      "slug": "on-the-sea"
+    },
+    {
+      "title": "Cooking Up Democracy",
+      "expectedTmdbId": 1583832,
+      "slug": "cooking-up-democracy"
+    },
+    {
+      "title": "Skiff",
+      "expectedTmdbId": 1205547,
+      "slug": "skiff"
+    },
+    {
+      "title": "Departures",
+      "expectedTmdbId": 1427653,
+      "slug": "departures"
+    },
+    {
+      "title": "Fantasy",
+      "expectedTmdbId": 1318829,
+      "slug": "fantasy"
+    },
+    {
+      "title": "Body Blow",
+      "expectedTmdbId": 1468013,
+      "slug": "body-blow"
+    },
+    {
+      "title": "Kalter Hund",
+      "expectedTmdbId": 1647008,
+      "slug": "kalter-hund"
+    },
+    {
+      "title": "Materia Prima – New Energy. Old Powers?",
+      "expectedTmdbId": 1635401,
+      "slug": "materia-prima-new-energy-old-powers"
+    },
+    {
+      "title": "The Dating Game (PFF26)",
+      "expectedTmdbId": 1400769,
+      "slug": "the-dating-game-pff26"
+    },
+    {
+      "title": "KitKatClub – Kinks of Berlin (PFF26)",
+      "expectedTmdbId": 1231052,
+      "slug": "kitkatclub-kinks-of-berlin-pff26"
+    },
+    {
+      "title": "Behind The Open Door",
+      "expectedTmdbId": 1460182,
+      "slug": "behind-the-open-door"
+    },
+    {
+      "title": "Autoeroticon (PFF26)",
+      "expectedTmdbId": 1487200,
+      "slug": "autoeroticon-pff26"
+    },
+    {
+      "title": "Mickey & Richard (PFF26)",
+      "expectedTmdbId": 1585036,
+      "slug": "mickey-and-richard-pff26"
+    },
+    {
+      "title": "Uchronia (PFF26)",
+      "expectedTmdbId": 1615764,
+      "slug": "uchronia-pff26"
+    },
+    {
+      "title": "La revolución de las musas (PFF26)",
+      "expectedTmdbId": 1391801,
+      "slug": "la-revolucion-de-las-musas-pff26"
+    },
+    {
+      "title": "A Useful Ghost (PFF26)",
+      "expectedTmdbId": 1364904,
+      "slug": "a-useful-ghost-pff26"
+    },
+    {
+      "title": "The Ballad of Songbirds and Snakes",
+      "expectedTmdbId": 695721,
+      "slug": "the-ballad-of-songbirds-and-snakes"
+    },
+    {
+      "title": "Die Tribute von Panem 2 - Catching Fire",
+      "expectedTmdbId": 101299,
+      "slug": "die-tribute-von-panem-2-catching-fire"
+    },
+    {
+      "title": "Die Tribute von Panem 4 - Mockingjay Teil 2",
+      "expectedTmdbId": 131634,
+      "slug": "die-tribute-von-panem-4-mockingjay-teil-2"
+    },
+    {
+      "title": "Die Tribute von Panem 3 - Mockingjay Teil 1",
+      "expectedTmdbId": 131631,
+      "slug": "die-tribute-von-panem-3-mockingjay-teil-1"
+    },
+    {
+      "title": "Die Tribute von Panem - The Hunger Games",
+      "expectedTmdbId": 70160,
+      "slug": "die-tribute-von-panem-the-hunger-games"
+    },
+    {
+      "title": "Un jeune homme de bonne famille (PFF26)",
+      "expectedTmdbId": 1596222,
+      "slug": "un-jeune-homme-de-bonne-famille-pff26"
+    },
+    {
+      "title": "Frühstück bei Audrey",
+      "expectedTmdbId": 1309396,
+      "slug": "fruhstuck-bei-audrey"
+    },
+    {
+      "title": "Hirten",
+      "expectedTmdbId": 988361,
+      "slug": "hirten"
+    },
+    {
+      "title": "Der Exorzist (Director's Cut)",
+      "expectedTmdbId": 9552,
+      "slug": "der-exorzist-directors-cut"
+    },
+    {
+      "title": "Clue",
+      "expectedTmdbId": 15196,
+      "slug": "clue"
+    },
+    {
+      "title": "Albrecht Weinberg - Es ist immer in meinem Kopf",
+      "expectedTmdbId": 1572551,
+      "slug": "albrecht-weinberg-es-ist-immer-in-meinem-kopf"
+    },
+    {
+      "title": "Die Rechnung ging nicht auf",
+      "expectedTmdbId": 247,
+      "slug": "die-rechnung-ging-nicht-auf"
+    },
+    {
+      "title": "Morgen war Krieg",
+      "expectedTmdbId": 1472919,
+      "slug": "morgen-war-krieg"
+    },
+    {
+      "title": "Beware Boiúna",
+      "expectedTmdbId": 1244523,
+      "slug": "beware-boiuna"
+    },
+    {
+      "title": "Halloween - Die Nacht des Grauens",
+      "expectedTmdbId": 948,
+      "slug": "halloween-die-nacht-des-grauens"
+    },
+    {
+      "title": "A Nice Indian Boy",
+      "expectedTmdbId": 1128614,
+      "slug": "a-nice-indian-boy"
+    },
+    {
+      "title": "Vaterland",
+      "expectedTmdbId": 1437696,
+      "slug": "vaterland"
+    },
+    {
+      "title": "Vom Bauhaus nach Argentinien",
+      "expectedTmdbId": 1336648,
+      "slug": "vom-bauhaus-nach-argentinien"
+    },
+    {
+      "title": "Oasis: Don't Look Back In Anger",
+      "expectedTmdbId": 1447853,
+      "slug": "oasis-dont-look-back-in-anger"
+    },
+    {
+      "title": "Zeugin der Anklage",
+      "expectedTmdbId": 37257,
+      "slug": "zeugin-der-anklage"
+    },
+    {
+      "title": "Das verflixte 7. Jahr",
+      "expectedTmdbId": 10653,
+      "slug": "das-verflixte-7-jahr"
+    },
+    {
+      "title": "Eine auswärtige Affäre",
+      "expectedTmdbId": 61650,
+      "slug": "eine-auswartige-affare"
+    },
+    {
+      "title": "Die Blutgräfin",
+      "expectedTmdbId": 1251608,
+      "slug": "die-blutgrafin"
+    },
+    {
+      "title": "Die Liebenden von Pont-Neuf",
+      "expectedTmdbId": 2767,
+      "slug": "die-liebenden-von-pont-neuf"
+    },
+    {
+      "title": "Herbstgeschichte",
+      "expectedTmdbId": 10239,
+      "slug": "herbstgeschichte"
+    },
+    {
+      "title": "Nine to Five",
+      "expectedTmdbId": 19494,
+      "slug": "nine-to-five"
+    },
+    {
+      "title": "Kusama: Infinity",
+      "expectedTmdbId": 490794,
+      "slug": "kusama-infinity"
+    },
+    {
+      "title": "Magnolien aus Stahl",
+      "expectedTmdbId": 10860,
+      "slug": "magnolien-aus-stahl"
+    },
+    {
+      "title": "Shrek - Der tollkühne Held",
+      "expectedTmdbId": 808,
+      "slug": "shrek-der-tollkuhne-held"
+    },
+    {
+      "title": "Und es war Sommer - Dieter Thomas Kuhn & Band",
+      "expectedTmdbId": 1702737,
+      "slug": "und-es-war-sommer-dieter-thomas-kuhn-and-band"
+    },
+    {
+      "title": "Billie",
+      "expectedTmdbId": 1544034,
+      "slug": "billie"
+    },
+    {
+      "title": "That's Why The Lady Is A Champ",
+      "expectedTmdbId": 1287322,
+      "slug": "thats-why-the-lady-is-a-champ"
+    },
+    {
+      "title": "Diamanti",
+      "expectedTmdbId": 1299046,
+      "slug": "diamanti"
+    },
+    {
+      "title": "Für immer 16",
+      "expectedTmdbId": 1700885,
+      "slug": "fur-immer-16"
+    },
+    {
+      "title": "Recluse (FFF26)",
+      "expectedTmdbId": 1504899,
+      "slug": "recluse-fff26"
+    },
+    {
+      "title": "Der Heimatlose",
+      "expectedTmdbId": 1476466,
+      "slug": "der-heimatlose"
+    },
+    {
+      "title": "Blades of the Guardians (FFF26)",
+      "expectedTmdbId": 1305781,
+      "slug": "blades-of-the-guardians-fff26"
+    },
+    {
+      "title": "Leviticus (FFF26)",
+      "expectedTmdbId": 1564614,
+      "slug": "leviticus-fff26"
+    }
+  ]
+}

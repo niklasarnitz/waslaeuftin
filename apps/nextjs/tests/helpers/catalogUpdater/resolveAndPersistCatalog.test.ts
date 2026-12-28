@@ -751,6 +751,82 @@ describe("resolveAndPersistCatalog", () => {
     );
   });
 
+  test("shares a verified posterless Cinfinity film only with identical evidence and keeps venue approvals local", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const first = {
+      cinemaId: 10,
+      provider: "Cinfinity",
+      providerFilmId: "film-a",
+      movieName: "Avengers: Doomsday",
+      evidence: { runtimeMinutes: 150 },
+      dateTime: new Date("2099-12-01T18:00:00Z"),
+    };
+    acceptedCandidate = {
+      tmdbMovieId: 1003596,
+      title: first.movieName,
+      posterPath: null,
+      confidence: 0.95,
+    };
+    storedTmdbMetadataIds.add(1003596);
+    await resolveAndPersistCatalog([{ movies: [], showings: [first] }]);
+    const donor = storedShowings[0]!;
+    Object.assign(donor.matchEvaluation!, { approvedFallbackMovieId: 99 });
+    // New searches abstain, so only a valid cached decision can match.
+    acceptedCandidate = null;
+    const result = await resolveAndPersistCatalog([
+      {
+        movies: [],
+        showings: [
+          { ...first, cinemaId: 11 },
+          first,
+          { ...first, cinemaId: 12, evidence: { runtimeMinutes: 92 } },
+          { ...first, cinemaId: 13, providerFilmId: "film-b" },
+          { ...first, cinemaId: 14, provider: "KinoHeld" },
+          { ...first, cinemaId: 15, movieName: "Avengers: Endgame" },
+        ],
+      },
+    ]);
+    expect(result.tmdbMatched).toBe(2);
+    const recipient = storedShowings.find((row) => row.cinemaId === 11)!;
+    expect(recipient.movieId).toBe(donor.movieId);
+    expect(recipient.matchEvaluatedAt).toEqual(donor.matchEvaluatedAt);
+    expect(recipient.matchEvaluation).not.toHaveProperty(
+      "approvedFallbackMovieId",
+    );
+    expect(
+      storedShowings.filter((row) => row.movieId === donor.movieId),
+    ).toHaveLength(2);
+  });
+
+  test("conflicting Cinfinity decisions cannot seed another cinema", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const showings = [10, 11, 12].map((cinemaId) => ({
+      cinemaId,
+      movieName: "Sabrina",
+      provider: "Cinfinity",
+      providerFilmId: "same",
+      dateTime: new Date("2099-12-01T18:00:00Z"),
+    }));
+    for (const [index, tmdbMovieId] of [6620, 11860].entries()) {
+      storedTmdbMetadataIds.add(tmdbMovieId);
+      acceptedCandidate = {
+        tmdbMovieId,
+        title: "Sabrina",
+        posterPath: null,
+        confidence: 0.91,
+      };
+      await resolveAndPersistCatalog([
+        { movies: [], showings: [showings[index]!] },
+      ]);
+    }
+    acceptedCandidate = null;
+    const result = await resolveAndPersistCatalog([{ movies: [], showings }]);
+    expect(result.tmdbUnmatched).toBe(1);
+    expect(new Set(storedShowings.map((row) => row.movieId)).size).toBe(3);
+  });
+
   test.each([
     {
       name: "fresh positive",

@@ -1,8 +1,40 @@
 import { unstable_cache } from "next/cache";
 
+import type { MatchingDashboardProps } from "@waslaeuftin/app/admin/_components/MatchingDashboard";
 import type { ProviderUpdateRun } from "@waslaeuftin/db";
+import { adminMatchingQuery } from "@waslaeuftin/app/admin/_components/matchingData";
 import { db } from "@waslaeuftin/db/client";
 import { providerFetchers } from "@waslaeuftin/helpers/catalogUpdater/providerFetchers";
+
+let matchingPending: Promise<MatchingDashboardProps> | undefined;
+
+// Authentication is enforced by the page before mounting the dashboard. Share
+// concurrent misses, and constrain this aggregate to a read-only transaction.
+export const getAdminMatching = unstable_cache(
+  () => {
+    matchingPending ??= (async () => {
+      const asOf = new Date();
+      const query = await adminMatchingQuery(
+        asOf,
+        providerFetchers.map(({ name }) => name),
+      );
+      const providers = await db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+          await tx.$executeRaw`SET LOCAL statement_timeout = '15s'`;
+          return tx.$queryRaw<MatchingDashboardProps["providers"]>(query);
+        },
+        { timeout: 20_000 },
+      );
+      return { asOf: asOf.toISOString(), providers };
+    })().finally(() => {
+      matchingPending = undefined;
+    });
+    return matchingPending;
+  },
+  ["admin-matching-v1"],
+  { revalidate: 900 },
+);
 
 let showingCountPending:
   Promise<{ count: number; countedAt: string }> | undefined;

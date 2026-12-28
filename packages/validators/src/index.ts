@@ -178,8 +178,14 @@ export const ProviderShowingSchema = z.object({
 
 export const MovieIdentityEvidenceSchema = z.object({
   tmdbId: z.number().int().positive().optional(),
+  // A provider-verified film detail page, never a booking or venue URL.
+  filmPageUrl: z.url().optional(),
   productionYear: z.number().int().min(1800).max(2100).optional(),
   germanTheatricalReleaseDate: z.iso.date().optional(),
+  // Provider dates may refer to a festival, television or home release.
+  catalogReleaseDate: z.iso.date().optional(),
+  cast: z.array(z.string().trim().min(1)).optional(),
+  writers: z.array(z.string().trim().min(1)).optional(),
   originalTitle: z.string().trim().min(1).optional(),
   director: z.string().trim().min(1).optional(),
   // Alternative complete credit claims from explicitly linked film sources,

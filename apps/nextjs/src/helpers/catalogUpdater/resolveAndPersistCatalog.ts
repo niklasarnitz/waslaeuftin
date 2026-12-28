@@ -55,6 +55,19 @@ const sourceKeyFor = (source: RawProviderMovie) =>
     ...(source.evidence?.officialTitleAliases?.length
       ? [source.evidence.officialTitleAliases]
       : []),
+    ...(source.evidence?.cast ||
+    source.evidence?.writers ||
+    source.evidence?.filmPageUrl ||
+    source.evidence?.catalogReleaseDate
+      ? [
+          {
+            filmPageUrl: source.evidence.filmPageUrl,
+            cast: source.evidence.cast,
+            writers: source.evidence.writers,
+            date: source.evidence.catalogReleaseDate,
+          },
+        ]
+      : []),
   ]);
 
 type CreateResolvedMovieParams = Pick<
@@ -295,6 +308,40 @@ export const resolveAndPersistCatalog = async (
     cachedSources.set(key, { ...decision, movie: decision.movie });
   }
 
+  // Cinfinity's GraphQL Movie ID spans venues. Other feeds may use local
+  // numbers. Share only fresh decisions among identical inputs in this batch;
+  // a venue's own decision (including an expired negative) always wins.
+  const cinfinityGroups = new Map<string, string[]>();
+  for (const [key, source] of sources) {
+    if (source.provider !== "Cinfinity" || !source.providerFilmId?.trim())
+      continue;
+    const film = JSON.stringify([
+      source.providerFilmId,
+      source.name,
+      source.evidence,
+    ]);
+    const group = cinfinityGroups.get(film) ?? [];
+    group.push(key);
+    cinfinityGroups.set(film, group);
+  }
+  for (const group of cinfinityGroups.values()) {
+    if (group.length < 2) continue;
+    const known = group.filter((key) => confirmedSources.has(key));
+    const cached = known[0] && cachedSources.get(known[0]);
+    if (
+      !cached ||
+      !cached.evaluation.acceptedCandidate ||
+      known.some((key) => cachedSources.get(key)?.movie.id !== cached.movie.id)
+    )
+      continue;
+    // Permission to promote a fallback belongs to one cinema, never the film.
+    const { approvedFallbackMovieId: _approval, ...evaluation } =
+      cached.evaluation;
+    for (const key of group)
+      if (!confirmedSources.has(key))
+        cachedSources.set(key, { ...cached, evaluation });
+  }
+
   console.info(
     `[Resolver] Loaded ${dbMovies.length} existing movies from database`,
     {
@@ -394,9 +441,7 @@ export const resolveAndPersistCatalog = async (
     const cached = cachedSources.get(sourceKey);
     if (
       cached &&
-      (cached.evaluation.acceptedCandidate
-        ? cached.movie.coverUrl
-        : !progress?.retryUnmatched)
+      (cached.evaluation.acceptedCandidate || !progress?.retryUnmatched)
     ) {
       const resolved = createResolvedMovie(cached.movie);
       resolutionBySourceKey.set(sourceKey, resolved);

@@ -146,6 +146,12 @@ provider; confirmed identities merge by TMDB ID. Remakes without enough evidence
 unnamed Sneaks and multi-film programmes do not receive a guessed film identity.
 Sneak and language tags remain separate from the raw display title.
 
+Within a Cinfinity batch, a cinema with no prior decision can reuse another
+cinema's fresh match for the same GraphQL movie ID, raw title and evidence.
+Disagreement blocks reuse. The original expiry stays in effect, and approval
+to change an existing showing never transfers. Artwork is optional: the matcher
+scores and accepts films independently of posters. Cover sync can fill gaps later.
+
 Source decisions retain their matcher version, candidates, rejection evidence and
 evaluation time. Positive decisions expire after seven days, abstentions after
 one day; cache reuse does not renew either deadline. Version, confidence threshold
@@ -154,8 +160,16 @@ Runtime evidence allows a five-minute difference; different cuts can therefore
 abstain rather than receive an unsafe identity.
 
 Explicit installments and named subtitles constrain every scoring path,
-including structured original-title evidence. Shortened titles help retrieval,
-but accepting an omitted subtitle requires an authoritative complete alias.
+including structured original-title evidence. The matcher accepts a trailing
+`- Der Film` as marketing only if the full base title, director and runtime
+agree. Screening labels and named accompanying shorts stay in the showing tags.
+Keep words such as `English` in titles unless marked as language metadata.
+Known concert and retrospective labels require a full title match after
+cleanup. The matcher checks director credits for possessive live-orchestra
+titles and verifies the two reviewed Cinema! Italia! translations against
+the original title, release year, director and runtime. An English lookup for
+unresolved retrospectives can only add a title for the same TMDB ID.
+
 Default imports check source slots under a cinema-row transaction lock. Identity
 changes are held and logged, not inserted as duplicate screenings or silently
 remapped; distinct established provider film IDs can still share a title/time.
@@ -171,9 +185,14 @@ separate review; importing a new decision is not a blanket historical repair.
 Run these read-only diagnostics from `apps/nextjs` with the root `.env` configured:
 
 ```bash
+bun run with-env -- bun scripts/diagnose-recurring-unmatched-movies.ts --limit 50
 bun run with-env -- bun scripts/update-movies/evaluate-labelled-titles.ts tests/fixtures/heldOutMovieLabels.json ../../.amp/in/artifacts/held-out-matcher-results.json
 bun run with-env -- bun scripts/update-movies/plan-showing-repairs.ts ../../.amp/in/artifacts/catalog-review-queue.json ../../.amp/in/artifacts/showing-repair-dry-run.json 400
 ```
+
+The recurring-title report ranks unmatched titles with at least two listed
+future showings. It groups trimmed names case-insensitively across movie IDs
+for investigation only. It includes the IDs, cinema counts and stored reasons.
 
 The repair planner accepts an audit queue shaped as
 `{ "reviews": [{ "movieId": 123, "flags": ["ambiguous-stored-title"] }] }`.
@@ -188,6 +207,49 @@ evaluation. Only raw titles are evaluated; its target metadata is not treated as
 provider evidence. The initial live result was 12 correct accepts, zero wrong
 accepts and eight abstentions (three intentional, five unresolved presentation
 labels). This small, selected sample is not a whole-catalog accuracy estimate.
+
+Run `bun test --isolate tests/helpers/tmdb/movieMatchingBenchmark.test.ts`
+from `apps/nextjs` to compare matcher changes offline. Alongside the original
+20 cases, a separate 20-case sample uses raw Berlin and Munich listings for
+December 28, 2026, labelled against TMDB before evaluation.
+
+`winterMovieLabels.json` adds 100 distinct raw listings from nine German regions
+on December 28 and 31, 2026 and January 3, 2027. Each case records its schedule
+URL key and showing ID. Labels were assigned before scoring from German TMDB
+search results, including searches for the film without event text. Candidate
+dates contain only the displayed year. A null label means multiple films fit
+the listing, even after considering any explicit year. None of the 130 candidate
+IDs appear in the first two sets.
+
+All three sets now inform matcher rules. `blindMovieLabels.json` adds 20
+independently labelled cases with no shared candidate IDs. Keep this fourth set
+out of rule development. The first run used the frozen version 17 matcher.
+Each set uses a fixed candidate pool and
+uniform popularity. The mock TMDB endpoints supply selected credits, runtimes,
+localized titles and aliases only when requested. The benchmark also removes
+each identifiable film in turn and requires abstention instead of a substitute.
+Any miss, wrong match or substitution fails the test. This measures offline
+scoring and abstention, not live search coverage or production accuracy.
+
+Run all 500 live cases from `apps/nextjs` with a valid `TMDB_API_KEY`:
+
+```bash
+bun run with-env -- bun scripts/update-movies/evaluate-labelled-titles.ts --all ../../.amp/in/artifacts/tmdb-live-500.json
+```
+
+This adds 340 distinct titles from Yorck's film pages to the four sets above.
+Yorck's native TMDB IDs serve as labels only. The matcher gets no IDs, years
+or credits from the provider. A provider can identify a specific screening
+even when the title alone is ambiguous. Such abstentions count as misses.
+Pass a single JSON fixture in place of `--all` to run that set alone.
+`retrievalRecall` counts searched positive cases where any search returned
+the target ID before filtering. `retrievedButNotMatched` counts targets found
+but not selected. Skipped searches and request errors are reported separately.
+
+The authenticated `/admin` page shows unmatched records and stored reasons by
+provider for the next 28 days. It compares the latest decision per showing by
+evaluation week. Re-evaluation overwrites earlier decisions, so a change in
+rejection rate warrants investigation rather than proving a regression.
 
 ## Verification
 

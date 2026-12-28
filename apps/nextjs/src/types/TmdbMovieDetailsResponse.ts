@@ -52,6 +52,7 @@ export type TmdbMovieDetailsResponse = {
     crew: Array<{
       id: number;
       name: string;
+      original_name?: string;
       job: string;
       department: string;
       profile_path?: string | null;
@@ -68,6 +69,9 @@ export type TmdbMovieDetailsResponse = {
       type: string;
       official: boolean;
     }>;
+  };
+  translations?: {
+    translations: Array<{ data: { runtime?: number | null } }>;
   };
   release_dates?: {
     results: Array<{

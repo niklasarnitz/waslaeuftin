@@ -33,6 +33,12 @@ const client = (fixture = yorckFixture()) => {
 
 test("native IDs win identity conflicts, preserve same-title films, filter venues and dedupe specials", async () => {
   const fixture = yorckFixture();
+  Object.assign(fixture.details[0]!.film.fields, {
+    cast: "First Actor, Second Actor, ",
+    releaseDate: "2026-03-19",
+    trailer1YouTubeId: "not a video ID",
+    trailer2YouTubeId: "71LjZ7dB9sM",
+  });
   fixture.api.value.push(fixture.api.value[0]!);
   const { request, calls } = client(fixture);
   const catalog = await getYorckMovies(42, config, request);
@@ -61,6 +67,10 @@ test("native IDs win identity conflicts, preserve same-title films, filter venue
     tmdbId: 100,
     originalTitle: "Project Hail Mary",
     director: "Fixture Director",
+    cast: ["First Actor", "Second Actor"],
+    writers: ["Fixture Writer"],
+    catalogReleaseDate: "2026-03-19",
+    youtubeTrailerIds: ["71LjZ7dB9sM"],
     productionYear: 2026,
     runtimeMinutes: 120,
   });
@@ -245,8 +255,26 @@ test.each([
   ).rejects.toThrow("Yorck:");
 });
 
+test("a validated detail link supplies a search hint without an ID or original title", async () => {
+  const fixture = yorckFixture();
+  Object.assign(fixture.details[0]!.film.fields, {
+    tmdbId: 0,
+    originalTitle: "",
+    cast: "Ana Li, Bo Young, Cam West, Dean Long, Elle Ray",
+  });
+  const catalog = await getYorckMovies(42, config, client(fixture).request);
+  expect(catalog.showings[0]!.evidence?.filmPageUrl).toBe(
+    "https://www.yorck.de/filme/der-astronaut",
+  );
+});
+
 test("missing optional rich evidence is not fabricated", async () => {
   const fixture = yorckFixture();
+  Object.assign(fixture.details[0]!.film.fields, {
+    cast: "",
+    writer: "",
+    releaseDate: "2026-02-31",
+  });
   fixture.details[0]!.film.fields.originalTitle = "";
   fixture.details[0]!.film.fields.director = "";
   fixture.details[0]!.film.fields.year = 0;
@@ -260,6 +288,8 @@ test("missing optional rich evidence is not fabricated", async () => {
     tmdbId: undefined,
     originalTitle: undefined,
     director: undefined,
+    cast: undefined,
+    writers: undefined,
     productionYear: undefined,
     runtimeMinutes: undefined,
   });

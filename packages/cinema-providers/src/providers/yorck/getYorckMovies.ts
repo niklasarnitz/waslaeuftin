@@ -25,6 +25,11 @@ const record = (value: unknown): RecordValue => {
 };
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
+const creditNames = (value: unknown) =>
+  text(value)
+    ?.split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
 const requiredText = (value: unknown): string =>
   text(value) ?? fail("missing text field");
 const array = (value: unknown): unknown[] =>
@@ -249,16 +254,35 @@ export const getYorckMovies = async (
     const slug = requiredText(listing.slug);
     const sourceUrl = `${ORIGIN}/filme/${slug}`;
     const movie = await getFilm(slug, providerFilmId);
+    const tmdbId = positiveInteger(movie.tmdbId);
+    const originalTitle = text(movie.originalTitle);
+    const cast = creditNames(movie.cast);
     const year = positiveInteger(movie.year);
+    const releaseDate = text(movie.releaseDate);
+    const youtubeTrailerIds = [movie.trailer1YouTubeId, movie.trailer2YouTubeId]
+      .map(text)
+      .filter((id): id is string => !!id && /^[\w-]{11}$/.test(id));
     movies.push({
       cinemaId,
       name: requiredText(movie.title),
       provider: "Yorck",
       providerFilmId,
       evidence: {
-        tmdbId: positiveInteger(movie.tmdbId),
-        originalTitle: text(movie.originalTitle),
+        // Keep the existing source key when a page hint cannot be used.
+        ...(!tmdbId && !originalTitle && cast?.length
+          ? { filmPageUrl: sourceUrl }
+          : {}),
+        tmdbId,
+        originalTitle,
         director: text(movie.director),
+        cast,
+        writers: creditNames(movie.writer),
+        ...(releaseDate && moment.utc(releaseDate, "YYYY-MM-DD", true).isValid()
+          ? { catalogReleaseDate: releaseDate }
+          : {}),
+        ...(youtubeTrailerIds.length
+          ? { youtubeTrailerIds: [...new Set(youtubeTrailerIds)] }
+          : {}),
         productionYear: year && year >= 1800 && year <= 2100 ? year : undefined,
         runtimeMinutes:
           positiveInteger(movie.runtime) ?? positiveInteger(listing.runtime),
@@ -285,6 +309,7 @@ export const getYorckMovies = async (
           "tagline",
           "mainLabel",
           "trailer1YouTubeId",
+          "trailer2YouTubeId",
           "airtableUpdated",
         ]),
         sourceUrl,

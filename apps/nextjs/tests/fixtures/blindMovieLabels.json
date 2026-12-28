@@ -1,0 +1,449 @@
+{
+  "capturedAt": "2026-12-27",
+  "caseCount": 20,
+  "identityLevel": "TMDB movie identity, not screening date or cut-specific edition",
+  "independence": {
+    "selection": "Fresh holdout selected from real rawMovieName strings in the retained public schedule snapshots. Only rawMovieName, showing ID, dateTime and isListed were inspected for the selected occurrences; stored movie identities and matcher outputs were not used.",
+    "labeling": "Independent public German TMDB movie searches and movie detail pages read on 2026-12-27. English detail pages additionally verify the two translated Forman & Friends titles. No matcher implementation was read or executed.",
+    "exclusionFiles": [
+      "apps/nextjs/tests/fixtures/heldOutMovieLabels.json",
+      "apps/nextjs/tests/fixtures/decemberMovieLabels.ts",
+      "apps/nextjs/tests/fixtures/winterMovieLabels.json"
+    ],
+    "exclusion": "No showing ID, labeled TMDB ID, candidate TMDB ID, raw title, candidate title or original title overlaps the three earlier sets. Title checks ignore case, punctuation and Unicode combining marks.",
+    "freeze": "Labels and candidates fixed before any matcher evaluation; no predictions are included."
+  },
+  "evidenceSemantics": {
+    "title": "Exact schedule rawMovieName, including presentation prefixes, punctuation and case.",
+    "release_date": "Primary datePublished from the TMDB movie detail page JSON-LD, not the localized search-result date, screening date or re-release year. Empty string means no primary date was published.",
+    "null": "The title, including its presentation context, does not select one movie identity among independently verified competing candidates. A screening in 2026 does not by itself distinguish a new film from a repertory screening.",
+    "candidateScope": "A frozen relevant candidate pool, not a claim that every TMDB search result is included.",
+    "limitations": "Public metadata and future schedules may change. These are title-only identity labels, not independent confirmation that a cinema will screen a particular edition. Genre, popularity, stored catalog identities and screening year were not used to break same-title ambiguity."
+  },
+  "sources": {
+    "berlin-2026-12-28": "https://waslaeuft.in/api/homepage?lat=52.52&lng=13.405&radiusKm=50&date=2026-12-28",
+    "munich-2026-12-28": "https://waslaeuft.in/api/homepage?lat=48.137&lng=11.575&radiusKm=50&date=2026-12-28",
+    "berlin-2027-01-03": "https://waslaeuft.in/api/homepage?lat=52.52&lng=13.405&radiusKm=50&date=2027-01-03"
+  },
+  "sourceSnapshots": {
+    "berlin-2026-12-28": {
+      "path": ".amp/in/orb-backup/berlin.json",
+      "generatedAt": "2026-12-27T16:32:38.364Z",
+      "sha256": "66f5fb59de4e3e505134c2c824e03649f5dca7e73bd836b9743755b0e65c75e3"
+    },
+    "munich-2026-12-28": {
+      "path": ".amp/in/orb-backup/munich.json",
+      "generatedAt": "2026-12-27T16:32:58.465Z",
+      "sha256": "82843d1c11fe08ef6c29326c3b23a24e33b0e7b4cd273a3000602ebda6ff4b94"
+    },
+    "berlin-2027-01-03": {
+      "path": ".amp/in/orb-backup/berlin3.json",
+      "generatedAt": "2026-12-27T16:43:02.443Z",
+      "sha256": "57f3d7bf86ba3126594c55bd87c67e106b63d75c283c45d1f60720660f5ab799"
+    }
+  },
+  "cases": [
+    {
+      "title": "BEST OF RAUSCH: PILLION",
+      "showingId": 82163578,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": null,
+      "stratum": "ambiguous",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Pillion&language=de-DE"
+      ],
+      "competingCandidateIds": [1287141, 1216180],
+      "justification": "Pillion names films by Harry Lighton (2025) and Keith Evans (1979). BEST OF RAUSCH is a programme prefix, not a director or year identifying either film."
+    },
+    {
+      "title": "Papayas große Reise",
+      "showingId": 83671224,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1534205,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Papayas%20gro%C3%9Fe%20Reise&language=de-DE"
+      ],
+      "justification": "Exact German film title; detail page identifies original title Papaya, directed by Priscilla Kellen."
+    },
+    {
+      "title": "Primetime",
+      "showingId": 83630894,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": null,
+      "stratum": "ambiguous",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Primetime&language=de-DE"
+      ],
+      "competingCandidateIds": [1375441, 1204847],
+      "justification": "Exact title shared by films directed by Lance Oppenheim (2026) and Corey Brandon-Lee James (2021); no director or film year is supplied."
+    },
+    {
+      "title": "Die Tigerentenbande - Der Film",
+      "showingId": 83709269,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 734812,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Die%20Tigerentenbande%20-%20Der%20Film&language=de-DE"
+      ],
+      "justification": "Exact film title, including Der Film; primary detail date is 2011-03-10, not the schedule year."
+    },
+    {
+      "title": "I Love Boosters",
+      "showingId": 83709271,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1227877,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=I%20Love%20Boosters&language=de-DE"
+      ],
+      "justification": "Exact title; independently verified detail page identifies the Boots Riley film."
+    },
+    {
+      "title": "unholy night",
+      "showingId": 83709256,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": null,
+      "stratum": "ambiguous",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Unholy%20Night&language=de-DE"
+      ],
+      "competingCandidateIds": [1629109, 513062, 1255843],
+      "justification": "Exact case-insensitive title identifies multiple films. Detail pages distinguish Michael Gabriele's 2026 film, the 2019 anthology and Derek Presley's separately listed film. The latter has no primary detail date; its search-result year is not substituted."
+    },
+    {
+      "title": "Whalefall",
+      "showingId": 83709270,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1255833,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Whalefall&language=de-DE"
+      ],
+      "justification": "Exact one-word title identifies the Brian Duffield film; other returned films have the different two-word title Whale Fall."
+    },
+    {
+      "title": "Minotaurus",
+      "showingId": 83933456,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": null,
+      "stratum": "ambiguous",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Minotaurus&language=de-DE"
+      ],
+      "competingCandidateIds": [848700, 18870],
+      "justification": "The German title belongs both to Minotaure (2026) and Minotaur (2006). No original title, director or film year distinguishes them in the raw input."
+    },
+    {
+      "title": "LEICA - EIN JAHRHUNDERT IN BILDERN",
+      "showingId": 82172000,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1689091,
+      "stratum": "challenging",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=LEICA%20Ein%20Jahrhundert%20in%20Bildern&language=de-DE"
+      ],
+      "justification": "All-caps listing and hyphen correspond to the German detail title with an en dash; original title Leica – A Century of Vision."
+    },
+    {
+      "title": "Adams Acht",
+      "showingId": 81482875,
+      "source": "berlin-2026-12-28",
+      "expectedTmdbId": 1564324,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Adams%20Acht&language=de-DE"
+      ],
+      "justification": "Exact title; detail page identifies Hannu Salonen's film."
+    },
+    {
+      "title": "Eternity",
+      "showingId": 83729415,
+      "source": "munich-2026-12-28",
+      "expectedTmdbId": null,
+      "stratum": "ambiguous",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Eternity&language=de-DE"
+      ],
+      "competingCandidateIds": [1259102, 382501],
+      "justification": "Exact German display title shared by David Freyne's 2025 film and Trần Anh Hùng's Éternité (2016). The bare title supplies no disambiguating evidence; these are two verified competitors, not an exhaustive homonym list."
+    },
+    {
+      "title": "Holy Wood Dust",
+      "showingId": 80982779,
+      "source": "munich-2026-12-28",
+      "expectedTmdbId": 1625362,
+      "stratum": "challenging",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Holy%20Wood%20Dust&language=de-DE"
+      ],
+      "justification": "Raw input is the exact original title; German display title adds Das Leben der heiligen Bäume."
+    },
+    {
+      "title": "So klingt das Leben",
+      "showingId": 83941373,
+      "source": "munich-2026-12-28",
+      "expectedTmdbId": 1437873,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=So%20klingt%20das%20Leben&language=de-DE"
+      ],
+      "justification": "Exact German title of Rondallas; primary detail date is 2025-12-16."
+    },
+    {
+      "title": "Forman & Friends: The Firemen’s Ball",
+      "showingId": 83835504,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 38442,
+      "stratum": "challenging",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=The%20Firemen%E2%80%99s%20Ball&language=de-DE",
+        "https://www.themoviedb.org/movie/38442?language=en-US"
+      ],
+      "justification": "English detail title is The Firemen's Ball, directed by Miloš Forman, matching both film title and named retrospective. German title Der Feuerwehrball, original Hoří, má panenko. The primary date is 1967-12-15, not the localized 1968 search date. The 1949 Firemen's Ball is retained as a distractor."
+    },
+    {
+      "title": "Forman & Friends: When the Cat Comes",
+      "showingId": 83835498,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 47852,
+      "stratum": "challenging",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=When%20the%20Cat%20Comes&language=de-DE",
+        "https://www.themoviedb.org/movie/47852?language=en-US"
+      ],
+      "justification": "After the retrospective prefix, exact English detail title When the Cat Comes identifies Wenn der Kater kommt / Až přijde kocour. The primary release is 1963-09-20; the search result's 1990 localized date is not the original release."
+    },
+    {
+      "title": "MULHOLLAND DRIVE (RE: 2017)",
+      "showingId": 81183029,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 1018,
+      "stratum": "challenging",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Mulholland%20Drive&language=de-DE"
+      ],
+      "justification": "Original title Mulholland Drive identifies David Lynch's 2001 film. RE: 2017 explicitly describes a re-release presentation, not a new 2017 movie identity."
+    },
+    {
+      "title": "FINDING VIVIAN MAIER",
+      "showingId": 83928280,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 169607,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Finding%20Vivian%20Maier&language=de-DE"
+      ],
+      "justification": "Exact title ignoring capitalization; detail page identifies the John Maloof and Charlie Siskel documentary."
+    },
+    {
+      "title": "Identitti",
+      "showingId": 83639158,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 1466007,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Identitti&language=de-DE"
+      ],
+      "justification": "Exact distinctive title, independently verified as Randa Chahoud's film, not the differently spelled Identität results."
+    },
+    {
+      "title": "Das geträumte Abenteuer",
+      "showingId": 83713483,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 1013822,
+      "stratum": "ordinary",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Das%20getr%C3%A4umte%20Abenteuer&language=de-DE"
+      ],
+      "justification": "Exact title; detail page identifies Valeska Grisebach's film and primary date 2026-07-15, rather than the localized search date in October."
+    },
+    {
+      "title": "SENIORENKINO: Pappa ante portas",
+      "showingId": 82852084,
+      "source": "berlin-2027-01-03",
+      "expectedTmdbId": 4695,
+      "stratum": "challenging",
+      "sourceUrls": [
+        "https://www.themoviedb.org/search/movie?query=Pappa%20ante%20portas&language=de-DE"
+      ],
+      "justification": "SENIORENKINO describes the screening programme; the remaining title exactly identifies Pappa ante Portas (1991), directed by Loriot."
+    }
+  ],
+  "candidates": [
+    {
+      "id": 1287141,
+      "title": "Pillion",
+      "original_title": "Pillion",
+      "release_date": "2025-11-28"
+    },
+    {
+      "id": 1216180,
+      "title": "Pillion",
+      "original_title": "Pillion",
+      "release_date": "1979-01-01"
+    },
+    {
+      "id": 1534205,
+      "title": "Papayas große Reise",
+      "original_title": "Papaya",
+      "release_date": "2026-09-24"
+    },
+    {
+      "id": 1375441,
+      "title": "Primetime",
+      "original_title": "Primetime",
+      "release_date": "2026-09-23"
+    },
+    {
+      "id": 1204847,
+      "title": "Primetime",
+      "original_title": "Primetime",
+      "release_date": "2021-06-12"
+    },
+    {
+      "id": 734812,
+      "title": "Die Tigerentenbande - Der Film",
+      "original_title": "Die Tigerentenbande - Der Film",
+      "release_date": "2011-03-10"
+    },
+    {
+      "id": 1227877,
+      "title": "I Love Boosters",
+      "original_title": "I Love Boosters",
+      "release_date": "2026-05-21"
+    },
+    {
+      "id": 1629109,
+      "title": "Unholy Night",
+      "original_title": "Unholy Night",
+      "release_date": "2026-12-03"
+    },
+    {
+      "id": 513062,
+      "title": "Unholy Night",
+      "original_title": "Unholy Night",
+      "release_date": "2019-11-01"
+    },
+    {
+      "id": 1255843,
+      "title": "Unholy Night",
+      "original_title": "Unholy Night",
+      "release_date": ""
+    },
+    {
+      "id": 1255833,
+      "title": "Whalefall",
+      "original_title": "Whalefall",
+      "release_date": "2026-10-14"
+    },
+    {
+      "id": 848700,
+      "title": "Minotaurus",
+      "original_title": "Minotaure",
+      "release_date": "2026-10-14"
+    },
+    {
+      "id": 18870,
+      "title": "Minotaurus",
+      "original_title": "Minotaur",
+      "release_date": "2006-03-11"
+    },
+    {
+      "id": 1689091,
+      "title": "LEICA – Ein Jahrhundert in Bildern",
+      "original_title": "Leica – A Century of Vision",
+      "release_date": "2026-11-12"
+    },
+    {
+      "id": 1564324,
+      "title": "Adams Acht",
+      "original_title": "Adams Acht",
+      "release_date": "2026-09-17"
+    },
+    {
+      "id": 1259102,
+      "title": "Eternity",
+      "original_title": "Eternity",
+      "release_date": "2025-11-10"
+    },
+    {
+      "id": 382501,
+      "title": "Eternity",
+      "original_title": "Éternité",
+      "release_date": "2016-09-07"
+    },
+    {
+      "id": 1625362,
+      "title": "Holy Wood Dust - Das Leben der heiligen Bäume",
+      "original_title": "Holy Wood Dust",
+      "release_date": "2026-11-23"
+    },
+    {
+      "id": 1437873,
+      "title": "So klingt das Leben",
+      "original_title": "Rondallas",
+      "release_date": "2025-12-16"
+    },
+    {
+      "id": 38442,
+      "title": "Der Feuerwehrball",
+      "original_title": "Hoří, má panenko",
+      "release_date": "1967-12-15"
+    },
+    {
+      "id": 381807,
+      "title": "Firemen's Ball",
+      "original_title": "Le Bal des pompiers",
+      "release_date": "1949-03-13"
+    },
+    {
+      "id": 47852,
+      "title": "Wenn der Kater kommt",
+      "original_title": "Až přijde kocour",
+      "release_date": "1963-09-20"
+    },
+    {
+      "id": 1018,
+      "title": "Mulholland Drive - Straße der Finsternis",
+      "original_title": "Mulholland Drive",
+      "release_date": "2001-06-06"
+    },
+    {
+      "id": 169607,
+      "title": "Finding Vivian Maier",
+      "original_title": "Finding Vivian Maier",
+      "release_date": "2014-03-21"
+    },
+    {
+      "id": 1466007,
+      "title": "Identitti",
+      "original_title": "Identitti",
+      "release_date": "2026-11-12"
+    },
+    {
+      "id": 1013822,
+      "title": "Das geträumte Abenteuer",
+      "original_title": "Das geträumte Abenteuer",
+      "release_date": "2026-07-15"
+    },
+    {
+      "id": 4695,
+      "title": "Pappa ante Portas",
+      "original_title": "Pappa ante Portas",
+      "release_date": "1991-02-21"
+    }
+  ],
+  "candidateEvidence": {
+    "detailUrlTemplate": "https://www.themoviedb.org/movie/{id}?language=de-DE",
+    "capturedAt": "2026-12-27",
+    "method": "Every candidate's German display title, original title and primary datePublished were read from its public movie detail page, independently of the schedule. The URL template applies to every candidate ID.",
+    "retainedSearchPages": ".amp/in/orb-backup/blind-search-<poolIndex>.html",
+    "retainedDetailPages": ".amp/in/orb-backup/blind-detail-<id>.html",
+    "poolIndicesInCaseOrder": [
+      185, 187, 190, 191, 192, 193, 194, 195, 197, 203, 205, 210, 212, 283, 284,
+      287, 288, 290, 295, 297
+    ]
+  }
+}

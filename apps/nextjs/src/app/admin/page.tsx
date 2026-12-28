@@ -8,10 +8,12 @@ import {
   SignOutButton,
 } from "@waslaeuftin/app/admin/_components/AuthButtons";
 import { AutoRefresh } from "@waslaeuftin/app/admin/_components/AutoRefresh";
+import { MatchingDashboard } from "@waslaeuftin/app/admin/_components/MatchingDashboard";
 import { ProgressBar } from "@waslaeuftin/app/admin/_components/ProgressBar";
 import { StartUpdateButton } from "@waslaeuftin/app/admin/_components/StartUpdateButton";
 import {
   getAdminInventory,
+  getAdminMatching,
   getAdminRuns,
   getAdminShowingCount,
 } from "@waslaeuftin/app/admin/data";
@@ -320,6 +322,21 @@ const ShowingCountCard = async () => {
   );
 };
 
+const MatchingSection = async () => {
+  let data;
+  try {
+    data = await getAdminMatching();
+  } catch {
+    // Do not leak SQL, source data or database connection errors into the UI.
+    return (
+      <p role="status" className="text-muted-foreground text-sm">
+        Production matching is temporarily unavailable. Try again later.
+      </p>
+    );
+  }
+  return <MatchingDashboard {...data} />;
+};
+
 const SignInScreen = ({ error }: { error?: string }) => (
   <main className="mx-auto flex w-full max-w-md flex-col items-center px-4 py-24">
     <Card className="w-full">
@@ -550,6 +567,10 @@ export default async function AdminPage({
           </div>
         </section>
       ) : null}
+
+      <Suspense fallback={<p role="status">Loading production matching…</p>}>
+        <MatchingSection />
+      </Suspense>
     </main>
   );
 }

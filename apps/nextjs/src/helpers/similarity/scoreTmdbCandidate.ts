@@ -3,11 +3,29 @@ import {
   getMovieTitleCandidates,
   normalizeMovieTitle,
   normalizeTitleOrdinals,
-  sanitizeWhitespace,
 } from "@waslaeuftin/core";
 import { getDiceSimilarity } from "@waslaeuftin/helpers/similarity/getDiceSimilarity";
 import { getTokenOverlapScore } from "@waslaeuftin/helpers/similarity/getTokenOverlapScore";
 import { TmdbMovieSearchResult } from "@waslaeuftin/types/TmdbMovieSearchResult";
+
+// Only a named subtitle can identify an installment without its ordinal.
+// Never drop a number inside the title or before generic marketing copy.
+const withoutFranchiseOrdinal = (title: string) => {
+  const [base, ...subtitle] =
+    normalizeMovieTitle(title).normalizedTitle.split(/\s+[-–—]\s+|:\s*/);
+  const name = normalizeTitleOrdinals(subtitle.join(" "));
+  if (
+    !base ||
+    !name ||
+    /^(?:der film|the movie|eine wahre geschichte|director s cut|directors cut)$/.test(
+      name,
+    )
+  )
+    return null;
+  const stem = normalizeTitleOrdinals(base);
+  if (!/ (?:[1-9]|10)$/.test(stem)) return null;
+  return `${stem.slice(0, stem.lastIndexOf(" "))} ${name}`;
+};
 
 export const hasTmdbTitleConflict = (
   requestedTitle: string,
@@ -26,15 +44,15 @@ export const hasTmdbTitleConflict = (
     normalizeTitleOrdinals(normalizeMovieTitle(title).normalizedTitle),
   );
   const requestedNumbers = requested.match(/\b\d+\b/g) ?? [];
-  const withoutFranchiseOrdinal = sanitizeWhitespace(
-    requested.replace(/(?<=\S\s)\b([1-9]|10)\b(?=\s+\S)/, ""),
-  );
+  const unnumbered = requestedNumbers.length
+    ? withoutFranchiseOrdinal(requestedTitle)
+    : null;
   if (
     requestedNumbers.length &&
     !candidateTitles.some(
       (candidate) =>
         (candidate.match(/\b\d+\b/g) ?? []).join(" ") ===
-          requestedNumbers.join(" ") || candidate === withoutFranchiseOrdinal,
+          requestedNumbers.join(" ") || candidate === unnumbered,
     )
   )
     return true;
@@ -52,7 +70,7 @@ export const hasTmdbTitleConflict = (
         .some((variant) => requestedParts.includes(variant)),
     ) &&
     !candidateTitles.includes(requested) &&
-    !candidateTitles.includes(withoutFranchiseOrdinal)
+    !(unnumbered && candidateTitles.includes(unnumbered))
   );
 };
 
@@ -111,12 +129,12 @@ export const scoreTmdbCandidate = (
         // Some official localized titles omit a franchise ordinal. Only
         // tolerate it when the entire remaining title matches, including
         // the named subtitle and any split-part number (Mockingjay Teil 1).
-        const withoutFranchiseOrdinal = sanitizeWhitespace(
-          requested.replace(/(?<=\S\s)\b([1-9]|10)\b(?=\s+\S)/, ""),
-        );
-        if (candidateIndex !== 0 || withoutFranchiseOrdinal !== candidate)
+        if (
+          candidateIndex !== 0 ||
+          withoutFranchiseOrdinal(requestedNormalizedTitle) !== candidate
+        )
           continue;
-        requested = withoutFranchiseOrdinal;
+        requested = candidate;
       }
       if (!candidate || !requested) continue;
 
@@ -144,9 +162,8 @@ export const scoreTmdbCandidate = (
   // Leave headroom: clamping every exact title to 1 erased the popularity
   // signal that distinguishes films sharing a title.
   const popularityBoost = Math.min(result.popularity / 150, 1) * 0.06;
-  const posterPenalty = result.poster_path ? 0 : -0.2;
 
-  const score = titleScore + releaseYearBoost + popularityBoost + posterPenalty;
+  const score = titleScore + releaseYearBoost + popularityBoost;
 
   return Math.max(0, Math.min(1, score));
 };

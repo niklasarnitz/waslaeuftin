@@ -122,30 +122,7 @@ describe("scoreTmdbCandidate", () => {
     }
   });
 
-  test("penalizes result without a poster", () => {
-    const unrelatedWithPoster = createMockResult({
-      title: "Unrelated",
-      original_title: "Unrelated",
-      poster_path: "/poster.jpg",
-      popularity: 0,
-    });
-    const unrelatedWithoutPoster = createMockResult({
-      title: "Unrelated",
-      original_title: "Unrelated",
-      poster_path: null,
-      popularity: 0,
-    });
-
-    const scoreWith = scoreTmdbCandidate("something else", unrelatedWithPoster);
-    const scoreWithout = scoreTmdbCandidate(
-      "something else",
-      unrelatedWithoutPoster,
-    );
-
-    expect(scoreWith).toBeGreaterThanOrEqual(scoreWithout);
-  });
-
-  test("poster penalty works as expected before clamping", () => {
+  test("poster availability does not influence identity confidence", () => {
     const resultWithPoster = createMockResult({
       title: "The Fast and the Furious",
       poster_path: "/poster.jpg",
@@ -163,7 +140,7 @@ describe("scoreTmdbCandidate", () => {
       resultWithoutPoster,
     );
 
-    expect(scoreWith - scoreWithout).toBeCloseTo(0.2);
+    expect(scoreWith).toBe(scoreWithout);
   });
 
   test("honors an explicit release year even for a less popular older film", () => {

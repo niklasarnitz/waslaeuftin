@@ -8,6 +8,7 @@ export const normalizeForComparison = (value: string) => {
       .toLowerCase()
       .replace(/ß/g, "ss")
       .replace(/ł/g, "l")
+      .replace(/ı/g, "i")
       .replace(/&/g, " und ")
       .replace(/[^\p{L}\p{N}\s]/gu, " "),
   );

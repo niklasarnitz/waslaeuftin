@@ -30,6 +30,7 @@ export const TmdbMatchEvaluationSchema = z.object({
       "missing-production-context",
     ])
     .optional(),
+  retrievedIds: z.array(z.number().int().positive()).optional(),
   candidates: z.array(ScoredMatchSchema).optional(),
   rejectedCandidates: z
     .array(
