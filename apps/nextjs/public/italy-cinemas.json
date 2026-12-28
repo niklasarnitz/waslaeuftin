@@ -1,0 +1,4471 @@
+{
+  "source": "https://www.oraricinema.com/dati/open/cinema-italia.json",
+  "snapshot": "2026-12-28T18:00:24Z",
+  "attribution": "Fonte: OrariCinema (oraricinema.com), dati © OpenStreetMap contributors, ODbL",
+  "licence": {
+    "name": "Open Database License (ODbL) 1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "modifications": "Selection of 637 Italian cinemas with reviewed names and location corrections. Cinema locations only, distributed under ODbL 1.0.",
+  "cinemas": [
+    {
+      "id": 112,
+      "name": "Cinema Ducale",
+      "comune": "Milano",
+      "lat": 45.452398,
+      "lng": 9.15463
+    },
+    {
+      "id": 113,
+      "name": "Cinema Multiplex Arca",
+      "comune": "Spoltore",
+      "lat": 42.456789,
+      "lng": 14.178571
+    },
+    {
+      "id": 116,
+      "name": "Nuovo Sacher",
+      "comune": "Roma",
+      "lat": 41.884219,
+      "lng": 12.472672
+    },
+    {
+      "id": 119,
+      "name": "UCI Cinemas Bicocca",
+      "comune": "Milano",
+      "lat": 45.5217995,
+      "lng": 9.2161435
+    },
+    {
+      "id": 122,
+      "name": "Quattro Fontane",
+      "comune": "Roma",
+      "lat": 41.901359,
+      "lng": 12.492026
+    },
+    {
+      "id": 125,
+      "name": "Ariston",
+      "comune": "Genova",
+      "lat": 44.408647,
+      "lng": 8.932326
+    },
+    {
+      "id": 126,
+      "name": "UCI Luxe Fiumara",
+      "comune": "Genova",
+      "lat": 44.4134152,
+      "lng": 8.8807726
+    },
+    {
+      "id": 127,
+      "name": "America",
+      "comune": "Genova",
+      "lat": 44.406441,
+      "lng": 8.942127
+    },
+    {
+      "id": 128,
+      "name": "City",
+      "comune": "Genova",
+      "lat": 44.409177,
+      "lng": 8.934426
+    },
+    {
+      "id": 130,
+      "name": "Cinema Nazionale",
+      "comune": "Trieste",
+      "lat": 45.652488,
+      "lng": 13.782903
+    },
+    {
+      "id": 132,
+      "name": "Farnese",
+      "comune": "Roma",
+      "lat": 41.895237,
+      "lng": 12.472651
+    },
+    {
+      "id": 135,
+      "name": "Madison",
+      "comune": "Roma",
+      "lat": 41.853415,
+      "lng": 12.479304
+    },
+    {
+      "id": 136,
+      "name": "UCI Cinemas Moncalieri",
+      "comune": "Moncalieri",
+      "lat": 44.9763862,
+      "lng": 7.7088444
+    },
+    {
+      "id": 138,
+      "name": "Multisala Atlantic",
+      "comune": "Roma",
+      "lat": 41.860781,
+      "lng": 12.555606
+    },
+    {
+      "id": 141,
+      "name": "Gloria",
+      "comune": "Milano",
+      "lat": 45.466548,
+      "lng": 9.161861
+    },
+    {
+      "id": 142,
+      "name": "Orfeo Multisala",
+      "comune": "Milano",
+      "lat": 45.456942,
+      "lng": 9.169526
+    },
+    {
+      "id": 144,
+      "name": "Supercinema Vittoria",
+      "comune": "Trento",
+      "lat": 46.069835,
+      "lng": 11.124055
+    },
+    {
+      "id": 151,
+      "name": "Savoy Cityplex",
+      "comune": "Roma",
+      "lat": 41.91131,
+      "lng": 12.49959
+    },
+    {
+      "id": 157,
+      "name": "Kinemax Gorizia / Gorica",
+      "comune": "Gorizia",
+      "lat": 45.945577,
+      "lng": 13.62563
+    },
+    {
+      "id": 158,
+      "name": "Multiplex Cinestar",
+      "comune": "San Giovanni la Punta",
+      "lat": 37.584889,
+      "lng": 15.105324
+    },
+    {
+      "id": 161,
+      "name": "Cinema Ariston",
+      "comune": "Trieste",
+      "lat": 45.641378,
+      "lng": 13.755233
+    },
+    {
+      "id": 163,
+      "name": "Nuovo Cinema Pasubio",
+      "comune": "Schio",
+      "lat": 45.714954,
+      "lng": 11.343924
+    },
+    {
+      "id": 165,
+      "name": "Multisala Gemini",
+      "comune": "Capriolo",
+      "lat": 45.63201,
+      "lng": 9.931079
+    },
+    {
+      "id": 167,
+      "name": "Cineland",
+      "comune": "Roma",
+      "lat": 41.746259,
+      "lng": 12.28691
+    },
+    {
+      "id": 168,
+      "name": "Cinema Teatro Quattro Mori",
+      "comune": "Livorno",
+      "lat": 43.551013,
+      "lng": 10.305017
+    },
+    {
+      "id": 170,
+      "name": "Sìvori",
+      "comune": "Genova",
+      "lat": 44.40989,
+      "lng": 8.936974
+    },
+    {
+      "id": 171,
+      "name": "Nickelodeon",
+      "comune": "Genova",
+      "lat": 44.406219,
+      "lng": 8.941343
+    },
+    {
+      "id": 172,
+      "name": "Doria",
+      "comune": "Roma",
+      "lat": 41.909533,
+      "lng": 12.450575
+    },
+    {
+      "id": 173,
+      "name": "Arcobaleno Film Center",
+      "comune": "Milano",
+      "lat": 45.477075,
+      "lng": 9.205672
+    },
+    {
+      "id": 174,
+      "name": "Astoria",
+      "comune": "Anzio",
+      "lat": 41.448324,
+      "lng": 12.62815
+    },
+    {
+      "id": 175,
+      "name": "Moderno",
+      "comune": "Anzio",
+      "lat": 41.446722,
+      "lng": 12.627035
+    },
+    {
+      "id": 176,
+      "name": "Ariosto Spaziocinema",
+      "comune": "Milano",
+      "lat": 45.46906,
+      "lng": 9.166023
+    },
+    {
+      "id": 177,
+      "name": "Cinema Centrale",
+      "comune": "Milano",
+      "lat": 45.46216,
+      "lng": 9.185772
+    },
+    {
+      "id": 178,
+      "name": "Colosseo",
+      "comune": "Milano",
+      "lat": 45.46164,
+      "lng": 9.207937
+    },
+    {
+      "id": 179,
+      "name": "Eliseo",
+      "comune": "Milano",
+      "lat": 45.460834,
+      "lng": 9.182628
+    },
+    {
+      "id": 180,
+      "name": "Nuovo Cinema Palmaro",
+      "comune": "Genova",
+      "lat": 44.427511,
+      "lng": 8.774828
+    },
+    {
+      "id": 181,
+      "name": "Cine Teatro Agorà",
+      "comune": "Cernusco sul Naviglio",
+      "lat": 45.526547,
+      "lng": 9.332193
+    },
+    {
+      "id": 187,
+      "name": "Capitol",
+      "comune": "Monza",
+      "lat": 45.586686,
+      "lng": 9.274461
+    },
+    {
+      "id": 188,
+      "name": "Multiplex2000",
+      "comune": "Macerata",
+      "lat": 43.277994,
+      "lng": 13.504718
+    },
+    {
+      "id": 192,
+      "name": "Cinema Imperia",
+      "comune": "Imperia",
+      "lat": 43.889016,
+      "lng": 8.041387
+    },
+    {
+      "id": 196,
+      "name": "Cinema Nuovo Pendola",
+      "comune": "Siena",
+      "lat": 43.314814,
+      "lng": 11.328186
+    },
+    {
+      "id": 197,
+      "name": "Cinema Filangieri",
+      "comune": "Napoli",
+      "lat": 40.836115,
+      "lng": 14.240979
+    },
+    {
+      "id": 198,
+      "name": "Cinema Metropolitan",
+      "comune": "Napoli",
+      "lat": 40.835898,
+      "lng": 14.2429
+    },
+    {
+      "id": 200,
+      "name": "Movie Planet",
+      "comune": "Vercelli",
+      "lat": 45.323641,
+      "lng": 8.416669
+    },
+    {
+      "id": 201,
+      "name": "Cinema Multisala Manzoni",
+      "comune": "Paese",
+      "lat": 45.675813,
+      "lng": 12.156849
+    },
+    {
+      "id": 202,
+      "name": "Cine8",
+      "comune": "Montevarchi",
+      "lat": 43.536524,
+      "lng": 11.563152
+    },
+    {
+      "id": 206,
+      "name": "UCI Cinemas Firenze",
+      "comune": "Firenze",
+      "lat": 43.7723831,
+      "lng": 11.1887768
+    },
+    {
+      "id": 208,
+      "name": "Cinema Cabiria",
+      "comune": "Scandicci",
+      "lat": 43.753932,
+      "lng": 11.18905
+    },
+    {
+      "id": 210,
+      "name": "Multisala Grotta",
+      "comune": "Sesto Fiorentino",
+      "lat": 43.83377,
+      "lng": 11.200978
+    },
+    {
+      "id": 218,
+      "name": "Cinema Teatro Verdi",
+      "comune": "Martina Franca",
+      "lat": 40.704713,
+      "lng": 17.339544
+    },
+    {
+      "id": 221,
+      "name": "Nuovo Filmstudio",
+      "comune": "Savona",
+      "lat": 44.307489,
+      "lng": 8.488021
+    },
+    {
+      "id": 224,
+      "name": "Andromeda",
+      "comune": "Roma",
+      "lat": 41.913011,
+      "lng": 12.418081
+    },
+    {
+      "id": 226,
+      "name": "Giulio Cesare",
+      "comune": "Roma",
+      "lat": 41.908735,
+      "lng": 12.45609
+    },
+    {
+      "id": 228,
+      "name": "La città del cinema",
+      "comune": "Foggia",
+      "lat": 41.44518,
+      "lng": 15.537666
+    },
+    {
+      "id": 230,
+      "name": "Cinema Multisala Marconi",
+      "comune": "Palermo",
+      "lat": 38.1069,
+      "lng": 13.34081
+    },
+    {
+      "id": 232,
+      "name": "Multiplex Omnia Center",
+      "comune": "Prato",
+      "lat": 43.8740377,
+      "lng": 11.0630448
+    },
+    {
+      "id": 233,
+      "name": "Cinema Terminale",
+      "comune": "Prato",
+      "lat": 43.877191,
+      "lng": 11.096694
+    },
+    {
+      "id": 236,
+      "name": "Cinema - Teatro Arlecchino",
+      "comune": "Voghera",
+      "lat": 44.988608,
+      "lng": 9.008808
+    },
+    {
+      "id": 240,
+      "name": "Multiplex delle Stelle",
+      "comune": "Ascoli Piceno",
+      "lat": 42.858228,
+      "lng": 13.709667
+    },
+    {
+      "id": 241,
+      "name": "UCI Cinemas Lissone",
+      "comune": "Lissone",
+      "lat": 45.6340226,
+      "lng": 9.2237574
+    },
+    {
+      "id": 243,
+      "name": "Cinema City",
+      "comune": "Ravenna",
+      "lat": 44.418136,
+      "lng": 12.171308
+    },
+    {
+      "id": 245,
+      "name": "UCI Cinemas Arezzo",
+      "comune": "Arezzo",
+      "lat": 43.479041403496964,
+      "lng": 11.869633503004069
+    },
+    {
+      "id": 248,
+      "name": "Ambra Multiplex",
+      "comune": "Velletri",
+      "lat": 41.689406,
+      "lng": 12.788941
+    },
+    {
+      "id": 253,
+      "name": "Movie Planet Parona",
+      "comune": "Parona",
+      "lat": 45.2763517,
+      "lng": 8.7884298
+    },
+    {
+      "id": 254,
+      "name": "Cinelandia Milano Certosa",
+      "comune": "Milano",
+      "lat": 45.50964,
+      "lng": 9.12815
+    },
+    {
+      "id": 256,
+      "name": "Sociale",
+      "comune": "Brescia",
+      "lat": 45.535927,
+      "lng": 10.220479
+    },
+    {
+      "id": 263,
+      "name": "Multisala Corso",
+      "comune": "Latina",
+      "lat": 41.466387,
+      "lng": 12.903727
+    },
+    {
+      "id": 269,
+      "name": "UCI Cinemas Meridiana",
+      "comune": "Casalecchio di Reno",
+      "lat": 44.4843443,
+      "lng": 11.2694446
+    },
+    {
+      "id": 271,
+      "name": "Cinema Busan",
+      "comune": "Mogliano Veneto",
+      "lat": 45.561509,
+      "lng": 12.238018
+    },
+    {
+      "id": 276,
+      "name": "Multiplex Giometti Ancona",
+      "comune": "Ancona",
+      "lat": 43.562579,
+      "lng": 13.512052
+    },
+    {
+      "id": 278,
+      "name": "Arcadia",
+      "comune": "Bellinzago Lombardo",
+      "lat": 45.545981,
+      "lng": 9.454054
+    },
+    {
+      "id": 284,
+      "name": "Cinema multisala Ciak",
+      "comune": "Agrigento",
+      "lat": 37.314758,
+      "lng": 13.570551
+    },
+    {
+      "id": 285,
+      "name": "Cinema Orione",
+      "comune": "Bologna",
+      "lat": 44.501508,
+      "lng": 11.31329
+    },
+    {
+      "id": 289,
+      "name": "Movieland Goldoni",
+      "comune": "Ancona",
+      "lat": 43.615869,
+      "lng": 13.513199
+    },
+    {
+      "id": 290,
+      "name": "Cinema Multisala Cynthianum",
+      "comune": "Genzano di Roma",
+      "lat": 41.71113,
+      "lng": 12.689829
+    },
+    {
+      "id": 297,
+      "name": "Cinema Italia",
+      "comune": "Eboli",
+      "lat": 40.615743,
+      "lng": 15.055783
+    },
+    {
+      "id": 302,
+      "name": "Eden",
+      "comune": "Roma",
+      "lat": 41.908619,
+      "lng": 12.468822
+    },
+    {
+      "id": 303,
+      "name": "UCI Cinemas Torino Lingotto",
+      "comune": "Torino",
+      "lat": 45.0329223,
+      "lng": 7.6660891
+    },
+    {
+      "id": 305,
+      "name": "Movieland Fabriano",
+      "comune": "Fabriano",
+      "lat": 43.347588,
+      "lng": 12.922566
+    },
+    {
+      "id": 307,
+      "name": "Mandrioli",
+      "comune": "Minerbio",
+      "lat": 44.618517,
+      "lng": 11.452399
+    },
+    {
+      "id": 311,
+      "name": "Nuovo Splendor",
+      "comune": "Bari",
+      "lat": 41.110654,
+      "lng": 16.869943
+    },
+    {
+      "id": 313,
+      "name": "Cinema Multisala Apollo Cinepark",
+      "comune": "Ferrara",
+      "lat": 44.832679,
+      "lng": 11.619536
+    },
+    {
+      "id": 314,
+      "name": "Notorious Cinemas",
+      "comune": "Ferrara",
+      "lat": 44.83666,
+      "lng": 11.601988
+    },
+    {
+      "id": 315,
+      "name": "Nuovo Olimpia",
+      "comune": "Roma",
+      "lat": 41.902871,
+      "lng": 12.478973
+    },
+    {
+      "id": 316,
+      "name": "Cinema Flora Atelier",
+      "comune": "Firenze",
+      "lat": 43.79527,
+      "lng": 11.240608
+    },
+    {
+      "id": 317,
+      "name": "Multisala OZ",
+      "comune": "Brescia",
+      "lat": 45.523379,
+      "lng": 10.177835
+    },
+    {
+      "id": 321,
+      "name": "Cinema Don Bosco",
+      "comune": "Pordenone",
+      "lat": 45.962851,
+      "lng": 12.652916
+    },
+    {
+      "id": 324,
+      "name": "Pop Up Cinema Medica 4K",
+      "comune": "Bologna",
+      "lat": 44.495863,
+      "lng": 11.340678
+    },
+    {
+      "id": 325,
+      "name": "Multisala \"Cineflash\"",
+      "comune": "Forlimpopoli",
+      "lat": 44.193931,
+      "lng": 12.10604
+    },
+    {
+      "id": 327,
+      "name": "Cinema Centrale",
+      "comune": "Imperia",
+      "lat": 43.877,
+      "lng": 8.014365
+    },
+    {
+      "id": 328,
+      "name": "Azzurro Scipioni",
+      "comune": "Roma",
+      "lat": 41.90849,
+      "lng": 12.45824
+    },
+    {
+      "id": 330,
+      "name": "Cinema Teatro Nuovo",
+      "comune": "Varese",
+      "lat": 45.824272,
+      "lng": 8.835214
+    },
+    {
+      "id": 331,
+      "name": "Cinema Lux",
+      "comune": "Torino",
+      "lat": 45.069036,
+      "lng": 7.682657
+    },
+    {
+      "id": 332,
+      "name": "Cinema Teatro Italia",
+      "comune": "Macerata",
+      "lat": 43.300181,
+      "lng": 13.451817
+    },
+    {
+      "id": 333,
+      "name": "Cinema Romano",
+      "comune": "Torino",
+      "lat": 45.069619,
+      "lng": 7.686703
+    },
+    {
+      "id": 335,
+      "name": "Cinema Greenwich d'essai",
+      "comune": "Cagliari",
+      "lat": 39.217169,
+      "lng": 9.110896
+    },
+    {
+      "id": 337,
+      "name": "Cinema Verdi",
+      "comune": "San Vincenzo",
+      "lat": 43.102651,
+      "lng": 10.539247
+    },
+    {
+      "id": 343,
+      "name": "Cinema Vittoria Diamante",
+      "comune": "Diamante",
+      "lat": 39.6779404,
+      "lng": 15.821406
+    },
+    {
+      "id": 345,
+      "name": "Plaza - ingresso Bernini",
+      "comune": "Napoli",
+      "lat": 40.84512,
+      "lng": 14.231715
+    },
+    {
+      "id": 347,
+      "name": "Notorious Cinemas Cagliari",
+      "comune": "Cagliari",
+      "lat": 39.227264,
+      "lng": 9.097753
+    },
+    {
+      "id": 349,
+      "name": "Cinema Teatro Careni",
+      "comune": "Pieve di Soligo",
+      "lat": 45.900545,
+      "lng": 12.177032
+    },
+    {
+      "id": 355,
+      "name": "Multiplex Giometti Senigallia",
+      "comune": "Senigallia",
+      "lat": 43.708841,
+      "lng": 13.211166
+    },
+    {
+      "id": 358,
+      "name": "Notorius Cinemas",
+      "comune": "Sesto San Giovanni",
+      "lat": 45.528791,
+      "lng": 9.217453
+    },
+    {
+      "id": 359,
+      "name": "UCI Cinemas Roma Est",
+      "comune": "Roma",
+      "lat": 41.9159171,
+      "lng": 12.6617884
+    },
+    {
+      "id": 360,
+      "name": "UCI Cinemas Perugia",
+      "comune": "Perugia",
+      "lat": 43.0967406,
+      "lng": 12.3552844
+    },
+    {
+      "id": 368,
+      "name": "Cinema Teatro Traiano",
+      "comune": "Terracina",
+      "lat": 41.286748,
+      "lng": 13.253941
+    },
+    {
+      "id": 370,
+      "name": "Sala Martinovich",
+      "comune": "Bassano del Grappa",
+      "lat": 45.763064,
+      "lng": 11.734482
+    },
+    {
+      "id": 375,
+      "name": "Cinema Del Corso",
+      "comune": "Carpi",
+      "lat": 44.785469,
+      "lng": 10.883569
+    },
+    {
+      "id": 377,
+      "name": "Stabia Hall",
+      "comune": "Castellammare di Stabia",
+      "lat": 40.69608,
+      "lng": 14.483608
+    },
+    {
+      "id": 384,
+      "name": "Metropolis cinema",
+      "comune": "Umbertide",
+      "lat": 43.305723,
+      "lng": 12.335723
+    },
+    {
+      "id": 387,
+      "name": "Pop Up Cinema Arlecchino",
+      "comune": "Bologna",
+      "lat": 44.499257,
+      "lng": 11.335313
+    },
+    {
+      "id": 389,
+      "name": "Cinema Broadway Roma",
+      "comune": "Roma",
+      "lat": 41.88224,
+      "lng": 12.565793
+    },
+    {
+      "id": 395,
+      "name": "Cinema Lumière",
+      "comune": "Bologna",
+      "lat": 44.502398,
+      "lng": 11.334245
+    },
+    {
+      "id": 396,
+      "name": "C'entro - Supercinema Santarcangelo",
+      "comune": "Santarcangelo di Romagna",
+      "lat": 44.061939,
+      "lng": 12.445152
+    },
+    {
+      "id": 398,
+      "name": "Cap. Bovo",
+      "comune": "Isola della Scala",
+      "lat": 45.272615,
+      "lng": 11.005356
+    },
+    {
+      "id": 400,
+      "name": "Megaplex Stardust",
+      "comune": "Tortona",
+      "lat": 44.906513,
+      "lng": 8.880952
+    },
+    {
+      "id": 401,
+      "name": "Cine4",
+      "comune": "Alba",
+      "lat": 44.698165,
+      "lng": 8.035121
+    },
+    {
+      "id": 403,
+      "name": "Nuovo Eden",
+      "comune": "Brescia",
+      "lat": 45.544402,
+      "lng": 10.217386
+    },
+    {
+      "id": 407,
+      "name": "Cinema Branzi",
+      "comune": "Branzi",
+      "lat": 46.003123,
+      "lng": 9.759796
+    },
+    {
+      "id": 409,
+      "name": "Cinelandia",
+      "comune": "Pieve Fissiraga",
+      "lat": 45.276447,
+      "lng": 9.457011
+    },
+    {
+      "id": 415,
+      "name": "Cinema Splendor Boaro",
+      "comune": "Ivrea",
+      "lat": 45.46718,
+      "lng": 7.879245
+    },
+    {
+      "id": 420,
+      "name": "Cinema Concordia",
+      "comune": "Agrigento",
+      "lat": 37.301855,
+      "lng": 13.594895
+    },
+    {
+      "id": 422,
+      "name": "Cinema Teatro Sicoli",
+      "comune": "Amantea",
+      "lat": 39.13524,
+      "lng": 16.074669
+    },
+    {
+      "id": 425,
+      "name": "Cinema Cristallo",
+      "comune": "San Bonifacio",
+      "lat": 45.396465,
+      "lng": 11.271216
+    },
+    {
+      "id": 427,
+      "name": "Cinema Centrale",
+      "comune": "Lucca",
+      "lat": 43.843233,
+      "lng": 10.501206
+    },
+    {
+      "id": 430,
+      "name": "Cinelandia",
+      "comune": "Borgo San Dalmazzo",
+      "lat": 44.347154,
+      "lng": 7.506426
+    },
+    {
+      "id": 432,
+      "name": "Lanteri",
+      "comune": "Cuneo",
+      "lat": 44.387674,
+      "lng": 7.546925
+    },
+    {
+      "id": 435,
+      "name": "Cinelandia",
+      "comune": "Saint-Christophe",
+      "lat": 45.740843,
+      "lng": 7.366505
+    },
+    {
+      "id": 436,
+      "name": "Mancini",
+      "comune": "Monterotondo",
+      "lat": 42.052463,
+      "lng": 12.617465
+    },
+    {
+      "id": 441,
+      "name": "Multiplex Giometti Pesaro",
+      "comune": "Pesaro",
+      "lat": 43.9045573,
+      "lng": 12.8673422
+    },
+    {
+      "id": 443,
+      "name": "Spazio Roma",
+      "comune": "Vicenza",
+      "lat": 45.5468299,
+      "lng": 11.5420789
+    },
+    {
+      "id": 445,
+      "name": "Cinema Multisala Lux",
+      "comune": "Pistoia",
+      "lat": 43.93082,
+      "lng": 10.914816
+    },
+    {
+      "id": 447,
+      "name": "Movie Planet Bellinzago Novarese",
+      "comune": "Bellinzago Novarese",
+      "lat": 45.5539426,
+      "lng": 8.6409651
+    },
+    {
+      "id": 448,
+      "name": "Cinema Corallo",
+      "comune": "Genova",
+      "lat": 44.402335,
+      "lng": 8.935497
+    },
+    {
+      "id": 451,
+      "name": "Cinepark Cinema Multisala",
+      "comune": "Cento",
+      "lat": 44.748211,
+      "lng": 11.303441
+    },
+    {
+      "id": 462,
+      "name": "Astra",
+      "comune": "Firenze",
+      "lat": 43.770554,
+      "lng": 11.270076
+    },
+    {
+      "id": 464,
+      "name": "Notorious Cinemas - Rovigo",
+      "comune": "Rovigo",
+      "lat": 45.028286,
+      "lng": 11.777411
+    },
+    {
+      "id": 465,
+      "name": "Cinema Auditorium",
+      "comune": "Saint-Vincent",
+      "lat": 45.749622,
+      "lng": 7.650034
+    },
+    {
+      "id": 469,
+      "name": "Cineteca Milano Arlecchino",
+      "comune": "Milano",
+      "lat": 45.466395,
+      "lng": 9.195336
+    },
+    {
+      "id": 476,
+      "name": "CineTeatro Comunale \"Gerardo Guerrieri\"",
+      "comune": "Matera",
+      "lat": 40.666932,
+      "lng": 16.606054
+    },
+    {
+      "id": 478,
+      "name": "Cinema Multisala Le Giraffe",
+      "comune": "Paderno Dugnano",
+      "lat": 45.555744,
+      "lng": 9.163431
+    },
+    {
+      "id": 481,
+      "name": "Excelsior",
+      "comune": "Sondrio",
+      "lat": 46.170109,
+      "lng": 9.873579
+    },
+    {
+      "id": 483,
+      "name": "Mariani",
+      "comune": "Ravenna",
+      "lat": 44.419458,
+      "lng": 12.199139
+    },
+    {
+      "id": 491,
+      "name": "Nazionale",
+      "comune": "Torino",
+      "lat": 45.062664,
+      "lng": 7.683435
+    },
+    {
+      "id": 496,
+      "name": "Multisala Cinecity Mantova",
+      "comune": "Mantova",
+      "lat": 45.168638,
+      "lng": 10.825316
+    },
+    {
+      "id": 501,
+      "name": "Cinema Gambrinus",
+      "comune": "Pennabilli",
+      "lat": 43.819272,
+      "lng": 12.265944
+    },
+    {
+      "id": 507,
+      "name": "Giunti Odeon",
+      "comune": "Firenze",
+      "lat": 43.770997,
+      "lng": 11.252562
+    },
+    {
+      "id": 508,
+      "name": "Cinema Apollo",
+      "comune": "Albinea",
+      "lat": 44.620388,
+      "lng": 10.601886
+    },
+    {
+      "id": 512,
+      "name": "Cinema Fiorella Atelier",
+      "comune": "Firenze",
+      "lat": 43.775096,
+      "lng": 11.288592
+    },
+    {
+      "id": 518,
+      "name": "Cinema Astra",
+      "comune": "Gubbio",
+      "lat": 43.3517,
+      "lng": 12.580443
+    },
+    {
+      "id": 519,
+      "name": "Cinema Astra",
+      "comune": "Lucca",
+      "lat": 43.840708,
+      "lng": 10.503435
+    },
+    {
+      "id": 523,
+      "name": "Pop Up Cinema Jolly 4K",
+      "comune": "Bologna",
+      "lat": 44.497059,
+      "lng": 11.33705
+    },
+    {
+      "id": 524,
+      "name": "Cinema Bellinzona d'Essai",
+      "comune": "Bologna",
+      "lat": 44.489365,
+      "lng": 11.325495
+    },
+    {
+      "id": 525,
+      "name": "Chaplin",
+      "comune": "Bologna",
+      "lat": 44.490785,
+      "lng": 11.331191
+    },
+    {
+      "id": 526,
+      "name": "Cinema Perla",
+      "comune": "Bologna",
+      "lat": 44.499708,
+      "lng": 11.358278
+    },
+    {
+      "id": 531,
+      "name": "Sala Lux",
+      "comune": "Urbania",
+      "lat": 43.667003,
+      "lng": 12.520233
+    },
+    {
+      "id": 533,
+      "name": "Starplex",
+      "comune": "Romano di Lombardia",
+      "lat": 45.532555,
+      "lng": 9.75854
+    },
+    {
+      "id": 535,
+      "name": "Cinema Don Bosco",
+      "comune": "San Donà di Piave",
+      "lat": 45.630335,
+      "lng": 12.571607
+    },
+    {
+      "id": 536,
+      "name": "Cinema Multisala Ariston",
+      "comune": "Oristano",
+      "lat": 39.908091,
+      "lng": 8.588078
+    },
+    {
+      "id": 538,
+      "name": "Anteo Spazio Cinema",
+      "comune": "Milano",
+      "lat": 45.480057,
+      "lng": 9.18779
+    },
+    {
+      "id": 539,
+      "name": "Lanteri",
+      "comune": "Pisa",
+      "lat": 43.708706,
+      "lng": 10.414376
+    },
+    {
+      "id": 545,
+      "name": "Ariston",
+      "comune": "Gaeta",
+      "lat": 41.215129,
+      "lng": 13.57
+    },
+    {
+      "id": 546,
+      "name": "Apollo",
+      "comune": "Messina",
+      "lat": 38.189784,
+      "lng": 15.554837
+    },
+    {
+      "id": 547,
+      "name": "Lux",
+      "comune": "Messina",
+      "lat": 38.18846,
+      "lng": 15.553589
+    },
+    {
+      "id": 550,
+      "name": "Columbia",
+      "comune": "Ronco Scrivia",
+      "lat": 44.612692,
+      "lng": 8.950892
+    },
+    {
+      "id": 551,
+      "name": "Alhambra",
+      "comune": "Roma",
+      "lat": 41.900404,
+      "lng": 12.427464
+    },
+    {
+      "id": 552,
+      "name": "Eplanet King",
+      "comune": "Palermo",
+      "lat": 38.152226,
+      "lng": 13.332742
+    },
+    {
+      "id": 553,
+      "name": "Cinema Arsenale",
+      "comune": "Pisa",
+      "lat": 43.713998,
+      "lng": 10.402714
+    },
+    {
+      "id": 554,
+      "name": "Cinema Eliseo Multisala",
+      "comune": "Cesena",
+      "lat": 44.139534,
+      "lng": 12.246839
+    },
+    {
+      "id": 555,
+      "name": "Cinema Moderno",
+      "comune": "Maglie",
+      "lat": 40.12309,
+      "lng": 18.301529
+    },
+    {
+      "id": 561,
+      "name": "Cineteatro Don Bosco",
+      "comune": "Potenza",
+      "lat": 40.647521,
+      "lng": 15.796186
+    },
+    {
+      "id": 562,
+      "name": "Adriatico",
+      "comune": "Vieste",
+      "lat": 41.884868,
+      "lng": 16.17988
+    },
+    {
+      "id": 569,
+      "name": "Multisala Magic Vision",
+      "comune": "Casalnuovo di Napoli",
+      "lat": 40.912228,
+      "lng": 14.362288
+    },
+    {
+      "id": 571,
+      "name": "Cinema Di Francesca",
+      "comune": "Cefalù",
+      "lat": 38.038045,
+      "lng": 14.021837
+    },
+    {
+      "id": 576,
+      "name": "IMG Piazza Candiani",
+      "comune": "Venezia",
+      "lat": 45.494685,
+      "lng": 12.24021
+    },
+    {
+      "id": 583,
+      "name": "Cinema Fiamma",
+      "comune": "Firenze",
+      "lat": 43.783554,
+      "lng": 11.272137
+    },
+    {
+      "id": 586,
+      "name": "Cinema Principe",
+      "comune": "Firenze",
+      "lat": 43.7826862,
+      "lng": 11.262702
+    },
+    {
+      "id": 589,
+      "name": "Cinema Il Portico",
+      "comune": "Firenze",
+      "lat": 43.774618,
+      "lng": 11.278162
+    },
+    {
+      "id": 590,
+      "name": "Cinema Unione Girone",
+      "comune": "Fiesole",
+      "lat": 43.769629,
+      "lng": 11.34096
+    },
+    {
+      "id": 592,
+      "name": "Cinema Teatro Sant'Angelo",
+      "comune": "Lentate sul Seveso",
+      "lat": 45.677233,
+      "lng": 9.11813
+    },
+    {
+      "id": 594,
+      "name": "Lumière",
+      "comune": "Belluno",
+      "lat": 46.157105,
+      "lng": 12.231757
+    },
+    {
+      "id": 595,
+      "name": "Cinelandia",
+      "comune": "Como",
+      "lat": 45.790561,
+      "lng": 9.081971
+    },
+    {
+      "id": 600,
+      "name": "Cinema Palma",
+      "comune": "Trevignano Romano",
+      "lat": 42.154732,
+      "lng": 12.248971
+    },
+    {
+      "id": 601,
+      "name": "Cinema Vittoria",
+      "comune": "Napoli",
+      "lat": 40.852871,
+      "lng": 14.229518
+    },
+    {
+      "id": 603,
+      "name": "Cinema America Hall",
+      "comune": "Napoli",
+      "lat": 40.845485,
+      "lng": 14.23799
+    },
+    {
+      "id": 608,
+      "name": "Cinema Capitol",
+      "comune": "Bergamo",
+      "lat": 45.696616,
+      "lng": 9.672987
+    },
+    {
+      "id": 610,
+      "name": "UCI Cinemas Bolzano",
+      "comune": "Bolzano",
+      "lat": 46.4861284,
+      "lng": 11.3359108
+    },
+    {
+      "id": 620,
+      "name": "Cinema Impero",
+      "comune": "Bra",
+      "lat": 44.696609,
+      "lng": 7.853653
+    },
+    {
+      "id": 621,
+      "name": "Cinema Multisala Vittoria",
+      "comune": "Bra",
+      "lat": 44.696536,
+      "lng": 7.852774
+    },
+    {
+      "id": 624,
+      "name": "Rialto Studio",
+      "comune": "Bologna",
+      "lat": 44.48845,
+      "lng": 11.349109
+    },
+    {
+      "id": 625,
+      "name": "Cinema Garibaldi",
+      "comune": "Tortolì",
+      "lat": 39.926407,
+      "lng": 9.659125
+    },
+    {
+      "id": 628,
+      "name": "Cinema Teatro Galliera",
+      "comune": "Bologna",
+      "lat": 44.5077541,
+      "lng": 11.3467798
+    },
+    {
+      "id": 632,
+      "name": "Miramare",
+      "comune": "Alghero",
+      "lat": 40.555439,
+      "lng": 8.316012
+    },
+    {
+      "id": 634,
+      "name": "Sala Truffaut",
+      "comune": "Modena",
+      "lat": 44.645665,
+      "lng": 10.921531
+    },
+    {
+      "id": 637,
+      "name": "Cinema Moderno",
+      "comune": "Lucca",
+      "lat": 43.841952,
+      "lng": 10.500015
+    },
+    {
+      "id": 639,
+      "name": "Cinema Ariston",
+      "comune": "Sestri Levante",
+      "lat": 44.272792,
+      "lng": 9.398777
+    },
+    {
+      "id": 640,
+      "name": "Elios",
+      "comune": "Carmagnola",
+      "lat": 44.846086,
+      "lng": 7.716897
+    },
+    {
+      "id": 644,
+      "name": "Multisala Lux",
+      "comune": "Roma",
+      "lat": 41.926422,
+      "lng": 12.514744
+    },
+    {
+      "id": 645,
+      "name": "Astra",
+      "comune": "Modena",
+      "lat": 44.647453,
+      "lng": 10.925872
+    },
+    {
+      "id": 646,
+      "name": "Cinema Augustus",
+      "comune": "Rapallo",
+      "lat": 44.350311,
+      "lng": 9.229551
+    },
+    {
+      "id": 647,
+      "name": "Cinema Teatro del Borgo",
+      "comune": "Bergamo",
+      "lat": 45.696099,
+      "lng": 9.682387
+    },
+    {
+      "id": 648,
+      "name": "Sala Frau",
+      "comune": "Spoleto",
+      "lat": 42.734732,
+      "lng": 12.736804
+    },
+    {
+      "id": 652,
+      "name": "Don Bosco",
+      "comune": "Castello d'Argile",
+      "lat": 44.681902,
+      "lng": 11.295727
+    },
+    {
+      "id": 655,
+      "name": "Cinema Nuovo",
+      "comune": "Castelfranco Emilia",
+      "lat": 44.595393,
+      "lng": 11.050568
+    },
+    {
+      "id": 657,
+      "name": "Cinema Teatro Orfeo",
+      "comune": "Taranto",
+      "lat": 40.473466,
+      "lng": 17.24102
+    },
+    {
+      "id": 658,
+      "name": "Nuovo Capitol",
+      "comune": "Bagheria",
+      "lat": 38.079717,
+      "lng": 13.51425
+    },
+    {
+      "id": 666,
+      "name": "Cinema Teatro \"i Portici\"",
+      "comune": "Fossano",
+      "lat": 44.55026,
+      "lng": 7.725293
+    },
+    {
+      "id": 671,
+      "name": "Cinema Teatro San Pietro",
+      "comune": "Genova",
+      "lat": 44.387779,
+      "lng": 9.01562
+    },
+    {
+      "id": 681,
+      "name": "Anteo CityLife",
+      "comune": "Milano",
+      "lat": 45.478216,
+      "lng": 9.154725
+    },
+    {
+      "id": 683,
+      "name": "Roma",
+      "comune": "Bologna",
+      "lat": 44.490184,
+      "lng": 11.355798
+    },
+    {
+      "id": 687,
+      "name": "Cinema Italia",
+      "comune": "Samassi",
+      "lat": 39.481393,
+      "lng": 8.905499
+    },
+    {
+      "id": 688,
+      "name": "Cinema Rouge et noir",
+      "comune": "Palermo",
+      "lat": 38.119812,
+      "lng": 13.358126
+    },
+    {
+      "id": 689,
+      "name": "Borsalino",
+      "comune": "Camaiore",
+      "lat": 43.937157,
+      "lng": 10.302422
+    },
+    {
+      "id": 692,
+      "name": "Cinelandia",
+      "comune": "Arosio",
+      "lat": 45.721247,
+      "lng": 9.215187
+    },
+    {
+      "id": 694,
+      "name": "Nuovo Excelsior",
+      "comune": "Bagheria",
+      "lat": 38.079206,
+      "lng": 13.509124
+    },
+    {
+      "id": 706,
+      "name": "Movieplex",
+      "comune": "L'Aquila",
+      "lat": 42.366529,
+      "lng": 13.372537
+    },
+    {
+      "id": 708,
+      "name": "Cinema Verdi",
+      "comune": "Candelo",
+      "lat": 45.547215,
+      "lng": 8.112548
+    },
+    {
+      "id": 710,
+      "name": "Cinema Teatro Aurora",
+      "comune": "Verona",
+      "lat": 45.441599,
+      "lng": 11.019269
+    },
+    {
+      "id": 712,
+      "name": "Cinema Araldo",
+      "comune": "Novara",
+      "lat": 45.45437,
+      "lng": 8.620418
+    },
+    {
+      "id": 716,
+      "name": "Movie Planet San Martino Siccomario",
+      "comune": "San Martino Siccomario",
+      "lat": 45.1531535,
+      "lng": 9.1266643
+    },
+    {
+      "id": 718,
+      "name": "Cineteatro Arcobaleno",
+      "comune": "Motta Visconti",
+      "lat": 45.289274,
+      "lng": 8.993784
+    },
+    {
+      "id": 719,
+      "name": "Nuovo Cinema Garibaldi",
+      "comune": "Carrara",
+      "lat": 44.077091,
+      "lng": 10.100952
+    },
+    {
+      "id": 722,
+      "name": "Cinema Teatro Cesare Caporali",
+      "comune": "Castiglione del Lago",
+      "lat": 43.126715,
+      "lng": 12.052638
+    },
+    {
+      "id": 723,
+      "name": "Cine+",
+      "comune": "Correggio",
+      "lat": 44.769785,
+      "lng": 10.767261
+    },
+    {
+      "id": 726,
+      "name": "Cinema del Jolly",
+      "comune": "Villastellone",
+      "lat": 44.924438,
+      "lng": 7.737901
+    },
+    {
+      "id": 729,
+      "name": "Cinema Teatro Politeama",
+      "comune": "Pavia",
+      "lat": 45.18604,
+      "lng": 9.151869
+    },
+    {
+      "id": 730,
+      "name": "Multisala Fiamma",
+      "comune": "Cuneo",
+      "lat": 44.38633,
+      "lng": 7.539761
+    },
+    {
+      "id": 737,
+      "name": "Don Bosco",
+      "comune": "Cuneo",
+      "lat": 44.381311,
+      "lng": 7.532538
+    },
+    {
+      "id": 739,
+      "name": "Sala Pegasus",
+      "comune": "Spoleto",
+      "lat": 42.734632,
+      "lng": 12.735021
+    },
+    {
+      "id": 741,
+      "name": "The Screen Cinemas",
+      "comune": "Milazzo",
+      "lat": 38.186424,
+      "lng": 15.267071
+    },
+    {
+      "id": 742,
+      "name": "2Torri",
+      "comune": "Potenza",
+      "lat": 40.639711,
+      "lng": 15.804869
+    },
+    {
+      "id": 743,
+      "name": "Megacine",
+      "comune": "La Spezia",
+      "lat": 44.115302,
+      "lng": 9.845942
+    },
+    {
+      "id": 744,
+      "name": "Cine Città Fiera",
+      "comune": "Martignacco",
+      "lat": 46.085293,
+      "lng": 13.183145
+    },
+    {
+      "id": 745,
+      "name": "Moderno",
+      "comune": "Lodi",
+      "lat": 45.316805,
+      "lng": 9.50674
+    },
+    {
+      "id": 755,
+      "name": "UCI Cinemas Reggio Emilia",
+      "comune": "Reggio nell'Emilia",
+      "lat": 44.714828,
+      "lng": 10.6511025
+    },
+    {
+      "id": 756,
+      "name": "Cinema Teatro Italia",
+      "comune": "Gallipoli",
+      "lat": 40.055985,
+      "lng": 17.981944
+    },
+    {
+      "id": 761,
+      "name": "UCI Cinemas Palermo",
+      "comune": "Palermo",
+      "lat": 38.0901173,
+      "lng": 13.4124993
+    },
+    {
+      "id": 764,
+      "name": "Cinema Smeraldo",
+      "comune": "Teramo",
+      "lat": 42.661218,
+      "lng": 13.710686
+    },
+    {
+      "id": 766,
+      "name": "CiakCity",
+      "comune": "Guardiagrele",
+      "lat": 42.192286,
+      "lng": 14.22183
+    },
+    {
+      "id": 770,
+      "name": "Cinema Lendi",
+      "comune": "Sant'Arpino",
+      "lat": 40.947051,
+      "lng": 14.253261
+    },
+    {
+      "id": 773,
+      "name": "UCI Cinemas Cinepolis Marcianise",
+      "comune": "Marcianise",
+      "lat": 41.0047876,
+      "lng": 14.3283839
+    },
+    {
+      "id": 775,
+      "name": "Politeama",
+      "comune": "Piacenza",
+      "lat": 45.049361,
+      "lng": 9.690444
+    },
+    {
+      "id": 778,
+      "name": "Igioland Multisala",
+      "comune": "Corfinio",
+      "lat": 42.1091357,
+      "lng": 13.845882
+    },
+    {
+      "id": 781,
+      "name": "Multiplex Universo",
+      "comune": "Silvi",
+      "lat": 42.572669,
+      "lng": 14.096926
+    },
+    {
+      "id": 784,
+      "name": "Cinema Teatro Aurora",
+      "comune": "Sossano",
+      "lat": 45.358517,
+      "lng": 11.510912
+    },
+    {
+      "id": 786,
+      "name": "Multiplex Le Befane",
+      "comune": "Rimini",
+      "lat": 44.040639,
+      "lng": 12.586153
+    },
+    {
+      "id": 790,
+      "name": "Cineferonia",
+      "comune": "Fiano Romano",
+      "lat": 42.14133,
+      "lng": 12.601037
+    },
+    {
+      "id": 792,
+      "name": "Cinema Lux",
+      "comune": "Camisano Vicentino",
+      "lat": 45.52286,
+      "lng": 11.713845
+    },
+    {
+      "id": 794,
+      "name": "Cinema Teatro Politeama Dianese",
+      "comune": "Diano Marina",
+      "lat": 43.908745,
+      "lng": 8.081097
+    },
+    {
+      "id": 795,
+      "name": "Cinema Italia",
+      "comune": "Belluno",
+      "lat": 46.139438,
+      "lng": 12.213075
+    },
+    {
+      "id": 796,
+      "name": "UCI Luxe Megalò",
+      "comune": "Chieti",
+      "lat": 42.3565,
+      "lng": 14.1279
+    },
+    {
+      "id": 797,
+      "name": "Andromeda River",
+      "comune": "Zumpano",
+      "lat": 39.314988,
+      "lng": 16.263401
+    },
+    {
+      "id": 799,
+      "name": "Cinema Le Grazie",
+      "comune": "Bobbio",
+      "lat": 44.76716,
+      "lng": 9.386258
+    },
+    {
+      "id": 800,
+      "name": "Cinema Intrastevere",
+      "comune": "Roma",
+      "lat": 41.892153,
+      "lng": 12.468573
+    },
+    {
+      "id": 802,
+      "name": "Eplanet Lo Pò",
+      "comune": "Catania",
+      "lat": 37.509877,
+      "lng": 15.085786
+    },
+    {
+      "id": 806,
+      "name": "Cine King",
+      "comune": "Catania",
+      "lat": 37.506458,
+      "lng": 15.093655
+    },
+    {
+      "id": 809,
+      "name": "Supercinema",
+      "comune": "Orbetello",
+      "lat": 42.437288,
+      "lng": 11.209296
+    },
+    {
+      "id": 820,
+      "name": "Cinema Ariston",
+      "comune": "Acqui Terme",
+      "lat": 44.673283,
+      "lng": 8.466874
+    },
+    {
+      "id": 822,
+      "name": "Eplanet La Torre",
+      "comune": "Palermo",
+      "lat": 38.1338587,
+      "lng": 13.3017269
+    },
+    {
+      "id": 823,
+      "name": "Eplanet Le Vigne",
+      "comune": "Castrofilippo",
+      "lat": 37.387114,
+      "lng": 13.769811
+    },
+    {
+      "id": 825,
+      "name": "Cinema Nuovo Aquilone",
+      "comune": "Lecco",
+      "lat": 45.857319,
+      "lng": 9.388729
+    },
+    {
+      "id": 831,
+      "name": "Cinema Metropolitan",
+      "comune": "Siena",
+      "lat": 43.320774,
+      "lng": 11.328809
+    },
+    {
+      "id": 840,
+      "name": "Cinelandia",
+      "comune": "Busto Arsizio",
+      "lat": 45.635688,
+      "lng": 8.833917
+    },
+    {
+      "id": 841,
+      "name": "Multisala Oxer",
+      "comune": "Latina",
+      "lat": 41.45903,
+      "lng": 12.88896
+    },
+    {
+      "id": 843,
+      "name": "Mignon",
+      "comune": "Tirano",
+      "lat": 46.215742,
+      "lng": 10.170328
+    },
+    {
+      "id": 846,
+      "name": "Cinema delle Rose",
+      "comune": "Piano di Sorrento",
+      "lat": 40.632071,
+      "lng": 14.409283
+    },
+    {
+      "id": 850,
+      "name": "Cinema Spadaro",
+      "comune": "Acireale",
+      "lat": 37.611392,
+      "lng": 15.167415
+    },
+    {
+      "id": 851,
+      "name": "Cinema Excelsior",
+      "comune": "Montecatini-Terme",
+      "lat": 43.884484,
+      "lng": 10.773569
+    },
+    {
+      "id": 852,
+      "name": "Cinema Marconi",
+      "comune": "Firenze",
+      "lat": 43.758179,
+      "lng": 11.287035
+    },
+    {
+      "id": 859,
+      "name": "Savoia",
+      "comune": "Taranto",
+      "lat": 40.466629,
+      "lng": 17.251523
+    },
+    {
+      "id": 862,
+      "name": "Cinéma Teatro Comunale",
+      "comune": "Pietrasanta",
+      "lat": 43.957736,
+      "lng": 10.23238
+    },
+    {
+      "id": 865,
+      "name": "Multisala Portanova",
+      "comune": "Crema",
+      "lat": 45.3678,
+      "lng": 9.679751
+    },
+    {
+      "id": 869,
+      "name": "Cinema Fraiteve",
+      "comune": "Sestriere",
+      "lat": 44.958333,
+      "lng": 6.87911
+    },
+    {
+      "id": 870,
+      "name": "Cinema Teatro Don Bosco",
+      "comune": "Chioggia",
+      "lat": 45.21586,
+      "lng": 12.278679
+    },
+    {
+      "id": 872,
+      "name": "Cinema Modernissimo",
+      "comune": "Bologna",
+      "lat": 44.494521,
+      "lng": 11.343952
+    },
+    {
+      "id": 873,
+      "name": "Anteo SpazioCinema",
+      "comune": "Treviglio",
+      "lat": 45.519427,
+      "lng": 9.58351
+    },
+    {
+      "id": 876,
+      "name": "Cinema Eden",
+      "comune": "Quattro Castella",
+      "lat": 44.625882,
+      "lng": 10.563217
+    },
+    {
+      "id": 878,
+      "name": "Multicinema Galleria",
+      "comune": "Bari",
+      "lat": 41.118706,
+      "lng": 16.868322
+    },
+    {
+      "id": 879,
+      "name": "Corso",
+      "comune": "Reggio nell'Emilia",
+      "lat": 44.695871,
+      "lng": 10.628353
+    },
+    {
+      "id": 881,
+      "name": "Cinema Cinelandia",
+      "comune": "Verbania",
+      "lat": 45.934364,
+      "lng": 8.571717
+    },
+    {
+      "id": 883,
+      "name": "Faraggiana",
+      "comune": "Novara",
+      "lat": 45.450591,
+      "lng": 8.622395
+    },
+    {
+      "id": 884,
+      "name": "Cinema Multiplex Giometti",
+      "comune": "Jesi",
+      "lat": 43.518788,
+      "lng": 13.254018
+    },
+    {
+      "id": 887,
+      "name": "Cinema Alessandro VII",
+      "comune": "Siena",
+      "lat": 43.321934,
+      "lng": 11.331361
+    },
+    {
+      "id": 890,
+      "name": "Cineteatro Oratorio",
+      "comune": "Fara Gera d'Adda",
+      "lat": 45.555255,
+      "lng": 9.533783
+    },
+    {
+      "id": 895,
+      "name": "Il Piccolo",
+      "comune": "Bari",
+      "lat": 41.162908,
+      "lng": 16.748979
+    },
+    {
+      "id": 906,
+      "name": "Cinema Sefi",
+      "comune": "Campiglia Marittima",
+      "lat": 43.030733,
+      "lng": 10.603832
+    },
+    {
+      "id": 910,
+      "name": "Cityplex Politeama Lucioli",
+      "comune": "Terni",
+      "lat": 42.560782,
+      "lng": 12.646167
+    },
+    {
+      "id": 913,
+      "name": "Cinema Citrigno",
+      "comune": "Cosenza",
+      "lat": 39.296467,
+      "lng": 16.253836
+    },
+    {
+      "id": 914,
+      "name": "Cinema Paradiso",
+      "comune": "Collegno",
+      "lat": 45.077573,
+      "lng": 7.592732
+    },
+    {
+      "id": 923,
+      "name": "Masetti Cinema",
+      "comune": "Fano",
+      "lat": 43.838056,
+      "lng": 13.015821
+    },
+    {
+      "id": 925,
+      "name": "Cinema Moretto",
+      "comune": "Brescia",
+      "lat": 45.535445,
+      "lng": 10.22328
+    },
+    {
+      "id": 926,
+      "name": "Multisala Vittoria Salerno Cinema",
+      "comune": "Sava",
+      "lat": 40.406562,
+      "lng": 17.55911
+    },
+    {
+      "id": 928,
+      "name": "Cinema Metropolis Multisala",
+      "comune": "Castelletto sopra Ticino",
+      "lat": 45.719887,
+      "lng": 8.601321
+    },
+    {
+      "id": 929,
+      "name": "Badia Grande Multisala",
+      "comune": "Sciacca",
+      "lat": 37.510535,
+      "lng": 13.084235
+    },
+    {
+      "id": 931,
+      "name": "Cinema Teatro Araceli",
+      "comune": "Vicenza",
+      "lat": 45.553513,
+      "lng": 11.554932
+    },
+    {
+      "id": 932,
+      "name": "Cinema Politeama",
+      "comune": "Pachino",
+      "lat": 36.713798,
+      "lng": 15.087837
+    },
+    {
+      "id": 940,
+      "name": "Cineteatro \"San Francesco\"",
+      "comune": "Appiano Gentile",
+      "lat": 45.735492,
+      "lng": 8.981927
+    },
+    {
+      "id": 941,
+      "name": "CasaCinema",
+      "comune": "Napoli",
+      "lat": 40.847588,
+      "lng": 14.250518
+    },
+    {
+      "id": 946,
+      "name": "Royal",
+      "comune": "Trapani",
+      "lat": 38.019234,
+      "lng": 12.523292
+    },
+    {
+      "id": 951,
+      "name": "UCI Cinemas Pioltello",
+      "comune": "Pioltello",
+      "lat": 45.5025942,
+      "lng": 9.3216659
+    },
+    {
+      "id": 953,
+      "name": "Diana",
+      "comune": "Trapani",
+      "lat": 38.020295,
+      "lng": 12.526475
+    },
+    {
+      "id": 956,
+      "name": "Cinema Teatro Corallo",
+      "comune": "Villanuova sul Clisi",
+      "lat": 45.601075,
+      "lng": 10.453762
+    },
+    {
+      "id": 958,
+      "name": "Giometti Cinema",
+      "comune": "Porto Sant'Elpidio",
+      "lat": 43.288767,
+      "lng": 13.73668
+    },
+    {
+      "id": 961,
+      "name": "Grillo",
+      "comune": "Mazara del Vallo",
+      "lat": 37.651118,
+      "lng": 12.59124
+    },
+    {
+      "id": 962,
+      "name": "Eden",
+      "comune": "Mazara del Vallo",
+      "lat": 37.65014,
+      "lng": 12.592341
+    },
+    {
+      "id": 967,
+      "name": "Cinecity",
+      "comune": "Lignano Sabbiadoro",
+      "lat": 45.686825,
+      "lng": 13.133682
+    },
+    {
+      "id": 970,
+      "name": "Sala Eden",
+      "comune": "Stezzano",
+      "lat": 45.652718,
+      "lng": 9.654138
+    },
+    {
+      "id": 971,
+      "name": "Odeon",
+      "comune": "Genova",
+      "lat": 44.402203,
+      "lng": 8.952877
+    },
+    {
+      "id": 978,
+      "name": "Multisala Impero Varese",
+      "comune": "Varese",
+      "lat": 45.816664,
+      "lng": 8.826639
+    },
+    {
+      "id": 982,
+      "name": "Madison Cinemas Palariviera",
+      "comune": "San Benedetto del Tronto",
+      "lat": 42.92059,
+      "lng": 13.898024
+    },
+    {
+      "id": 984,
+      "name": "Cinema Edera",
+      "comune": "Treviso",
+      "lat": 45.679512,
+      "lng": 12.253136
+    },
+    {
+      "id": 999,
+      "name": "Eplanet Ariston",
+      "comune": "Catania",
+      "lat": 37.517817,
+      "lng": 15.088553
+    },
+    {
+      "id": 1000,
+      "name": "Cine Teatro Gavazzeni",
+      "comune": "Seriate",
+      "lat": 45.680704,
+      "lng": 9.727497
+    },
+    {
+      "id": 1002,
+      "name": "Cinema dei Piccoli",
+      "comune": "Roma",
+      "lat": 41.911622,
+      "lng": 12.48776
+    },
+    {
+      "id": 1005,
+      "name": "Multisala Vignola",
+      "comune": "Polignano a Mare",
+      "lat": 40.992245,
+      "lng": 17.219506
+    },
+    {
+      "id": 1013,
+      "name": "Trianon",
+      "comune": "Roma",
+      "lat": 41.874992,
+      "lng": 12.526032
+    },
+    {
+      "id": 1014,
+      "name": "Cinema Agorà",
+      "comune": "Mozzo",
+      "lat": 45.700598,
+      "lng": 9.60966
+    },
+    {
+      "id": 1017,
+      "name": "Eplanet Catania",
+      "comune": "Catania",
+      "lat": 37.535628,
+      "lng": 15.095234
+    },
+    {
+      "id": 1019,
+      "name": "Cinema Teatro \"Marconi\"",
+      "comune": "Abano Terme",
+      "lat": 45.360761,
+      "lng": 11.790553
+    },
+    {
+      "id": 1020,
+      "name": "Cinema Teatro Italia",
+      "comune": "Garbagnate Milanese",
+      "lat": 45.575416,
+      "lng": 9.076546
+    },
+    {
+      "id": 1024,
+      "name": "Cinema Teatro Valpantena",
+      "comune": "Grezzana",
+      "lat": 45.518288,
+      "lng": 11.017669
+    },
+    {
+      "id": 1028,
+      "name": "Auditorium",
+      "comune": "Casatenovo",
+      "lat": 45.698845,
+      "lng": 9.307717
+    },
+    {
+      "id": 1030,
+      "name": "UCI Cinemas Verona",
+      "comune": "San Giovanni Lupatoto",
+      "lat": 45.3966662,
+      "lng": 11.0164011
+    },
+    {
+      "id": 1033,
+      "name": "Multisala Supercinema",
+      "comune": "Venaria Reale",
+      "lat": 45.132712,
+      "lng": 7.632784
+    },
+    {
+      "id": 1035,
+      "name": "Cinema Europa",
+      "comune": "Bologna",
+      "lat": 44.49613,
+      "lng": 11.330991
+    },
+    {
+      "id": 1039,
+      "name": "Cinema Nuovo Nosadella",
+      "comune": "Bologna",
+      "lat": 44.502508,
+      "lng": 11.329429
+    },
+    {
+      "id": 1041,
+      "name": "Cinema Fossolo",
+      "comune": "Bologna",
+      "lat": 44.482108,
+      "lng": 11.38783
+    },
+    {
+      "id": 1043,
+      "name": "Cinedream",
+      "comune": "Faenza",
+      "lat": 44.311976,
+      "lng": 11.897376
+    },
+    {
+      "id": 1044,
+      "name": "Nuovo",
+      "comune": "Arcore",
+      "lat": 45.629986,
+      "lng": 9.325149
+    },
+    {
+      "id": 1045,
+      "name": "Multisala Verdi",
+      "comune": "Vittorio Veneto",
+      "lat": 45.980004,
+      "lng": 12.299321
+    },
+    {
+      "id": 1050,
+      "name": "Cinema Teatro Imperiale",
+      "comune": "Montecatini-Terme",
+      "lat": 43.883595,
+      "lng": 10.772828
+    },
+    {
+      "id": 1053,
+      "name": "Cinema Centrale",
+      "comune": "Sanremo",
+      "lat": 43.816505,
+      "lng": 7.775047
+    },
+    {
+      "id": 1054,
+      "name": "Cinema Multisala Isola Verde",
+      "comune": "Pisa",
+      "lat": 43.710327,
+      "lng": 10.43391
+    },
+    {
+      "id": 1055,
+      "name": "Cinema Teatro Bellini",
+      "comune": "Montagnana",
+      "lat": 45.233132,
+      "lng": 11.468456
+    },
+    {
+      "id": 1057,
+      "name": "UCI Cinemas Showville",
+      "comune": "Bari",
+      "lat": 41.0907676,
+      "lng": 16.8872041
+    },
+    {
+      "id": 1058,
+      "name": "VIP",
+      "comune": "Novara",
+      "lat": 45.444792,
+      "lng": 8.610515
+    },
+    {
+      "id": 1060,
+      "name": "Cineplexx",
+      "comune": "Bolzano",
+      "lat": 46.49299,
+      "lng": 11.360944
+    },
+    {
+      "id": 1062,
+      "name": "Cinema Victoria",
+      "comune": "Modena",
+      "lat": 44.658993,
+      "lng": 10.920536
+    },
+    {
+      "id": 1063,
+      "name": "Emiro",
+      "comune": "Rubiera",
+      "lat": 44.653767,
+      "lng": 10.772631
+    },
+    {
+      "id": 1064,
+      "name": "Cinema d'Essay Rosebud",
+      "comune": "Reggio nell'Emilia",
+      "lat": 44.683052,
+      "lng": 10.640726
+    },
+    {
+      "id": 1065,
+      "name": "Cinema '900",
+      "comune": "Cavriago",
+      "lat": 44.694687,
+      "lng": 10.528418
+    },
+    {
+      "id": 1072,
+      "name": "Kinemax Monfalcone",
+      "comune": "Monfalcone",
+      "lat": 45.797158,
+      "lng": 13.523865
+    },
+    {
+      "id": 1073,
+      "name": "Cinema Splendor",
+      "comune": "Pescia",
+      "lat": 43.9006788,
+      "lng": 10.6874246
+    },
+    {
+      "id": 1076,
+      "name": "Cinema Teatro Cristallo",
+      "comune": "Oderzo",
+      "lat": 45.780682,
+      "lng": 12.491547
+    },
+    {
+      "id": 1077,
+      "name": "UCI Cinemas Catania",
+      "comune": "Misterbianco",
+      "lat": 37.4766874,
+      "lng": 15.012554
+    },
+    {
+      "id": 1083,
+      "name": "UCI Cinemas Romagna",
+      "comune": "Savignano sul Rubicone",
+      "lat": 44.1585642,
+      "lng": 12.424129
+    },
+    {
+      "id": 1086,
+      "name": "Sala Cine-Teatro Don Giuseppe Sironi",
+      "comune": "Osnago",
+      "lat": 45.675427,
+      "lng": 9.3915172
+    },
+    {
+      "id": 1087,
+      "name": "Cinema Teatro Jolly",
+      "comune": "Olginate",
+      "lat": 45.800188,
+      "lng": 9.412574
+    },
+    {
+      "id": 1089,
+      "name": "Cinema Italia Dolo",
+      "comune": "Dolo",
+      "lat": 45.427331,
+      "lng": 12.074046
+    },
+    {
+      "id": 1091,
+      "name": "Cinema Aurora",
+      "comune": "Bagolino",
+      "lat": 45.822505,
+      "lng": 10.527878
+    },
+    {
+      "id": 1094,
+      "name": "CineTusciaVillage",
+      "comune": "Vitorchiano",
+      "lat": 42.443485,
+      "lng": 12.173978
+    },
+    {
+      "id": 1098,
+      "name": "Multisala Metropolis",
+      "comune": "Mola di Bari",
+      "lat": 41.062156,
+      "lng": 17.080081
+    },
+    {
+      "id": 1104,
+      "name": "Cinema Barberini",
+      "comune": "Roma",
+      "lat": 41.903404,
+      "lng": 12.48924
+    },
+    {
+      "id": 1108,
+      "name": "Multiplex Arcadia",
+      "comune": "Melzo",
+      "lat": 45.498832,
+      "lng": 9.419014
+    },
+    {
+      "id": 1114,
+      "name": "Cinema-Teatro Astoria",
+      "comune": "Lerici",
+      "lat": 44.0761,
+      "lng": 9.91179
+    },
+    {
+      "id": 1115,
+      "name": "Cinema Moderno",
+      "comune": "Sarzana",
+      "lat": 44.112714,
+      "lng": 9.957442
+    },
+    {
+      "id": 1119,
+      "name": "Cinema Teatro Cristallo",
+      "comune": "Cesano Boscone",
+      "lat": 45.44653,
+      "lng": 9.09428
+    },
+    {
+      "id": 1122,
+      "name": "Excelsior Cinema & Teatro",
+      "comune": "Cesano Maderno",
+      "lat": 45.630566,
+      "lng": 9.147579
+    },
+    {
+      "id": 1125,
+      "name": "Sala delle Provincie d'Essai",
+      "comune": "Roma",
+      "lat": 41.910931,
+      "lng": 12.521421
+    },
+    {
+      "id": 1127,
+      "name": "Cinema Teatro Agnelli",
+      "comune": "Torino",
+      "lat": 45.031915,
+      "lng": 7.643581
+    },
+    {
+      "id": 1130,
+      "name": "Cinelandia Park",
+      "comune": "Gallarate",
+      "lat": 45.658894,
+      "lng": 8.809768
+    },
+    {
+      "id": 1133,
+      "name": "Multiplex Albenga",
+      "comune": "Albenga",
+      "lat": 44.069889,
+      "lng": 8.169929
+    },
+    {
+      "id": 1134,
+      "name": "Multisala Politeama",
+      "comune": "Caltagirone",
+      "lat": 37.233447,
+      "lng": 14.515108
+    },
+    {
+      "id": 1137,
+      "name": "UCI Cinemas Seven Gioia del Colle",
+      "comune": "Gioia del Colle",
+      "lat": 40.8092105,
+      "lng": 16.9208035
+    },
+    {
+      "id": 1140,
+      "name": "Cinema Moderno",
+      "comune": "Mascalucia",
+      "lat": 37.572463,
+      "lng": 15.05164
+    },
+    {
+      "id": 1143,
+      "name": "Cinema Mignon",
+      "comune": "Mantova",
+      "lat": 45.152147,
+      "lng": 10.796965
+    },
+    {
+      "id": 1144,
+      "name": "Cinema Teatro delle Arti",
+      "comune": "Gallarate",
+      "lat": 45.658577,
+      "lng": 8.79227
+    },
+    {
+      "id": 1145,
+      "name": "Eplanet Vasquez",
+      "comune": "Siracusa",
+      "lat": 37.082961,
+      "lng": 15.292677
+    },
+    {
+      "id": 1146,
+      "name": "UCI Cinemas MilanoFiori",
+      "comune": "Assago",
+      "lat": 45.4074932,
+      "lng": 9.1520513
+    },
+    {
+      "id": 1151,
+      "name": "Multicinema Ranieri",
+      "comune": "Tito",
+      "lat": 40.6070415,
+      "lng": 15.7130972
+    },
+    {
+      "id": 1152,
+      "name": "Starplex",
+      "comune": "Sondrio",
+      "lat": 46.165194,
+      "lng": 9.869151
+    },
+    {
+      "id": 1157,
+      "name": "Cinema Agorà",
+      "comune": "Robecco sul Naviglio",
+      "lat": 45.436889,
+      "lng": 8.886553
+    },
+    {
+      "id": 1158,
+      "name": "Cinema Teatro Super",
+      "comune": "Valdagno",
+      "lat": 45.646526,
+      "lng": 11.301052
+    },
+    {
+      "id": 1161,
+      "name": "Cinema Nuovo Sovico",
+      "comune": "Sovico",
+      "lat": 45.646237,
+      "lng": 9.264058
+    },
+    {
+      "id": 1165,
+      "name": "Multisala Maestoso",
+      "comune": "Campobasso",
+      "lat": 41.588675,
+      "lng": 14.661963
+    },
+    {
+      "id": 1170,
+      "name": "Multicinema Modernissimo",
+      "comune": "Napoli",
+      "lat": 40.847712,
+      "lng": 14.250269
+    },
+    {
+      "id": 1175,
+      "name": "Cineplex Pontedera",
+      "comune": "Pontedera",
+      "lat": 43.6675861,
+      "lng": 10.6484169
+    },
+    {
+      "id": 1182,
+      "name": "Astra",
+      "comune": "Como",
+      "lat": 45.802341,
+      "lng": 9.086948
+    },
+    {
+      "id": 1184,
+      "name": "Massaua Cityplex",
+      "comune": "Torino",
+      "lat": 45.073757,
+      "lng": 7.620196
+    },
+    {
+      "id": 1186,
+      "name": "Multisala Lumiere",
+      "comune": "Pianezza",
+      "lat": 45.101269,
+      "lng": 7.54647
+    },
+    {
+      "id": 1187,
+      "name": "Cinelandia",
+      "comune": "Asti",
+      "lat": 44.906744,
+      "lng": 8.226753
+    },
+    {
+      "id": 1189,
+      "name": "Ideal Cityplex",
+      "comune": "Torino",
+      "lat": 45.077481,
+      "lng": 7.671167
+    },
+    {
+      "id": 1191,
+      "name": "Margherita",
+      "comune": "Cuorgnè",
+      "lat": 45.394394,
+      "lng": 7.652516
+    },
+    {
+      "id": 1193,
+      "name": "Multisala Odeon",
+      "comune": "Pisa",
+      "lat": 43.718062,
+      "lng": 10.404456
+    },
+    {
+      "id": 1201,
+      "name": "Cinema Centrale",
+      "comune": "Viareggio",
+      "lat": 43.867703,
+      "lng": 10.248567
+    },
+    {
+      "id": 1202,
+      "name": "Cinema Silvio Pellico",
+      "comune": "Saronno",
+      "lat": 45.6283846,
+      "lng": 9.0394065
+    },
+    {
+      "id": 1208,
+      "name": "Cinema Centrale Arthouse",
+      "comune": "Torino",
+      "lat": 45.066335,
+      "lng": 7.685138
+    },
+    {
+      "id": 1209,
+      "name": "Fratelli Marx",
+      "comune": "Torino",
+      "lat": 45.072636,
+      "lng": 7.709452
+    },
+    {
+      "id": 1210,
+      "name": "Cinema Rondinella",
+      "comune": "Sesto San Giovanni",
+      "lat": 45.543543,
+      "lng": 9.230509
+    },
+    {
+      "id": 1216,
+      "name": "Cinema Odeon",
+      "comune": "Vicenza",
+      "lat": 45.548484,
+      "lng": 11.548341
+    },
+    {
+      "id": 1217,
+      "name": "Cineteatro Buonarroti",
+      "comune": "Civitavecchia",
+      "lat": 42.091087,
+      "lng": 11.797933
+    },
+    {
+      "id": 1220,
+      "name": "Multisala Andromeda",
+      "comune": "Brindisi",
+      "lat": 40.628664,
+      "lng": 17.942304
+    },
+    {
+      "id": 1221,
+      "name": "David",
+      "comune": "Verona",
+      "lat": 45.383325,
+      "lng": 10.995777
+    },
+    {
+      "id": 1224,
+      "name": "Cinema Marconi",
+      "comune": "Conselve",
+      "lat": 45.2324,
+      "lng": 11.872294
+    },
+    {
+      "id": 1225,
+      "name": "SuperCinema",
+      "comune": "Castiglione delle Stiviere",
+      "lat": 45.392143,
+      "lng": 10.486897
+    },
+    {
+      "id": 1226,
+      "name": "TorreVillage Multiplex",
+      "comune": "Torrecuso",
+      "lat": 41.1966813,
+      "lng": 14.7373915
+    },
+    {
+      "id": 1230,
+      "name": "Plinius Multisala",
+      "comune": "Milano",
+      "lat": 45.477737,
+      "lng": 9.217753
+    },
+    {
+      "id": 1234,
+      "name": "Cinema Raffaello",
+      "comune": "Modena",
+      "lat": 44.635546,
+      "lng": 10.892915
+    },
+    {
+      "id": 1238,
+      "name": "Auditorium di Vinovo",
+      "comune": "Vinovo",
+      "lat": 44.948124,
+      "lng": 7.632141
+    },
+    {
+      "id": 1241,
+      "name": "Cine teatro Aurora",
+      "comune": "Siracusa",
+      "lat": 37.093132,
+      "lng": 15.21091
+    },
+    {
+      "id": 1246,
+      "name": "Multisala Corso Cerignola",
+      "comune": "Cerignola",
+      "lat": 41.265088,
+      "lng": 15.9009036
+    },
+    {
+      "id": 1253,
+      "name": "Pianeta Cinema - Multisala",
+      "comune": "Nardò",
+      "lat": 40.194519,
+      "lng": 18.074398
+    },
+    {
+      "id": 1254,
+      "name": "Cinema Teatro San Giuseppe",
+      "comune": "Brugherio",
+      "lat": 45.552913,
+      "lng": 9.303199
+    },
+    {
+      "id": 1255,
+      "name": "Cinema Alpi",
+      "comune": "Temù",
+      "lat": 46.248015,
+      "lng": 10.474288
+    },
+    {
+      "id": 1261,
+      "name": "Multisala Moderno",
+      "comune": "Rieti",
+      "lat": 42.402876,
+      "lng": 12.857811
+    },
+    {
+      "id": 1268,
+      "name": "DB d'Essai Cineteatro",
+      "comune": "Lecce",
+      "lat": 40.363116,
+      "lng": 18.183472
+    },
+    {
+      "id": 1271,
+      "name": "Cinema Multisala Tirreno",
+      "comune": "Cecina",
+      "lat": 43.311468,
+      "lng": 10.515417
+    },
+    {
+      "id": 1272,
+      "name": "UCI Cinemas Villesse",
+      "comune": "Villesse",
+      "lat": 45.8651614,
+      "lng": 13.4301854
+    },
+    {
+      "id": 1275,
+      "name": "Starplex Marano Vicentino",
+      "comune": "Marano Vicentino",
+      "lat": 45.6980404,
+      "lng": 11.4124548
+    },
+    {
+      "id": 1277,
+      "name": "Cinema Teatro Arese",
+      "comune": "Arese",
+      "lat": 45.549702,
+      "lng": 9.077766
+    },
+    {
+      "id": 1282,
+      "name": "Multisala Splendor",
+      "comune": "Massa",
+      "lat": 44.027651,
+      "lng": 10.105472
+    },
+    {
+      "id": 1284,
+      "name": "Cinema Excelsior",
+      "comune": "Empoli",
+      "lat": 43.720721,
+      "lng": 10.94788
+    },
+    {
+      "id": 1285,
+      "name": "CinemaZero",
+      "comune": "Pordenone",
+      "lat": 45.963366,
+      "lng": 12.657112
+    },
+    {
+      "id": 1286,
+      "name": "Cineteatro \"Bruno Colombo\"",
+      "comune": "Pasturo",
+      "lat": 45.949655,
+      "lng": 9.443151
+    },
+    {
+      "id": 1291,
+      "name": "Cineteatro Roma",
+      "comune": "Cerignola",
+      "lat": 41.264775,
+      "lng": 15.902665
+    },
+    {
+      "id": 1292,
+      "name": "Cinema Iris",
+      "comune": "Morbegno",
+      "lat": 46.134575,
+      "lng": 9.568609
+    },
+    {
+      "id": 1293,
+      "name": "Cinema Tre",
+      "comune": "Morbegno",
+      "lat": 46.133912,
+      "lng": 9.568715
+    },
+    {
+      "id": 1294,
+      "name": "Cinema Pedretti",
+      "comune": "Morbegno",
+      "lat": 46.133721,
+      "lng": 9.568786
+    },
+    {
+      "id": 1297,
+      "name": "Cinema Teatro Nuovo Siderno",
+      "comune": "Siderno",
+      "lat": 38.2645806,
+      "lng": 16.2930697
+    },
+    {
+      "id": 1301,
+      "name": "Cineteatro comunale O. Giletti",
+      "comune": "Valdilana",
+      "lat": 45.654487,
+      "lng": 8.188378
+    },
+    {
+      "id": 1307,
+      "name": "Cinema Mazzini",
+      "comune": "Biella",
+      "lat": 45.56363,
+      "lng": 8.054362
+    },
+    {
+      "id": 1309,
+      "name": "Cinema Teatro Filo",
+      "comune": "Cremona",
+      "lat": 45.135901,
+      "lng": 10.024786
+    },
+    {
+      "id": 1310,
+      "name": "Cinema Astra",
+      "comune": "Parma",
+      "lat": 44.791343,
+      "lng": 10.325966
+    },
+    {
+      "id": 1313,
+      "name": "Cinema La Gran Guardia",
+      "comune": "Livorno",
+      "lat": 43.5506237,
+      "lng": 10.3103448
+    },
+    {
+      "id": 1315,
+      "name": "Cinema Bristol",
+      "comune": "Bologna",
+      "lat": 44.457087,
+      "lng": 11.370464
+    },
+    {
+      "id": 1323,
+      "name": "Notorious Cinemas Sinalunga",
+      "comune": "Sinalunga",
+      "lat": 43.2159729,
+      "lng": 11.7520172
+    },
+    {
+      "id": 1324,
+      "name": "Cinema Vittoria",
+      "comune": "Spino d'Adda",
+      "lat": 45.399031,
+      "lng": 9.490785
+    },
+    {
+      "id": 1326,
+      "name": "Cinepalace",
+      "comune": "Riccione",
+      "lat": 44.001557,
+      "lng": 12.656823
+    },
+    {
+      "id": 1328,
+      "name": "Giometti Cinema",
+      "comune": "Fano",
+      "lat": 43.802199,
+      "lng": 13.014367
+    },
+    {
+      "id": 1338,
+      "name": "Pixel Cinema",
+      "comune": "Santeramo in Colle",
+      "lat": 40.798858,
+      "lng": 16.760026
+    },
+    {
+      "id": 1340,
+      "name": "Supercinema Lami",
+      "comune": "Santa Croce sull'Arno",
+      "lat": 43.709134,
+      "lng": 10.778846
+    },
+    {
+      "id": 1342,
+      "name": "Ambra",
+      "comune": "Valperga",
+      "lat": 45.372068,
+      "lng": 7.657671
+    },
+    {
+      "id": 1343,
+      "name": "Cineteatro agli Abeti",
+      "comune": "Castione della Presolana",
+      "lat": 45.914896,
+      "lng": 10.056757
+    },
+    {
+      "id": 1344,
+      "name": "sala della comunità",
+      "comune": "Val Brembilla",
+      "lat": 45.819059,
+      "lng": 9.59792
+    },
+    {
+      "id": 1349,
+      "name": "Starplace Multisala",
+      "comune": "Alcamo",
+      "lat": 38.001624,
+      "lng": 12.955181
+    },
+    {
+      "id": 1351,
+      "name": "Multisala Aurelia Antica",
+      "comune": "Grosseto",
+      "lat": 42.742869,
+      "lng": 11.106793
+    },
+    {
+      "id": 1353,
+      "name": "Cinema Teatro Comunale \"Busnelli\"",
+      "comune": "Dueville",
+      "lat": 45.634941,
+      "lng": 11.549681
+    },
+    {
+      "id": 1355,
+      "name": "Madison Cinemas Ragusa",
+      "comune": "Ragusa",
+      "lat": 36.882479,
+      "lng": 14.68163
+    },
+    {
+      "id": 1356,
+      "name": "Multiplex \"Super 8\"",
+      "comune": "Fermo",
+      "lat": 43.174954,
+      "lng": 13.675614
+    },
+    {
+      "id": 1359,
+      "name": "Città del Cinema Vasto",
+      "comune": "Vasto",
+      "lat": 42.121868,
+      "lng": 14.70839
+    },
+    {
+      "id": 1365,
+      "name": "Multisala Goldoni",
+      "comune": "Viareggio",
+      "lat": 43.867671,
+      "lng": 10.25215
+    },
+    {
+      "id": 1367,
+      "name": "Cine Teatro Odeon",
+      "comune": "Canicattì",
+      "lat": 37.361913,
+      "lng": 13.852239
+    },
+    {
+      "id": 1368,
+      "name": "UCI Luxe Maximo",
+      "comune": "Roma",
+      "lat": 41.8076205052,
+      "lng": 12.4851105826
+    },
+    {
+      "id": 1370,
+      "name": "Multisala King",
+      "comune": "Lonato del Garda",
+      "lat": 45.4232397,
+      "lng": 10.5053727
+    },
+    {
+      "id": 1372,
+      "name": "Cinema Auditorium \"Dino Zambra\"",
+      "comune": "Ortona",
+      "lat": 42.348856,
+      "lng": 14.405944
+    },
+    {
+      "id": 1375,
+      "name": "Clev Village",
+      "comune": "Chiusi",
+      "lat": 43.02028,
+      "lng": 11.905031
+    },
+    {
+      "id": 1376,
+      "name": "Cinema \"Il Proscenio\"",
+      "comune": "Isernia",
+      "lat": 41.594876,
+      "lng": 14.233115
+    },
+    {
+      "id": 1379,
+      "name": "Cinema Astra",
+      "comune": "Follonica",
+      "lat": 42.922406,
+      "lng": 10.77253
+    },
+    {
+      "id": 1394,
+      "name": "cinema di mirano",
+      "comune": "Mirano",
+      "lat": 45.491035,
+      "lng": 12.115001
+    },
+    {
+      "id": 1400,
+      "name": "Multisala Electric",
+      "comune": "Gavirate",
+      "lat": 45.838808,
+      "lng": 8.704229
+    },
+    {
+      "id": 1402,
+      "name": "Tibur",
+      "comune": "Roma",
+      "lat": 41.897028,
+      "lng": 12.515141
+    },
+    {
+      "id": 1403,
+      "name": "Odeon",
+      "comune": "Bologna",
+      "lat": 44.498071,
+      "lng": 11.349367
+    },
+    {
+      "id": 1406,
+      "name": "UCI Cinemas Casoria",
+      "comune": "Casoria",
+      "lat": 40.8976721,
+      "lng": 14.3152285
+    },
+    {
+      "id": 1411,
+      "name": "Cinema Fly Licata",
+      "comune": "Licata",
+      "lat": 37.103438,
+      "lng": 13.936298
+    },
+    {
+      "id": 1413,
+      "name": "Multisala Moderno Novi Ligure",
+      "comune": "Novi Ligure",
+      "lat": 44.760334,
+      "lng": 8.785881
+    },
+    {
+      "id": 1415,
+      "name": "Multicinema Mangiatordi",
+      "comune": "Altamura",
+      "lat": 40.827746,
+      "lng": 16.567048
+    },
+    {
+      "id": 1416,
+      "name": "CINEMA TEATRO NORBA",
+      "comune": "Conversano",
+      "lat": 40.965828,
+      "lng": 17.11599
+    },
+    {
+      "id": 1417,
+      "name": "Red Carpet Cinema",
+      "comune": "Monopoli",
+      "lat": 40.952481,
+      "lng": 17.282901
+    },
+    {
+      "id": 1420,
+      "name": "Cine Teatro Lottagono",
+      "comune": "Bergamo",
+      "lat": 45.690448,
+      "lng": 9.655066
+    },
+    {
+      "id": 1421,
+      "name": "Aurora",
+      "comune": "Monghidoro",
+      "lat": 44.219072,
+      "lng": 11.319048
+    },
+    {
+      "id": 1424,
+      "name": "Palazzo Moncada Caltanissetta",
+      "comune": "Caltanissetta",
+      "lat": 37.49079,
+      "lng": 14.06352
+    },
+    {
+      "id": 1425,
+      "name": "Cine Teatro Rex",
+      "comune": "Giarre",
+      "lat": 37.728924,
+      "lng": 15.186604
+    },
+    {
+      "id": 1428,
+      "name": "Cinema Eden Giarre",
+      "comune": "Giarre",
+      "lat": 37.7263563,
+      "lng": 15.1824199
+    },
+    {
+      "id": 1429,
+      "name": "Cinema Teatro Italia A. Tieri",
+      "comune": "Cosenza",
+      "lat": 39.3092,
+      "lng": 16.2528
+    },
+    {
+      "id": 1430,
+      "name": "Cinema Loren",
+      "comune": "Praia a Mare",
+      "lat": 39.899378,
+      "lng": 15.780777
+    },
+    {
+      "id": 1431,
+      "name": "Cinema Unical",
+      "comune": "Rende",
+      "lat": 39.3621,
+      "lng": 16.2278
+    },
+    {
+      "id": 1436,
+      "name": "CineVillage",
+      "comune": "Foggia",
+      "lat": 41.415934,
+      "lng": 15.651175
+    },
+    {
+      "id": 1439,
+      "name": "Cinema Paris",
+      "comune": "Vico del Gargano",
+      "lat": 41.897321,
+      "lng": 15.961442
+    },
+    {
+      "id": 1440,
+      "name": "Cinema Teatro Manzoni",
+      "comune": "Cassino",
+      "lat": 41.490877,
+      "lng": 13.829391
+    },
+    {
+      "id": 1443,
+      "name": "Cinema Lux Aprilia",
+      "comune": "Aprilia",
+      "lat": 41.5947,
+      "lng": 12.6518
+    },
+    {
+      "id": 1446,
+      "name": "CINEMA TARTARO",
+      "comune": "Galatina",
+      "lat": 40.173895,
+      "lng": 18.167405
+    },
+    {
+      "id": 1447,
+      "name": "Cinema Teatro Puccini Altopascio",
+      "comune": "Altopascio",
+      "lat": 43.813399,
+      "lng": 10.675991
+    },
+    {
+      "id": 1448,
+      "name": "Cinema Scuderie Granducali Seravezza",
+      "comune": "Seravezza",
+      "lat": 43.993654,
+      "lng": 10.228843
+    },
+    {
+      "id": 1449,
+      "name": "Matelica",
+      "comune": "Matelica",
+      "lat": 43.251153,
+      "lng": 13.009196
+    },
+    {
+      "id": 1450,
+      "name": "Tolentino",
+      "comune": "Tolentino",
+      "lat": 43.2179,
+      "lng": 13.308366
+    },
+    {
+      "id": 1452,
+      "name": "Cinema del Carbone",
+      "comune": "Mantova",
+      "lat": 45.158192,
+      "lng": 10.791539
+    },
+    {
+      "id": 1453,
+      "name": "Starplex Curtatone",
+      "comune": "Curtatone",
+      "lat": 45.15085,
+      "lng": 10.72719
+    },
+    {
+      "id": 1455,
+      "name": "Cine Teatro Andrisani Montescaglioso",
+      "comune": "Montescaglioso",
+      "lat": 40.554,
+      "lng": 16.66509
+    },
+    {
+      "id": 1456,
+      "name": "The Screen Messina",
+      "comune": "Messina",
+      "lat": 38.136862,
+      "lng": 15.521738
+    },
+    {
+      "id": 1459,
+      "name": "Empire Cinemas",
+      "comune": "Partinico",
+      "lat": 38.056983,
+      "lng": 13.131744
+    },
+    {
+      "id": 1461,
+      "name": "Alba",
+      "comune": "Cinisi",
+      "lat": 38.161434,
+      "lng": 13.102455
+    },
+    {
+      "id": 1463,
+      "name": "Cinema Teatro Nido dell'Aquila",
+      "comune": "Todi",
+      "lat": 42.783016,
+      "lng": 12.405006
+    },
+    {
+      "id": 1465,
+      "name": "Supercinema Foligno",
+      "comune": "Foligno",
+      "lat": 42.95394,
+      "lng": 12.70594
+    },
+    {
+      "id": 1466,
+      "name": "The Screen Piacenza",
+      "comune": "Piacenza",
+      "lat": 45.0285,
+      "lng": 9.694979
+    },
+    {
+      "id": 1474,
+      "name": "Eurcine",
+      "comune": "Roma",
+      "lat": 41.83381,
+      "lng": 12.468477
+    },
+    {
+      "id": 1475,
+      "name": "FCE Cinema Majestic",
+      "comune": "Roma",
+      "lat": 41.898281,
+      "lng": 12.481586
+    },
+    {
+      "id": 1477,
+      "name": "Odeon Multiscreen",
+      "comune": "Roma",
+      "lat": 41.949851,
+      "lng": 12.465717
+    },
+    {
+      "id": 1478,
+      "name": "The Screen Roma Ottavia",
+      "comune": "Roma",
+      "lat": 41.958507,
+      "lng": 12.399698
+    },
+    {
+      "id": 1479,
+      "name": "Antares Roma",
+      "comune": "Roma",
+      "lat": 41.938371,
+      "lng": 12.535192
+    },
+    {
+      "id": 1484,
+      "name": "Madison Cinemas Grottaferrata Al Fellini",
+      "comune": "Grottaferrata",
+      "lat": 41.7868901,
+      "lng": 12.6688795
+    },
+    {
+      "id": 1485,
+      "name": "Multisala Cinema Royal",
+      "comune": "Civitavecchia",
+      "lat": 42.093314,
+      "lng": 11.793686
+    },
+    {
+      "id": 1487,
+      "name": "Cineteatro Massimo Freccia",
+      "comune": "Ladispoli",
+      "lat": 41.9542,
+      "lng": 12.0736
+    },
+    {
+      "id": 1489,
+      "name": "Eduardo De Filippo",
+      "comune": "Agropoli",
+      "lat": 40.348472,
+      "lng": 14.996518
+    },
+    {
+      "id": 1493,
+      "name": "Cinema Delle Valli",
+      "comune": "Villar Perosa",
+      "lat": 44.915487,
+      "lng": 7.245839
+    },
+    {
+      "id": 1495,
+      "name": "Magnetto",
+      "comune": "Almese",
+      "lat": 45.116498,
+      "lng": 7.395738
+    },
+    {
+      "id": 1496,
+      "name": "Cine Teatro Ariston",
+      "comune": "Trapani",
+      "lat": 38.014827,
+      "lng": 12.51068
+    },
+    {
+      "id": 1497,
+      "name": "Supercinema Rovereto",
+      "comune": "Rovereto",
+      "lat": 45.89075,
+      "lng": 11.04335
+    },
+    {
+      "id": 1500,
+      "name": "Cineplex Moderno Alessandria",
+      "comune": "Alessandria",
+      "lat": 44.885279,
+      "lng": 8.698554
+    },
+    {
+      "id": 1501,
+      "name": "Cristallo Acqui",
+      "comune": "Acqui Terme",
+      "lat": 44.676087,
+      "lng": 8.46916
+    },
+    {
+      "id": 1507,
+      "name": "Teatro Dante",
+      "comune": "Sansepolcro",
+      "lat": 43.569986,
+      "lng": 12.1433
+    },
+    {
+      "id": 1518,
+      "name": "Cine-Teatro Apulia",
+      "comune": "Cassano delle Murge",
+      "lat": 40.888526,
+      "lng": 16.770083
+    },
+    {
+      "id": 1525,
+      "name": "Sala S. Fermo",
+      "comune": "Almè",
+      "lat": 45.739973,
+      "lng": 9.617545
+    },
+    {
+      "id": 1526,
+      "name": "Cinema Oratorio di Ardesio",
+      "comune": "Ardesio",
+      "lat": 45.93653,
+      "lng": 9.93141
+    },
+    {
+      "id": 1527,
+      "name": "Cineteatro Don Bosco",
+      "comune": "Bolgare",
+      "lat": 45.634425,
+      "lng": 9.813348
+    },
+    {
+      "id": 1528,
+      "name": "Sala della comunità",
+      "comune": "Casazza",
+      "lat": 45.75105,
+      "lng": 9.908139
+    },
+    {
+      "id": 1530,
+      "name": "Notorious Cinemas Curno",
+      "comune": "Curno",
+      "lat": 45.684031,
+      "lng": 9.611879
+    },
+    {
+      "id": 1532,
+      "name": "Cineteatro Sorriso",
+      "comune": "Gorle",
+      "lat": 45.704372,
+      "lng": 9.72094
+    },
+    {
+      "id": 1533,
+      "name": "CINEMA AURORA",
+      "comune": "Grumello del Monte",
+      "lat": 45.636023,
+      "lng": 9.869395
+    },
+    {
+      "id": 1534,
+      "name": "Cineteatro S.Filippo Neri",
+      "comune": "Nembro",
+      "lat": 45.746496,
+      "lng": 9.761958
+    },
+    {
+      "id": 1536,
+      "name": "Sala Mons. Rivellini",
+      "comune": "Romano di Lombardia",
+      "lat": 45.51605,
+      "lng": 9.746563
+    },
+    {
+      "id": 1537,
+      "name": "Cinema Stella Alpina",
+      "comune": "Selvino",
+      "lat": 45.782585,
+      "lng": 9.754016
+    },
+    {
+      "id": 1538,
+      "name": "Cinema Teatro Nuovo",
+      "comune": "Trescore Balneario",
+      "lat": 45.692047,
+      "lng": 9.84375
+    },
+    {
+      "id": 1539,
+      "name": "Cineteatro Cagnola",
+      "comune": "Urgnano",
+      "lat": 45.597475,
+      "lng": 9.698871
+    },
+    {
+      "id": 1540,
+      "name": "Cineteatro Forzenigo",
+      "comune": "Villa d'Ogna",
+      "lat": 45.904949,
+      "lng": 9.930321
+    },
+    {
+      "id": 1544,
+      "name": "Cinema Teatro Verdi",
+      "comune": "Crevalcore",
+      "lat": 44.721932,
+      "lng": 11.149209
+    },
+    {
+      "id": 1545,
+      "name": "Centrale - Sala BCC",
+      "comune": "Imola",
+      "lat": 44.353653,
+      "lng": 11.713672
+    },
+    {
+      "id": 1547,
+      "name": "Cinema Teatro La Pergola",
+      "comune": "Lizzano in Belvedere",
+      "lat": 44.170306,
+      "lng": 10.874002
+    },
+    {
+      "id": 1549,
+      "name": "Cinema Teatro Massarenti",
+      "comune": "Molinella",
+      "lat": 44.619843,
+      "lng": 11.668217
+    },
+    {
+      "id": 1558,
+      "name": "Cineplexx Algo",
+      "comune": "Lagundo",
+      "lat": 46.679273,
+      "lng": 11.134064
+    },
+    {
+      "id": 1561,
+      "name": "Teatro S. Giulia",
+      "comune": "Brescia",
+      "lat": 45.582664,
+      "lng": 10.234544
+    },
+    {
+      "id": 1570,
+      "name": "Arcadia Erbusco",
+      "comune": "Erbusco",
+      "lat": 45.579621,
+      "lng": 10.001338
+    },
+    {
+      "id": 1577,
+      "name": "Cinema comunale Lograto",
+      "comune": "Lograto",
+      "lat": 45.485271,
+      "lng": 10.054259
+    },
+    {
+      "id": 1579,
+      "name": "Politeama",
+      "comune": "Manerbio",
+      "lat": 45.353433,
+      "lng": 10.140792
+    },
+    {
+      "id": 1582,
+      "name": "Teatro Cinema Agora'",
+      "comune": "Ospitaletto",
+      "lat": 45.554466,
+      "lng": 10.072738
+    },
+    {
+      "id": 1584,
+      "name": "Cinema Aurora",
+      "comune": "Pavone del Mella",
+      "lat": 45.300938,
+      "lng": 10.208509
+    },
+    {
+      "id": 1585,
+      "name": "Il Cinematografo",
+      "comune": "Pontoglio",
+      "lat": 45.572266,
+      "lng": 9.854679
+    },
+    {
+      "id": 1598,
+      "name": "Hollywood Gela",
+      "comune": "Gela",
+      "lat": 37.074153,
+      "lng": 14.240354
+    },
+    {
+      "id": 1608,
+      "name": "Cinema Teatro Comunale",
+      "comune": "Catanzaro",
+      "lat": 38.908509,
+      "lng": 16.590099
+    },
+    {
+      "id": 1612,
+      "name": "Teatro Della Rosa Albavilla",
+      "comune": "Albavilla",
+      "lat": 45.804188,
+      "lng": 9.190125
+    },
+    {
+      "id": 1614,
+      "name": "The Screen Cinemas",
+      "comune": "Montano Lucino",
+      "lat": 45.781776,
+      "lng": 9.042127
+    },
+    {
+      "id": 1615,
+      "name": "Anteo spazioCinema Cremona Po",
+      "comune": "Cremona",
+      "lat": 45.151356,
+      "lng": 9.998113
+    },
+    {
+      "id": 1617,
+      "name": "Cinema Don Rosa",
+      "comune": "Ostiano",
+      "lat": 45.220952,
+      "lng": 10.248919
+    },
+    {
+      "id": 1621,
+      "name": "Cinema Savigliano",
+      "comune": "Savigliano",
+      "lat": 44.660549,
+      "lng": 7.658958
+    },
+    {
+      "id": 1623,
+      "name": "Cine Teatro Camilleri",
+      "comune": "Troina",
+      "lat": 37.784826,
+      "lng": 14.598476
+    },
+    {
+      "id": 1625,
+      "name": "Cine Teatro Manzoni",
+      "comune": "Montegiorgio",
+      "lat": 43.133239,
+      "lng": 13.537512
+    },
+    {
+      "id": 1638,
+      "name": "Teatro Pacini",
+      "comune": "Fucecchio",
+      "lat": 43.727107,
+      "lng": 10.809076
+    },
+    {
+      "id": 1644,
+      "name": "Sala Mons. Farina",
+      "comune": "Foggia",
+      "lat": 41.463708,
+      "lng": 15.544272
+    },
+    {
+      "id": 1648,
+      "name": "Victor",
+      "comune": "Cesena",
+      "lat": 44.105478,
+      "lng": 12.196103
+    },
+    {
+      "id": 1651,
+      "name": "Dolcini",
+      "comune": "Mercato Saraceno",
+      "lat": 43.959672,
+      "lng": 12.196885
+    },
+    {
+      "id": 1656,
+      "name": "Albatros",
+      "comune": "Genova",
+      "lat": 44.435113,
+      "lng": 8.891728
+    },
+    {
+      "id": 1660,
+      "name": "Nuovo Cinema Tirreno",
+      "comune": "Capalbio",
+      "lat": 42.425505,
+      "lng": 11.418625
+    },
+    {
+      "id": 1666,
+      "name": "Cinema Il Nuovo",
+      "comune": "La Spezia",
+      "lat": 44.104336,
+      "lng": 9.817506
+    },
+    {
+      "id": 1668,
+      "name": "Supercinema Latina",
+      "comune": "Latina",
+      "lat": 41.46706,
+      "lng": 12.903839
+    },
+    {
+      "id": 1669,
+      "name": "Elio Circuito d'Autore",
+      "comune": "Calimera",
+      "lat": 40.251706,
+      "lng": 18.279545
+    },
+    {
+      "id": 1672,
+      "name": "Cinema Flamingo",
+      "comune": "Capoliveri",
+      "lat": 42.746227,
+      "lng": 10.377684
+    },
+    {
+      "id": 1680,
+      "name": "Cinema Excelsior",
+      "comune": "Macerata",
+      "lat": 43.301211,
+      "lng": 13.443069
+    },
+    {
+      "id": 1685,
+      "name": "Cinema divina provvidenza",
+      "comune": "Potenza Picena",
+      "lat": 43.360769,
+      "lng": 13.694983
+    },
+    {
+      "id": 1688,
+      "name": "Ariston Mantova",
+      "comune": "Mantova",
+      "lat": 45.15544,
+      "lng": 10.790941
+    },
+    {
+      "id": 1690,
+      "name": "Teatro Nuovo M. Monicelli",
+      "comune": "Ostiglia",
+      "lat": 45.066878,
+      "lng": 11.132969
+    },
+    {
+      "id": 1692,
+      "name": "Cinema Teatro Politeama",
+      "comune": "Suzzara",
+      "lat": 44.991713,
+      "lng": 10.744332
+    },
+    {
+      "id": 1693,
+      "name": "Cinema Teatro Dei Servi",
+      "comune": "Massa",
+      "lat": 44.0398,
+      "lng": 10.142729
+    },
+    {
+      "id": 1696,
+      "name": "Il Piccolo Matera",
+      "comune": "Matera",
+      "lat": 40.667926,
+      "lng": 16.606078
+    },
+    {
+      "id": 1697,
+      "name": "Red Carpet Matera",
+      "comune": "Matera",
+      "lat": 40.68154,
+      "lng": 16.54202
+    },
+    {
+      "id": 1708,
+      "name": "Centro Asteria",
+      "comune": "Milano",
+      "lat": 45.436969,
+      "lng": 9.176145
+    },
+    {
+      "id": 1711,
+      "name": "Cineteatro Stella",
+      "comune": "Milano",
+      "lat": 45.439316,
+      "lng": 9.183407
+    },
+    {
+      "id": 1724,
+      "name": "Cineteatro Don Bosco Carugate",
+      "comune": "Carugate",
+      "lat": 45.553527,
+      "lng": 9.335573
+    },
+    {
+      "id": 1726,
+      "name": "Cinema Teatro Peppino Impastato",
+      "comune": "Cologno Monzese",
+      "lat": 45.526022,
+      "lng": 9.286012
+    },
+    {
+      "id": 1727,
+      "name": "Mignon",
+      "comune": "Cornaredo",
+      "lat": 45.496274,
+      "lng": 9.024588
+    },
+    {
+      "id": 1730,
+      "name": "Cinemateatro Nuovo",
+      "comune": "Magenta",
+      "lat": 45.464536,
+      "lng": 8.881524
+    },
+    {
+      "id": 1734,
+      "name": "Movie Planet San Giuliano",
+      "comune": "San Giuliano Milanese",
+      "lat": 45.381783,
+      "lng": 9.302666
+    },
+    {
+      "id": 1735,
+      "name": "Sanfelicinema Segrate",
+      "comune": "Segrate",
+      "lat": 45.473596,
+      "lng": 9.305419
+    },
+    {
+      "id": 1740,
+      "name": "Nuovo Cinema Corso",
+      "comune": "Finale Emilia",
+      "lat": 44.832715,
+      "lng": 11.298344
+    },
+    {
+      "id": 1744,
+      "name": "Cinema Bristol Multisala",
+      "comune": "Savignano sul Panaro",
+      "lat": 44.469603,
+      "lng": 11.010535
+    },
+    {
+      "id": 1746,
+      "name": "Cineteatro Triante",
+      "comune": "Monza",
+      "lat": 45.580066,
+      "lng": 9.252436
+    },
+    {
+      "id": 1747,
+      "name": "Cineteatro Edelweiss",
+      "comune": "Besana in Brianza",
+      "lat": 45.701967,
+      "lng": 9.289605
+    },
+    {
+      "id": 1749,
+      "name": "Movie Planet Busnago",
+      "comune": "Busnago",
+      "lat": 45.616542,
+      "lng": 9.464565
+    },
+    {
+      "id": 1750,
+      "name": "San Luigi Concorezzo",
+      "comune": "Concorezzo",
+      "lat": 45.588513,
+      "lng": 9.334976
+    },
+    {
+      "id": 1754,
+      "name": "Paradiso Anacapri",
+      "comune": "Anacapri",
+      "lat": 40.553384,
+      "lng": 14.217697
+    },
+    {
+      "id": 1755,
+      "name": "Eliseo Poggiomarino",
+      "comune": "Poggiomarino",
+      "lat": 40.799535,
+      "lng": 14.541201
+    },
+    {
+      "id": 1757,
+      "name": "Drive In Pozzuoli",
+      "comune": "Pozzuoli",
+      "lat": 40.848946,
+      "lng": 14.076075
+    },
+    {
+      "id": 1760,
+      "name": "Cinema Silvio Pellico",
+      "comune": "Trecate",
+      "lat": 45.430491,
+      "lng": 8.739634
+    },
+    {
+      "id": 1761,
+      "name": "Multiplex Prato",
+      "comune": "Nuoro",
+      "lat": 40.327267,
+      "lng": 9.28068
+    },
+    {
+      "id": 1762,
+      "name": "Cine Teatro Olbia",
+      "comune": "Olbia",
+      "lat": 40.92483,
+      "lng": 9.502788
+    },
+    {
+      "id": 1766,
+      "name": "Cinema Esperia",
+      "comune": "Padova",
+      "lat": 45.415398,
+      "lng": 11.836121
+    },
+    {
+      "id": 1771,
+      "name": "Corallo",
+      "comune": "Monselice",
+      "lat": 45.240211,
+      "lng": 11.752323
+    },
+    {
+      "id": 1774,
+      "name": "Cinema La Perla",
+      "comune": "Torreglia",
+      "lat": 45.335279,
+      "lng": 11.727593
+    },
+    {
+      "id": 1785,
+      "name": "Cinema Teatro Don Bosco",
+      "comune": "Gualdo Tadino",
+      "lat": 43.232938,
+      "lng": 12.784173
+    },
+    {
+      "id": 1806,
+      "name": "Bismantova",
+      "comune": "Castelnovo ne' Monti",
+      "lat": 44.434461,
+      "lng": 10.400985
+    },
+    {
+      "id": 1813,
+      "name": "Cineteatro San Timoteo",
+      "comune": "Roma",
+      "lat": 41.752481,
+      "lng": 12.354972
+    },
+    {
+      "id": 1815,
+      "name": "CINEMA ASTORIA al TEATRO Spazio VITALE",
+      "comune": "Nettuno",
+      "lat": 41.46416,
+      "lng": 12.683518
+    },
+    {
+      "id": 1818,
+      "name": "Giffoni Multicinema",
+      "comune": "Giffoni Valle Piana",
+      "lat": 40.713182,
+      "lng": 14.94159
+    },
+    {
+      "id": 1820,
+      "name": "Sala Carlo Felice",
+      "comune": "Torralba",
+      "lat": 40.514485,
+      "lng": 8.763461
+    },
+    {
+      "id": 1830,
+      "name": "CineTeatro King",
+      "comune": "Palazzolo Acreide",
+      "lat": 37.061265,
+      "lng": 14.905128
+    },
+    {
+      "id": 1831,
+      "name": "Cinema Aprica",
+      "comune": "Aprica",
+      "lat": 46.15507,
+      "lng": 10.157934
+    },
+    {
+      "id": 1835,
+      "name": "Ariston Taranto",
+      "comune": "Taranto",
+      "lat": 40.460001,
+      "lng": 17.256619
+    },
+    {
+      "id": 1841,
+      "name": "Cinema Faro",
+      "comune": "Sauze d'Oulx",
+      "lat": 45.028052,
+      "lng": 6.860299
+    },
+    {
+      "id": 1844,
+      "name": "Cinema Golden Marsala",
+      "comune": "Marsala",
+      "lat": 37.794962,
+      "lng": 12.439267
+    },
+    {
+      "id": 1849,
+      "name": "Cinema Andalo Life",
+      "comune": "Andalo",
+      "lat": 46.164305,
+      "lng": 11.003747
+    },
+    {
+      "id": 1850,
+      "name": "Cinema Oratorio Arco",
+      "comune": "Arco",
+      "lat": 45.916245,
+      "lng": 10.885993
+    },
+    {
+      "id": 1863,
+      "name": "Cinema Super",
+      "comune": "Trieste",
+      "lat": 45.651558,
+      "lng": 13.781149
+    },
+    {
+      "id": 1869,
+      "name": "Cinema Teatro Lux",
+      "comune": "Busto Arsizio",
+      "lat": 45.59791,
+      "lng": 8.841476
+    },
+    {
+      "id": 1870,
+      "name": "Cinema Teatro Auditorio Cassano Magnago",
+      "comune": "Cassano Magnago",
+      "lat": 45.675941,
+      "lng": 8.826378
+    },
+    {
+      "id": 1871,
+      "name": "Cinema Teatro Dante Castellanza",
+      "comune": "Castellanza",
+      "lat": 45.611151,
+      "lng": 8.89867
+    },
+    {
+      "id": 1872,
+      "name": "Prealpi Saronno",
+      "comune": "Saronno",
+      "lat": 45.633375,
+      "lng": 9.031665
+    },
+    {
+      "id": 1874,
+      "name": "Cinema C",
+      "comune": "Concordia Sagittaria",
+      "lat": 45.755128,
+      "lng": 12.84448
+    },
+    {
+      "id": 1875,
+      "name": "UCI Luxe Marcon",
+      "comune": "Marcon",
+      "lat": 45.5487204,
+      "lng": 12.3051239
+    },
+    {
+      "id": 1877,
+      "name": "Paradiso Crevoladossola",
+      "comune": "Crevoladossola",
+      "lat": 46.133306,
+      "lng": 8.293525
+    },
+    {
+      "id": 1880,
+      "name": "Movie Planet Borgo Vercelli",
+      "comune": "Vercelli",
+      "lat": 45.338478,
+      "lng": 8.4518157
+    },
+    {
+      "id": 1885,
+      "name": "Cinema Vittoria Bosco Chiesanuova",
+      "comune": "Bosco Chiesanuova",
+      "lat": 45.623078,
+      "lng": 11.030238
+    },
+    {
+      "id": 1890,
+      "name": "UCI Luxe Palladio",
+      "comune": "Vicenza",
+      "lat": 45.5293024,
+      "lng": 11.5946512
+    },
+    {
+      "id": 1893,
+      "name": "Cinecentrum Cineciak Lonigo",
+      "comune": "Lonigo",
+      "lat": 45.384892,
+      "lng": 11.386252
+    },
+    {
+      "id": 1896,
+      "name": "Auditorium Comunale",
+      "comune": "Piovene Rocchette",
+      "lat": 45.762288,
+      "lng": 11.433064
+    },
+    {
+      "id": 1905,
+      "name": "Cinema Teatro Metropol",
+      "comune": "Corigliano-Rossano",
+      "lat": 39.628052,
+      "lng": 16.518803
+    },
+    {
+      "id": 1907,
+      "name": "Ariston Cinema",
+      "comune": "Castagneto Carducci",
+      "lat": 43.168551,
+      "lng": 10.565324
+    },
+    {
+      "id": 1913,
+      "name": "IMG Cinemas Palazzo",
+      "comune": "Venezia",
+      "lat": 45.495655,
+      "lng": 12.243733
+    },
+    {
+      "id": 1918,
+      "name": "UCI Cinemas Parco Leonardo",
+      "comune": "Fiumicino",
+      "lat": 41.7983211,
+      "lng": 12.2954392
+    },
+    {
+      "id": 1925,
+      "name": "UCI Cinemas Porta di Roma",
+      "comune": "Roma",
+      "lat": 41.971355,
+      "lng": 12.5414713
+    },
+    {
+      "id": 1927,
+      "name": "Cinelandia Casale",
+      "comune": "Casale Monferrato",
+      "lat": 45.1295,
+      "lng": 8.455637
+    },
+    {
+      "id": 1929,
+      "name": "Courmayeur Cinema",
+      "comune": "Courmayeur",
+      "lat": 45.7968,
+      "lng": 6.9723
+    },
+    {
+      "id": 1930,
+      "name": "UCI Cinemas Molfetta",
+      "comune": "Molfetta",
+      "lat": 41.2166952,
+      "lng": 16.5470493
+    },
+    {
+      "id": 1932,
+      "name": "UCI Cinemas Orio",
+      "comune": "Orio al Serio",
+      "lat": 45.6613995,
+      "lng": 9.6972232
+    },
+    {
+      "id": 1933,
+      "name": "Cine Ci Sant Agata",
+      "comune": "Sant'Agata Bolognese",
+      "lat": 44.65931,
+      "lng": 11.13676
+    },
+    {
+      "id": 1938,
+      "name": "Madison Cinemas Iglesias",
+      "comune": "Iglesias",
+      "lat": 39.31405,
+      "lng": 8.53327
+    },
+    {
+      "id": 1943,
+      "name": "Cinepark Comacchio",
+      "comune": "Comacchio",
+      "lat": 44.6930831,
+      "lng": 12.2203876
+    },
+    {
+      "id": 1945,
+      "name": "UCI Luxe Campi Bisenzio",
+      "comune": "Campi Bisenzio",
+      "lat": 43.8435509,
+      "lng": 11.1373349
+    },
+    {
+      "id": 1946,
+      "name": "Teatro Ariston",
+      "comune": "Sanremo",
+      "lat": 43.8174947,
+      "lng": 7.7779307
+    },
+    {
+      "id": 1957,
+      "name": "Cinema Comunale Accettura",
+      "comune": "Accettura",
+      "lat": 40.4938,
+      "lng": 16.1583
+    },
+    {
+      "id": 1969,
+      "name": "Cinema Adriano",
+      "comune": "Roma",
+      "lat": 41.9060169,
+      "lng": 12.4697046
+    },
+    {
+      "id": 1974,
+      "name": "Cinema Teatro Guido Moretti",
+      "comune": "Pietra Ligure",
+      "lat": 44.150546,
+      "lng": 8.284992
+    },
+    {
+      "id": 1981,
+      "name": "Cinema Teatro Nuovo",
+      "comune": "Chiuduno",
+      "lat": 45.6517,
+      "lng": 9.8492
+    },
+    {
+      "id": 1986,
+      "name": "Sala Cervi",
+      "comune": "Bologna",
+      "lat": 44.4996,
+      "lng": 11.3364
+    },
+    {
+      "id": 1988,
+      "name": "Cineteca di Milano",
+      "comune": "Milano",
+      "lat": 45.513437,
+      "lng": 9.203885
+    },
+    {
+      "id": 1989,
+      "name": "Auditorium Giovanni Paolo II",
+      "comune": "Castelleone di Suasa",
+      "lat": 43.606379,
+      "lng": 12.976065
+    },
+    {
+      "id": 1990,
+      "name": "Sala Triglia",
+      "comune": "Pisa",
+      "lat": 43.7135,
+      "lng": 10.4045
+    },
+    {
+      "id": 2046,
+      "name": "Cinema Don Otello Puccetti",
+      "comune": "Firenzuola",
+      "lat": 44.1207,
+      "lng": 11.3789
+    },
+    {
+      "id": 2050,
+      "name": "Arcadia Stezzano",
+      "comune": "Stezzano",
+      "lat": 45.648008,
+      "lng": 9.629976
+    },
+    {
+      "id": 2060,
+      "name": "Città della Notte - Cinema Multisala",
+      "comune": "Melilli",
+      "lat": 37.2635,
+      "lng": 15.142064
+    },
+    {
+      "id": 2063,
+      "name": "Eliseo",
+      "comune": "Lonigo",
+      "lat": 45.386369,
+      "lng": 11.38894
+    },
+    {
+      "id": 2068,
+      "name": "Auditorium San Zeno",
+      "comune": "Osio Sopra",
+      "lat": 45.629257,
+      "lng": 9.591114
+    },
+    {
+      "id": 2073,
+      "name": "Politeama Foligno",
+      "comune": "Foligno",
+      "lat": 42.957927,
+      "lng": 12.707814
+    },
+    {
+      "id": 2095,
+      "name": "Cinema La Ferla",
+      "comune": "Augusta",
+      "lat": 37.2392646,
+      "lng": 15.2216772
+    },
+    {
+      "id": 2101,
+      "name": "Splendor",
+      "comune": "Ovada",
+      "lat": 44.638585,
+      "lng": 8.646194
+    },
+    {
+      "id": 2117,
+      "name": "Teatro Astra",
+      "comune": "San Giovanni Lupatoto",
+      "lat": 45.380013,
+      "lng": 11.050999
+    },
+    {
+      "id": 2120,
+      "name": "Notorious Cinemas Fiume Veneto",
+      "comune": "Fiume Veneto",
+      "lat": 45.945685,
+      "lng": 12.722829
+    },
+    {
+      "id": 2171,
+      "name": "Nuovo Cinema Centrale",
+      "comune": "Udine",
+      "lat": 46.061598,
+      "lng": 13.232397
+    },
+    {
+      "id": 2173,
+      "name": "Cinema Teatro Corallo Bardolino",
+      "comune": "Bardolino",
+      "lat": 45.54807,
+      "lng": 10.721841
+    },
+    {
+      "id": 2782,
+      "name": "Area Metropolis 2.0",
+      "comune": "Paderno Dugnano",
+      "lat": 45.5684486,
+      "lng": 9.1600115
+    }
+  ]
+}
