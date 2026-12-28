@@ -108,6 +108,9 @@ and reuse permissions before adding `--apply`. It does not create cinemas.
 | --- | --- | --- |
 | Webtic | Numeric LocalId from the Webtic directory | Notorious Curno `6122`, Arcadia Melzo `5085`, Cinelandia Como `5343`, Astra Como `5689` |
 | 18tickets | Venue subdomain without `.18tickets.it`, not the group homepage | Eurcine `eurcine.ccroma`, Lux Aprilia `luxaprilia` |
+| 2Tickets | Numeric venue ID after `/Biglietto/Esercizio/Titoli/` | Teatro Bismantova `5767` |
+| Cinebot | Venue slug on `ticket.cinebot.it` | Cinema Teatro Corallo `corallobardolino` |
+| LiveTicket | Venue path on `www.liveticket.it` without leading or trailing slash | Cinema Aprica `cinemaaprica` |
 | UciItalia | Slug after `/cinema/` on ucicinemas.it | `uci-cinemas-bicocca-milano` |
 | TheSpace | Numeric Vue venue ID from the booking link | Bologna `1003` (unverified: guest API returned HTTP 403) |
 
