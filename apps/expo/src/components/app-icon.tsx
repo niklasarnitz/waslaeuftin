@@ -65,12 +65,26 @@ export function AppIcon({
 
   if (Platform.OS === "ios") {
     return (
-      <SymbolView name={name} tintColor={iconColor} size={size} style={style} />
+      <SymbolView
+        name={name}
+        tintColor={iconColor}
+        size={size}
+        style={style}
+        accessible={false}
+        accessibilityElementsHidden
+      />
     );
   }
 
   const ioniconName = SF_TO_IONICONS_MAP[name];
   return (
-    <Ionicons name={ioniconName} size={size} color={iconColor} style={style} />
+    <Ionicons
+      name={ioniconName}
+      size={size}
+      color={iconColor}
+      style={style}
+      accessible={false}
+      importantForAccessibility="no"
+    />
   );
 }

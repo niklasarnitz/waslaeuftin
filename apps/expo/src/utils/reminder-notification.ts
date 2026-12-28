@@ -15,6 +15,21 @@ export const REMINDER_DELIVERY_LABELS: Record<string, string> = {
     "Push-Adresse ungültig. Öffne die App erneut und prüfe die Benachrichtigungsfreigabe.",
 };
 
+export const ENGLISH_REMINDER_DELIVERY_LABELS: Record<string, string> = {
+  PENDING:
+    "We’ll remind you when this film is showing at your selected cinemas.",
+  RESERVED: "Preparing reminder for sending…",
+  SENDING: "Sending reminder…",
+  ACCEPTED: "Handed to the push service. Delivery has not yet been confirmed.",
+  DELIVERED:
+    "Delivery confirmed by the push service. View the current programme.",
+  UNKNOWN: "Delivery is uncertain. Check the programme. No automatic resend.",
+  FAILED:
+    "Delivery failed. Check notification permissions and create a new reminder if needed.",
+  INVALID:
+    "Invalid push address. Reopen the app and check notification permissions.",
+};
+
 export interface ReminderNotificationData {
   type: "reminder";
   tmdbMovieId: number;

@@ -1,17 +1,23 @@
+"use client";
+
 import { CalendarPlus, Ticket } from "lucide-react";
 
 import type { RouterOutputs } from "@waslaeuftin/api";
 import { SCHEDULE_TIME_ZONE } from "@waslaeuftin/core/date";
+import { useEnglish } from "@waslaeuftin/lib/language";
+
+import { pollDetails, pollStatus } from "./language";
 
 export type Slot = RouterOutputs["polls"]["preview"][number];
-export const dateLabel = new Intl.DateTimeFormat("de-DE", {
-  weekday: "short",
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: SCHEDULE_TIME_ZONE,
-});
+export const dateLabel = (english = false, timeZone = SCHEDULE_TIME_ZONE) =>
+  new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  });
 export const primary =
   "rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50 hover:brightness-95";
 export const secondary =
@@ -19,7 +25,7 @@ export const secondary =
 export const field =
   "w-full rounded-xl bg-background border px-3 py-2.5 text-base font-normal";
 
-function calendar(s: Slot) {
+function calendar(s: Slot, english: boolean) {
   const stamp = (d: Date) =>
     d
       .toISOString()
@@ -38,7 +44,9 @@ function calendar(s: Slot) {
     ...(s.runtime && s.runtime > 0
       ? [
           `DURATION:PT${s.runtime}M`,
-          "DESCRIPTION:Endzeit geschätzt ohne Werbung und Pausen.",
+          english
+            ? "DESCRIPTION:Estimated end time excludes adverts and intervals."
+            : "DESCRIPTION:Endzeit geschätzt ohne Werbung und Pausen.",
         ]
       : []),
     `SUMMARY:${escape(s.movie)}`,
@@ -51,18 +59,24 @@ function calendar(s: Slot) {
 }
 
 export function Screening({ s }: { s: Slot }) {
+  const english = useEnglish();
   return (
     <div className="min-w-0 space-y-1 wrap-anywhere">
       <p className="text-primary text-sm font-bold tabular-nums">
-        {dateLabel.format(s.dateTime)} Uhr
+        {dateLabel(english, s.timeZone).format(s.dateTime)}
+        {!english && " Uhr"}
       </p>
       <h3 className="text-lg leading-tight font-bold">{s.movie}</h3>
       <p className="text-sm">{s.venue}</p>
       {s.details && (
-        <p className="text-muted-foreground text-xs">{s.details}</p>
+        <p className="text-muted-foreground text-xs">
+          {pollDetails(s.details, english)}
+        </p>
       )}
       {s.status ? (
-        <p className="text-destructive text-sm font-medium">{s.status}</p>
+        <p className="text-destructive text-sm font-medium">
+          {pollStatus(s.status, english)}
+        </p>
       ) : (
         <div className="text-primary flex gap-4 pt-1 text-xs font-semibold">
           {s.bookingUrl && (
@@ -79,10 +93,10 @@ export function Screening({ s }: { s: Slot }) {
           <a
             className="inline-flex min-h-8 items-center gap-1 hover:underline"
             download="kinoabend.ics"
-            href={calendar(s)}
+            href={calendar(s, english)}
           >
             <CalendarPlus className="size-4" />
-            Kalender
+            {english ? "Calendar" : "Kalender"}
           </a>
         </div>
       )}

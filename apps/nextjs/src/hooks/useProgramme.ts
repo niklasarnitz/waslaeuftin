@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import type { SourceCinema } from "@waslaeuftin/core";
 import type { CinemaChoice } from "@waslaeuftin/hooks/useCinemaPreferences";
 import { groupMoviesByTitle, useShowingFilters } from "@waslaeuftin/core";
+import { PREFERENCE_VALUE_KEYS } from "@waslaeuftin/helpers/preferenceStorageKeys";
 import { rankProgramme } from "@waslaeuftin/helpers/programmePreferences";
 import { useCinemaPreferences } from "@waslaeuftin/hooks/useCinemaPreferences";
 import { useCinemaSelection } from "@waslaeuftin/hooks/useCinemaSelection";
@@ -23,10 +24,13 @@ export function useProgramme<T extends SourceCinema>(
 ) {
   const { filters, toggleTag, selectTime, resetFilters } = useShowingFilters();
   const [sortBy, setSortBy] = useStoredPreference(
-    "waslaeuftin_sort_by",
+    PREFERENCE_VALUE_KEYS.sort,
     SORT_OPTIONS,
   );
-  const [view, setView] = useStoredPreference("waslaeuftin_view", VIEW_OPTIONS);
+  const [view, setView] = useStoredPreference(
+    PREFERENCE_VALUE_KEYS.view,
+    VIEW_OPTIONS,
+  );
   const {
     preferences,
     pins,

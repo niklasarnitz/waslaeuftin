@@ -1,6 +1,6 @@
 import type { Countries } from "@waslaeuftin/db";
 import { getScheduleDayRange } from "@waslaeuftin/api/internal/scheduleDay";
-import { parseScheduleDate, SCHEDULE_TIME_ZONE } from "@waslaeuftin/core/date";
+import { getScheduleTimeZone, parseScheduleDate } from "@waslaeuftin/core/date";
 import { db } from "@waslaeuftin/db/client";
 
 const CITIES = 6;
@@ -28,19 +28,32 @@ export interface HomepageShowing {
  * screenings. Both limits run inside the database: the laterals read a few rows
  * per cinema through the (cinemaId, dateTime) index, never a whole schedule.
  */
-const loadCandidates = (after: Date, until: Date) =>
-  db.$queryRaw<HomepageShowing[]>`
-    WITH cities AS (
+const loadCandidates = (now: Date, day?: Date) => {
+  const bounds = (country: Countries) =>
+    day
+      ? getScheduleDayRange(day, getScheduleTimeZone(country))
+      : { gte: now, lt: new Date(now.getTime() + 7 * DAY_MS) };
+  const local = bounds("GERMANY");
+  const uk = bounds("UNITED_KINGDOM");
+  if (local.lt <= now && uk.lt <= now) return Promise.resolve([]);
+  return db.$queryRaw<HomepageShowing[]>`
+    WITH bounds AS (
+      SELECT ${now}::timestamp AS now,
+             ${local.gte}::timestamp AS start, ${local.lt}::timestamp AS stop,
+             ${uk.gte}::timestamp AS uk_start, ${uk.lt}::timestamp AS uk_stop
+    ), cities AS (
       SELECT city.id, city.name, city.slug, COUNT(*) AS cinemas
       FROM "City" city
       JOIN "Cinema" cinema ON cinema."cityId" = city.id
+      CROSS JOIN bounds b
       CROSS JOIN LATERAL (
         SELECT 1
         FROM "Showing" showing
         WHERE showing."cinemaId" = cinema.id
           AND showing."isListed"
-          AND showing."dateTime" > ${after}::timestamp
-          AND showing."dateTime" <= ${until}::timestamp
+          AND showing."dateTime" > b.now
+          AND showing."dateTime" >= CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_start ELSE b.start END
+          AND showing."dateTime" < CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_stop ELSE b.stop END
         LIMIT 1
       ) playing
       GROUP BY city.id
@@ -62,13 +75,15 @@ const loadCandidates = (after: Date, until: Date) =>
         cinema.slug AS "cinemaSlug",
         cinema.country
       FROM "Cinema" cinema
+      CROSS JOIN bounds b
       CROSS JOIN LATERAL (
         SELECT showing.id, showing."dateTime", showing."movieId"
         FROM "Showing" showing
         WHERE showing."cinemaId" = cinema.id
           AND showing."isListed"
-          AND showing."dateTime" > ${after}::timestamp
-          AND showing."dateTime" <= ${until}::timestamp
+          AND showing."dateTime" > b.now
+          AND showing."dateTime" >= CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_start ELSE b.start END
+          AND showing."dateTime" < CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_stop ELSE b.stop END
         ORDER BY showing."dateTime"
         LIMIT 4
       ) next
@@ -80,6 +95,7 @@ const loadCandidates = (after: Date, until: Date) =>
     LEFT JOIN "TmdbMetadata" metadata ON metadata."tmdbId" = movie."tmdbMovieId"
     ORDER BY cities.cinemas DESC, cities.name, upcoming."dateTime", upcoming.id
   `;
+};
 
 /** Up to three different films per city, varied across cinemas and cities. */
 export function selectHomepageShowings(candidates: HomepageShowing[]) {
@@ -132,15 +148,10 @@ export function homepageProgramme(date?: string): Promise<HomepageCity[]> {
   const cached = cache.get(key);
   if (cached && cached.expires > now) return cached.cities;
 
-  const range = day && getScheduleDayRange(day, SCHEDULE_TIME_ZONE);
-  const after = new Date(Math.max(now, (range?.gte.getTime() ?? 0) - 1));
-  const until = range?.lte ?? new Date(now + 7 * DAY_MS);
-  if (until <= after) return Promise.resolve([]);
-
   // Concurrent requests share the pending query.
   const entry = {
     expires: Infinity,
-    cities: loadCandidates(after, until).then(selectHomepageShowings),
+    cities: loadCandidates(new Date(now), day).then(selectHomepageShowings),
   };
   if (cache.size >= MAX_CACHED_DAYS) cache.clear();
   cache.set(key, entry);

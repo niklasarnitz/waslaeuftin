@@ -150,6 +150,8 @@ export class TmdbMovieMatcher {
     allowVariant: boolean,
   ): Promise<TmdbMatchEvaluation> {
     const evidence = MovieIdentityEvidenceSchema.parse(suppliedEvidence);
+    const market = evidence.releaseMarket ?? "DE";
+    const searchLanguage = market === "GB" ? "en-GB" : "de-DE";
     // KinoHeld can supply the production year only in its original-title
     // field. Parse the explicit reissue format, not a standalone release year.
     const reissue = evidence.originalTitle?.match(
@@ -638,23 +640,23 @@ export class TmdbMovieMatcher {
         details?.runtime &&
         Math.abs(details.runtime - evidence.runtimeMinutes) <= 5,
       );
-      const germanReleases =
+      const localReleases =
         details?.release_dates?.results
-          .filter((country) => country.iso_3166_1 === "DE")
+          .filter((country) => country.iso_3166_1 === market)
           .flatMap((country) => country.release_dates) ?? [];
-      const germanOpenings = germanReleases
+      const localOpenings = localReleases
         .filter((release) => release.type === 2 || release.type === 3)
         .map((release) => release.release_date?.slice(0, 10))
         .filter((date): date is string => Boolean(date))
         .sort();
-      const firstOpeningYear = extractYear(germanOpenings[0] ?? "");
-      // A catalog date can be a revival. Require the first German theatrical
+      const firstOpeningYear = extractYear(localOpenings[0] ?? "");
+      // A catalog date can be a revival. Require the first local theatrical
       // opening. Numbered titles without an original need a tight runtime
       // and an opening in the release year, one year before the reported year.
       const verifiedOpening = Boolean(
         checkOpening &&
         details?.id === movie.id &&
-        germanOpenings[0] === evidence.catalogReleaseDate &&
+        localOpenings[0] === evidence.catalogReleaseDate &&
         normalizeForComparison(movie.title) === normalizedTitle &&
         releaseYear &&
         Math.abs(releaseYear - evidence.productionYear!) <= 1 &&
@@ -689,14 +691,14 @@ export class TmdbMovieMatcher {
         ),
       );
       // A revival year can differ from the film's release date. Require an
-      // independently recorded German date, full credits and exact duration.
+      // independently recorded local date, full credits and exact duration.
       const credits =
         details && evidence.tmdbId === movie.id && evidence.catalogReleaseDate
           ? compareFilmCredits(evidence, details)
           : undefined;
       const catalogYear = extractYear(evidence.catalogReleaseDate ?? "");
       const verifiedRevival =
-        credits?.germanRelease &&
+        credits?.localRelease &&
         credits.independentWriter &&
         credits.castMatches >= 2 &&
         details?.runtime === evidence.runtimeMinutes &&
@@ -719,12 +721,12 @@ export class TmdbMovieMatcher {
             firstOpeningYear === evidence.productionYear ||
             (presentationBase &&
               /director'?s cut/i.test(normalizedMovieTitleForSearch) &&
-              germanOpenings.some(
+              localOpenings.some(
                 (date) => extractYear(date) === evidence.productionYear,
               )) ||
-            (!germanOpenings.length &&
+            (!localOpenings.length &&
               details.runtime === evidence.runtimeMinutes &&
-              germanReleases
+              localReleases
                 .filter(({ type }) => type === 4 || type === 5)
                 .map(({ release_date }) => release_date)
                 .sort()[0]
@@ -746,7 +748,8 @@ export class TmdbMovieMatcher {
         (nativeReleaseYear ||
           (canVerifyCatalogYear &&
             (evidence.germanTheatricalReleaseDate
-              ? germanOpenings.includes(evidence.germanTheatricalReleaseDate)
+              ? market === "DE" &&
+                localOpenings.includes(evidence.germanTheatricalReleaseDate)
               : (!evidence.tmdbId &&
                   details?.id === movie.id &&
                   firstOpeningYear === evidence.productionYear &&
@@ -843,6 +846,7 @@ export class TmdbMovieMatcher {
         searchUrl.searchParams.set("api_key", env.TMDB_API_KEY);
         searchUrl.searchParams.set("query", query);
         searchUrl.searchParams.set("language", language);
+        if (market === "GB") searchUrl.searchParams.set("region", market);
         searchUrl.searchParams.set("include_adult", "false");
         searchUrl.searchParams.set("page", "1");
         if (
@@ -873,7 +877,9 @@ export class TmdbMovieMatcher {
       });
 
     const results = await Promise.all(
-      (evidence.tmdbId ? [] : queries).map((query) => search(query, "de-DE")),
+      (evidence.tmdbId ? [] : queries).map((query) =>
+        search(query, searchLanguage),
+      ),
     );
     // The provider's production year can exclude the theatrical release.
     // Never feed unrelated results of the broader search into fuzzy scoring.
@@ -885,7 +891,7 @@ export class TmdbMovieMatcher {
     ) {
       const retry = await search(
         reference.search ?? reference.original,
-        "de-DE",
+        searchLanguage,
         true,
       );
       retry.result.results = retry.result.results.filter(matchesReference);
@@ -929,11 +935,17 @@ export class TmdbMovieMatcher {
       !evidence.germanTheatricalReleaseDate &&
       !hasListingHit()
     ) {
-      results.push(await search(normalizedMovieTitleForSearch, "de-DE", true));
+      results.push(
+        await search(normalizedMovieTitleForSearch, searchLanguage, true),
+      );
     }
     if ((checkAdjacentYear || checkOpening) && !hasListingHit()) {
       // Don't let an unrestricted retry introduce unrelated fuzzy results.
-      const retry = await search(normalizedMovieTitleForSearch, "de-DE", true);
+      const retry = await search(
+        normalizedMovieTitleForSearch,
+        searchLanguage,
+        true,
+      );
       retry.result.results = retry.result.results.filter(
         (movie) =>
           Math.abs(
@@ -957,7 +969,8 @@ export class TmdbMovieMatcher {
       results.every(({ result }) => !result.results.length)
     ) {
       const retry = germanSpelling.replace(/,\s+/g, " ");
-      if (!queries.includes(retry)) results.push(await search(retry, "de-DE"));
+      if (!queries.includes(retry))
+        results.push(await search(retry, searchLanguage));
     }
     const retrievedIds = new Set(
       results.flatMap(({ result }) => result.results.map((movie) => movie.id)),
@@ -1114,7 +1127,7 @@ export class TmdbMovieMatcher {
                 replacement.credits?.crew ?? [],
               ) &&
               (shortInsteadOfFeature
-                ? credits.germanRelease && credits.castMatches >= 3
+                ? credits.localRelease && credits.castMatches >= 3
                 : credits.castMatches >= 2)
             ) {
               const recovered = {
@@ -1137,7 +1150,7 @@ export class TmdbMovieMatcher {
         evidence.runtimeMinutes &&
         english.runtime &&
         Math.abs(english.runtime - evidence.runtimeMinutes) <= 1 &&
-        nativeCredits.germanRelease &&
+        nativeCredits.localRelease &&
         (normalizeForComparison(
           normalizedMovieTitleForSearch.replace(/(?<=\p{L})-(?=\p{L})/gu, ""),
         ) === normalizeForComparison(details.original_title) ||
@@ -1225,7 +1238,7 @@ export class TmdbMovieMatcher {
         english.original_title === title &&
         details.original_title === title &&
         nativeYear === evidence.productionYear &&
-        nativeCredits.germanRelease &&
+        nativeCredits.localRelease &&
         nativeCredits.castMatches >= 3 &&
         this.matchesDirectors([evidence.director!], english.credits?.crew ?? [])
       )
@@ -1973,7 +1986,7 @@ export class TmdbMovieMatcher {
             if (
               (nativeIdentity &&
                 (credits.castMatches >= 3 ||
-                  (credits.independentWriter && credits.germanRelease))) ||
+                  (credits.independentWriter && credits.localRelease))) ||
               (canVerifyCast &&
                 !evidence.tmdbId &&
                 !evidence.originalTitle &&

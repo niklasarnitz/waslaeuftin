@@ -6,9 +6,11 @@ import {
   getScreenedPerformance,
   normalizeMovieTitle,
   parseScheduleDate,
+  SCHEDULE_TIME_ZONE,
   scheduleDateKey,
   screeningTickets,
 } from "@waslaeuftin/core";
+import { discoveryLabel } from "@waslaeuftin/helpers/discoveryLanguage";
 import {
   matchedLanguage,
   matchesFormat,
@@ -24,6 +26,9 @@ export const categories = [
 ] as const;
 export type Category = (typeof categories)[number];
 
+export const discoveryTimeZone = (region: string) =>
+  region === "GB" ? "Europe/London" : SCHEDULE_TIME_ZONE;
+
 export function discoveryPicks(
   programme: Programme,
   preferences: ProgrammePreferences,
@@ -31,8 +36,6 @@ export function discoveryPicks(
   category: Category,
   now = new Date(),
 ) {
-  const from = scheduleDateKey(createScheduleDate(-6, now));
-  const through = scheduleDateKey(createScheduleDate(6, now));
   return programme
     .flatMap((movie) => {
       const visible = movie.slots.filter(
@@ -44,6 +47,15 @@ export function discoveryPicks(
       if (category === "Neu vor Ort" && !recent) return [];
       const slots = visible
         .flatMap((slot) => {
+          const timeZone = discoveryTimeZone(slot.region);
+          const from = scheduleDateKey(
+            createScheduleDate(-6, now, timeZone),
+            timeZone,
+          );
+          const through = scheduleDateKey(
+            createScheduleDate(6, now, timeZone),
+            timeZone,
+          );
           const labels = slot.labels ?? [];
           const event =
             !!getScreenedPerformance(slot.rawMovieName) ||
@@ -129,6 +141,7 @@ export function recommendations(
   movies: SavedMovie[],
   favorites: string[],
   useSaves: boolean,
+  english = false,
 ) {
   const ids = new Set(movies.map((m) => m.movieId));
   const tmdb = new Set(movies.map((m) => m.tmdbId));
@@ -154,10 +167,12 @@ export function recommendations(
       );
       if (!explicit.length && !shared && !best.score) return [];
       const reason = explicit.length
-        ? `Lieblingsgenre: ${explicit.join(" · ")}`
+        ? `${english ? "Favourite genre" : "Lieblingsgenre"}: ${explicit.map((genre) => discoveryLabel(genre, english)).join(" · ")}`
         : shared
-          ? `${shared} wie „${examples.get(shared)}“ auf deiner Merkliste`
-          : `Deine Vorlieben: ${best.reasons.join(" · ")}`;
+          ? english
+            ? `${discoveryLabel(shared, true)} like “${examples.get(shared)}” on your watchlist`
+            : `${shared} wie „${examples.get(shared)}“ auf deiner Merkliste`
+          : `${english ? "Your preferences" : "Deine Vorlieben"}: ${best.reasons.map((reason) => discoveryLabel(reason ?? "", english)).join(" · ")}`;
       return [
         { ...pick, reason, affinity: explicit.length ? 2 : shared ? 1 : 0 },
       ];

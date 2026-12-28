@@ -6,10 +6,26 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import { parseLondonTime } from "@waslaeuftin/cinema-providers/internal/providers/londonTime";
 import { ticketLabels } from "@waslaeuftin/cinema-providers/internal/ticketLabels";
 
-const ORIGIN = "https://www.cinemaxx.de";
-const API = `${ORIGIN}/api/microservice`;
+const GERMANY = {
+  origin: "https://www.cinemaxx.de",
+  provider: "CinemaxxVue",
+  bookingPath: "/buchtickets/zusammenfassung",
+  timezone: "Europe/Berlin",
+  titleSuffix: /\s*\|\s*CinemaxX\s*$/i,
+  brand: /^CinemaxX$/i,
+} as const;
+const UK = {
+  origin: "https://www.myvue.com",
+  provider: "MyVue",
+  bookingPath: "/book-tickets/summary",
+  timezone: "Europe/London",
+  titleSuffix: /\s*\|\s*(?:Vue Cinema Times & Book Tickets\s*\|\s*)?Vue\s*$/i,
+  brand: /^(?:MyVue|Vue(?: Cinema Times & Book Tickets)?)$/i,
+} as const;
+type Configuration = typeof GERMANY | typeof UK;
 
 const plain = (value: unknown): string | undefined =>
   typeof value === "string"
@@ -28,6 +44,7 @@ const media = (value: unknown): string | undefined => {
 
 type Attribute = { name: string };
 export interface CinemaxxVueFilm {
+  filmId?: string;
   filmTitle: string;
   filmUrl?: string;
   originalTitle?: string;
@@ -72,10 +89,11 @@ const parseResult = <T>(body: string): T => {
   return data.result;
 };
 
-// One guest session per update batch; no film-response cache survives a refresh.
-export const createCinemaxxVueClient = (
-  request: Request = fetchTextWithBun,
-) => {
+// One guest session per client/update batch, isolated by origin and instance.
+// No film-response cache survives a refresh.
+const createClient = (configuration: Configuration, request: Request) => {
+  const { origin, titleSuffix, brand } = configuration;
+  const api = `${origin}/api/microservice`;
   let guestCookies: Promise<string> | undefined;
   const filmTitles = new Map<string, Promise<string>>();
   const recoverTitle = async (film: CinemaxxVueFilm) => {
@@ -84,8 +102,13 @@ export const createCinemaxxVueClient = (
       film.filmTitle = film.originalTitle;
       return;
     }
-    const url = new URL(film.filmUrl ?? "", ORIGIN);
-    if (url.origin !== ORIGIN || !url.pathname.startsWith("/film/"))
+    const url = new URL(film.filmUrl ?? "", origin);
+    if (
+      url.origin !== origin ||
+      url.username ||
+      url.password ||
+      !url.pathname.startsWith("/film/")
+    )
       throw new Error("CinemaxX/Vue: missing title and film URL");
     let title = filmTitles.get(url.href);
     if (!title) {
@@ -93,10 +116,10 @@ export const createCinemaxxVueClient = (
         if (response.status !== 200)
           throw new Error(describeFailedResponse(response));
         const value = load(response.body)("title").text();
-        const semanticTitle = value.replace(/\s*\|\s*CinemaxX\s*$/i, "").trim();
-        if (!semanticTitle || semanticTitle === "CinemaxX")
+        const semanticTitle = value.replace(titleSuffix, "").trim();
+        if (!semanticTitle || brand.test(semanticTitle))
           throw new Error(`CinemaxX/Vue: missing title for ${url.pathname}`);
-        return value;
+        return configuration.provider === "MyVue" ? semanticTitle : value;
       });
       filmTitles.set(url.href, title);
     }
@@ -104,7 +127,7 @@ export const createCinemaxxVueClient = (
   };
   const authenticate = async () => {
     const response = await request(
-      `${API}/auth/token`,
+      `${api}/auth/token`,
       { Accept: "application/json" },
       "POST",
     );
@@ -128,7 +151,7 @@ export const createCinemaxxVueClient = (
         });
         headers.Cookie = await guestCookies;
       }
-      const response = await request(`${API}${path}`, headers);
+      const response = await request(`${api}${path}`, headers);
       if (response.status === 401 && authenticated && attempt === 0) {
         guestCookies = undefined;
         continue;
@@ -156,16 +179,24 @@ export const createCinemaxxVueClient = (
         true,
       );
       await Promise.all(films.map(recoverTitle));
-      return parseCinemaxxVueFilms(cinemaId, providerCinemaId, films);
+      return parseFilms(cinemaId, providerCinemaId, films, configuration);
     },
   };
 };
 
-export const parseCinemaxxVueFilms = (
+export const createCinemaxxVueClient = (request: Request = fetchTextWithBun) =>
+  createClient(GERMANY, request);
+
+export const createMyVueClient = (request: Request = fetchTextWithBun) =>
+  createClient(UK, request);
+
+const parseFilms = (
   cinemaId: number,
   providerCinemaId: number,
   films: CinemaxxVueFilm[],
+  configuration: Configuration,
 ): ProviderCatalog => {
+  const { origin, provider, bookingPath, timezone } = configuration;
   const showings: ProviderCatalog["showings"] = [];
   const movies = new Map<string, ProviderCatalog["movies"][number]>();
   const sessions = new Map<string, string>();
@@ -216,6 +247,7 @@ export const parseCinemaxxVueFilms = (
         const fingerprint = JSON.stringify([
           film.filmTitle,
           film.filmUrl,
+          film.filmId,
           evidence,
           session,
         ]);
@@ -228,38 +260,55 @@ export const parseCinemaxxVueFilms = (
         const dateTime = new Date(session.showTimeWithTimeZone);
         if (
           !/(?:Z|[+-]\d{2}:\d{2})$/.test(session.showTimeWithTimeZone) ||
-          Number.isNaN(dateTime.getTime())
+          Number.isNaN(dateTime.getTime()) ||
+          (provider === "MyVue" &&
+            moment(dateTime).tz(timezone).format("YYYY-MM-DDTHH:mm:ssZ") !==
+              session.showTimeWithTimeZone.replace(/Z$/, "+00:00"))
         ) {
           throw new Error(
             `CinemaxX/Vue: invalid zoned time for session ${session.sessionId}`,
           );
         }
-        const bookingUrl = new URL(session.bookingUrl, ORIGIN);
+        const bookingUrl = new URL(session.bookingUrl, origin);
+        const bookingParts = bookingUrl.pathname.split("/");
         if (
-          bookingUrl.origin !== ORIGIN ||
+          bookingUrl.origin !== origin ||
           bookingUrl.username ||
           bookingUrl.password ||
-          !bookingUrl.pathname.split("/")[4] ||
-          bookingUrl.pathname.split("/")[5] !== session.sessionId ||
+          !bookingParts[4] ||
+          bookingParts[5] !== session.sessionId ||
           !bookingUrl.pathname.startsWith(
-            `/buchtickets/zusammenfassung/${providerCinemaId}/`,
-          )
+            `${bookingPath}/${providerCinemaId}/`,
+          ) ||
+          (provider === "MyVue" &&
+            (bookingParts.length !== 6 ||
+              (film.filmId !== undefined && film.filmId !== bookingParts[4])))
         ) {
           throw new Error(
             `CinemaxX/Vue: wrong cinema booking URL for session ${session.sessionId}`,
           );
         }
         sessions.set(session.sessionId, fingerprint);
-        const end =
+        let end: moment.Moment | undefined;
+        if (
           typeof session.endTime === "string" &&
           /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(session.endTime)
-            ? moment.tz(
-                session.endTime,
-                "YYYY-MM-DDTHH:mm:ss",
-                true,
-                "Europe/Berlin",
-              )
-            : undefined;
+        ) {
+          if (provider === "MyVue") {
+            try {
+              end = moment(parseLondonTime(session.endTime)).tz(timezone);
+            } catch {
+              // Optional booking metadata must not invalidate a valid session.
+            }
+          } else {
+            end = moment.tz(
+              session.endTime,
+              "YYYY-MM-DDTHH:mm:ss",
+              true,
+              timezone,
+            );
+          }
+        }
         const booking = {
           ...(session.isPriceVisible === true && plain(session.formattedPrice)
             ? { price: plain(session.formattedPrice) }
@@ -280,11 +329,11 @@ export const parseCinemaxxVueFilms = (
             ? { endsAt: end.format() }
             : {}),
         };
-        const providerFilmId = bookingUrl.pathname.split("/")[4] || undefined;
+        const providerFilmId = bookingParts[4] || undefined;
         movies.set(JSON.stringify([providerFilmId, film.filmTitle]), {
           cinemaId,
           name: film.filmTitle,
-          provider: "CinemaxxVue",
+          provider,
           providerFilmId,
           ...(Object.keys(evidence).length ? { evidence } : {}),
           ...(Object.keys(fallback).length
@@ -294,9 +343,9 @@ export const parseCinemaxxVueFilms = (
         showings.push({
           cinemaId,
           movieName: film.filmTitle,
-          provider: "CinemaxxVue",
+          provider,
           providerSessionId: session.sessionId,
-          providerFilmId: bookingUrl.pathname.split("/")[4] || undefined,
+          providerFilmId,
           ...(Object.keys(evidence).length ? { evidence } : {}),
           ...(Object.keys(booking).length
             ? { sourceMetadata: { booking } }
@@ -327,7 +376,7 @@ export const parseCinemaxxVueFilms = (
     }
   }
   return {
-    provider: "CinemaxxVue",
+    provider,
     fetchedCinemaIds: [cinemaId],
     cinemaSourceKeys: { [cinemaId]: String(providerCinemaId) },
     completeCinemaPrograms: [{ cinemaId, from: new Date() }],
@@ -335,6 +384,18 @@ export const parseCinemaxxVueFilms = (
     showings,
   };
 };
+
+export const parseCinemaxxVueFilms = (
+  cinemaId: number,
+  providerCinemaId: number,
+  films: CinemaxxVueFilm[],
+): ProviderCatalog => parseFilms(cinemaId, providerCinemaId, films, GERMANY);
+
+export const parseMyVueFilms = (
+  cinemaId: number,
+  providerCinemaId: number,
+  films: CinemaxxVueFilm[],
+): ProviderCatalog => parseFilms(cinemaId, providerCinemaId, films, UK);
 
 export const getCinemaxxVueMovies = (
   cinemaId: number,

@@ -16,17 +16,19 @@ export interface UpcomingMovieCardData {
 
 interface UpcomingMovieCardProps {
   movie: UpcomingMovieCardData;
+  english?: boolean;
   isReminded: boolean;
   isPending?: boolean;
   onToggleReminder: () => void;
   onPress?: () => void;
 }
 
-const formatReleaseDate = (releaseDate: string | null) => {
+const formatReleaseDate = (releaseDate: string | null, english: boolean) => {
   if (!releaseDate) return null;
   const date = new Date(releaseDate);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("de-DE", {
+  return date.toLocaleDateString(english ? "en-GB" : "de-DE", {
+    timeZone: "UTC",
     day: "2-digit",
     month: "long",
     year: "numeric",
@@ -35,6 +37,7 @@ const formatReleaseDate = (releaseDate: string | null) => {
 
 export function UpcomingMovieCard({
   movie,
+  english = false,
   isReminded,
   isPending = false,
   onToggleReminder,
@@ -42,7 +45,14 @@ export function UpcomingMovieCard({
 }: UpcomingMovieCardProps) {
   const [isOverviewExpanded, setIsOverviewExpanded] = useState(false);
   const primaryColor = usePrimaryColor();
-  const releaseLabel = formatReleaseDate(movie.releaseDate);
+  const releaseLabel = formatReleaseDate(movie.releaseDate, english);
+  const reminderAction = english
+    ? isReminded
+      ? "Remove reminder"
+      : "Remind me"
+    : isReminded
+      ? "Erinnerung entfernen"
+      : "An Film erinnern";
 
   const openTmdb = () => {
     void openExternalUrl(
@@ -69,7 +79,7 @@ export function UpcomingMovieCard({
           </Text>
           {releaseLabel ? (
             <Text className="text-muted-foreground text-sm">
-              Kinostart: {releaseLabel}
+              {english ? "In cinemas" : "Kinostart:"} {releaseLabel}
             </Text>
           ) : null}
           {movie.overview ? (
@@ -77,9 +87,13 @@ export function UpcomingMovieCard({
               onPress={() => setIsOverviewExpanded(!isOverviewExpanded)}
               accessibilityRole="button"
               accessibilityLabel={
-                isOverviewExpanded
-                  ? "Beschreibung einklappen"
-                  : "Beschreibung erweitern"
+                english
+                  ? isOverviewExpanded
+                    ? "Collapse synopsis"
+                    : "Expand synopsis"
+                  : isOverviewExpanded
+                    ? "Beschreibung einklappen"
+                    : "Beschreibung erweitern"
               }
               accessibilityState={{ expanded: isOverviewExpanded }}
             >
@@ -98,7 +112,7 @@ export function UpcomingMovieCard({
             onPress={onToggleReminder}
             disabled={isPending}
             accessibilityRole="button"
-            accessibilityLabel={`${movie.title}: ${isReminded ? "Erinnerung entfernen" : "An Film erinnern"}`}
+            accessibilityLabel={`${movie.title}: ${reminderAction}`}
             accessibilityState={{ selected: isReminded }}
             style={{ minHeight: 44 }}
             className="justify-center active:opacity-70"
@@ -123,11 +137,17 @@ export function UpcomingMovieCard({
                   isReminded ? "text-white" : "text-primary"
                 }`}
               >
-                {isPending
-                  ? "Wird gespeichert…"
-                  : isReminded
-                    ? "Erinnerung aktiv"
-                    : "Erinnern"}
+                {english
+                  ? isPending
+                    ? "Saving…"
+                    : isReminded
+                      ? "Reminder set"
+                      : "Remind me"
+                  : isPending
+                    ? "Wird gespeichert…"
+                    : isReminded
+                      ? "Erinnerung aktiv"
+                      : "Erinnern"}
               </Text>
             </View>
           </Pressable>
@@ -135,7 +155,11 @@ export function UpcomingMovieCard({
           <Pressable
             onPress={openTmdb}
             accessibilityRole="button"
-            accessibilityLabel={`${movie.title} auf TMDB öffnen`}
+            accessibilityLabel={
+              english
+                ? `Open ${movie.title} on TMDB`
+                : `${movie.title} auf TMDB öffnen`
+            }
             style={{ minHeight: 44 }}
             className="justify-center active:opacity-70"
           >

@@ -14,6 +14,10 @@ import type { HomepageShowing } from "@waslaeuftin/helpers/homepageProgramme";
 const query = mock((..._args: unknown[]) =>
   Promise.resolve<HomepageShowing[]>([]),
 );
+let english = false;
+await mock.module("@waslaeuftin/lib/language-server", () => ({
+  getEnglish: async () => english,
+}));
 await mock.module("@waslaeuftin/db/client", () => ({
   db: { $queryRaw: query },
 }));
@@ -59,6 +63,7 @@ const render = async (searchParams: { date?: string; searchQuery?: string }) =>
 // The programme cache outlives a test, so every test runs on its own day.
 let day = 0;
 beforeEach(() => {
+  english = false;
   day += 1;
   setSystemTime(new Date(`2026-07-0${day}T10:00:00Z`));
   query.mockReset();
@@ -88,10 +93,11 @@ test("a selected day keeps its date in every link and queries only that day", as
     expect(html).toContain(`href="${path}?date=2026-07-20"`);
   const bounds = query.mock.lastCall!.filter((value) => value instanceof Date);
   expect(bounds.map((bound) => bound.toISOString())).toEqual([
-    "2026-07-19T21:59:59.999Z",
-    "2026-07-20T21:59:59.999Z",
-    "2026-07-19T21:59:59.999Z",
-    "2026-07-20T21:59:59.999Z",
+    "2026-07-02T10:00:00.000Z",
+    "2026-07-19T22:00:00.000Z",
+    "2026-07-20T22:00:00.000Z",
+    "2026-07-19T23:00:00.000Z",
+    "2026-07-20T23:00:00.000Z",
   ]);
 });
 
@@ -121,6 +127,21 @@ test("requests share one query until a minute passes or a shown screening starts
   setSystemTime(new Date("2026-07-04T10:01:30Z"));
   await homepageProgramme();
   expect(query).toHaveBeenCalledTimes(3);
+});
+
+test("English listings keep a late London show on its local day", async () => {
+  english = true;
+  query.mockResolvedValue([
+    showing(4, "2026-07-22T22:30:00Z", {
+      country: "UNITED_KINGDOM",
+      cityName: "London",
+      citySlug: "london",
+    }),
+  ]);
+  const html = await render({ date: "2026-07-22" });
+  expect(html).toContain("23:30");
+  expect(html).toContain("/city/london?date=2026-07-22");
+  expect(html).not.toContain("Vorstellungen");
 });
 
 test("a failed query is reported and not cached", async () => {

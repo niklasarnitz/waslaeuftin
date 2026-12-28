@@ -2,7 +2,10 @@ import { expect, mock, test } from "bun:test";
 
 import type { Prisma } from "@waslaeuftin/db";
 import type { db as prismaDb } from "@waslaeuftin/db/client";
-import { publicShowingSelect } from "@waslaeuftin/api/internal/publicProgramme";
+import {
+  groupProgramme,
+  publicShowingSelect,
+} from "@waslaeuftin/api/internal/publicProgramme";
 import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
 
 await mock.module("@waslaeuftin/db/client", () => ({ db: {} }));
@@ -65,6 +68,36 @@ const slot = (id: number, movieId: number, cinemaId: number) => ({
     },
   },
 });
+test("a UK listing uses its own title and rating without changing the German film", async () => {
+  const de = slot(10, 1, 2);
+  de.movie.name = "Der Wüstenplanet";
+  const gb = { ...de, id: 11, cinemaId: 3, rawMovieName: "Dune" };
+  const db = {
+    $queryRaw: () =>
+      Promise.resolve([
+        {
+          id: 11,
+          rawMovieName: "Dune",
+          fallback: { certification: "12A", overview: "English synopsis" },
+        },
+      ]),
+  } as unknown as typeof prismaDb;
+  const result = await groupProgramme(db, [
+    { country: "GERMANY", showings: [de] },
+    { country: "UNITED_KINGDOM", showings: [gb] },
+  ]);
+  expect(result[0]?.movies[0]?.name).toBe("Der Wüstenplanet");
+  expect(result[1]?.movies[0]).toMatchObject({
+    name: "Dune",
+    movieId: 1,
+    tmdbMetadata: {
+      tmdbId: 1,
+      certification: "12A",
+      overview: "English synopsis",
+    },
+  });
+});
+
 const fixtures = [
   {
     id: 1,

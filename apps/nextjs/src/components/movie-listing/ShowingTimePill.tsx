@@ -1,3 +1,5 @@
+"use client";
+
 import { useId } from "react";
 import { Check, ChevronDown, Clock3, X } from "lucide-react";
 
@@ -7,14 +9,19 @@ import { ShortlistButton } from "@waslaeuftin/components/movie-listing/Shortlist
 import { TicketLink } from "@waslaeuftin/components/movie-listing/TicketLink";
 import {
   categorizeShowingTags,
+  filterTagLabel,
+  formatShowingTime,
   formatTime,
   screeningTickets,
+  TAG_OPTIONS,
 } from "@waslaeuftin/core";
 import { scheduleDateKey } from "@waslaeuftin/core/date";
 import {
   matchedLanguage,
   matchesFormat,
 } from "@waslaeuftin/helpers/programmePreferences";
+import { screeningLabels } from "@waslaeuftin/helpers/screeningLabels";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 type ShowingTimePillProps = {
   compact?: boolean;
@@ -27,11 +34,16 @@ type ShowingTimePillProps = {
 };
 
 /** Explains the finish times; show once next to any group of pills with them. */
-export const FinishTimeNote = () => (
-  <p className="text-muted-foreground text-xs">
-    Endzeiten geschätzt: Beginn plus Filmlaufzeit, ohne Werbung und Pausen.
-  </p>
-);
+export const FinishTimeNote = () => {
+  const english = useEnglish();
+  return (
+    <p className="text-muted-foreground text-xs">
+      {english
+        ? "Estimated finish times: start plus film runtime, excluding adverts and breaks."
+        : "Endzeiten geschätzt: Beginn plus Filmlaufzeit, ohne Werbung und Pausen."}
+    </p>
+  );
+};
 
 export const ShowingTimePill = ({
   compact = false,
@@ -41,9 +53,15 @@ export const ShowingTimePill = ({
   preferences,
   runtime,
 }: ShowingTimePillProps) => {
+  const english = useEnglish();
   const infoId = useId();
   const formattedTime = formatTime(showing.dateTime, showing.timeZone);
-  const formattedDate = new Intl.DateTimeFormat("de-DE", {
+  const showingTime = formatShowingTime(
+    showing.dateTime,
+    showing.timeZone,
+    english,
+  );
+  const formattedDate = new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
     dateStyle: "full",
     timeZone: showing.timeZone ?? "Europe/Berlin",
   }).format(new Date(showing.dateTime));
@@ -66,27 +84,46 @@ export const ShowingTimePill = ({
     ),
   );
   const status = availability[0];
+  const label = (value: string) => {
+    if (!english) return value;
+    // Keep canonical IDs and source notes intact; translate display labels only.
+    const option = TAG_OPTIONS.find((option) => option.id === value);
+    if (option && !["OV", "OmU"].includes(value))
+      return filterTagLabel(option, english);
+    return screeningLabels[value as keyof typeof screeningLabels] ?? value;
+  };
   const context = [
     movieName,
     cinemaName,
     formattedDate,
-    `${formattedTime} Uhr`,
+    english ? formattedTime : `${formattedTime} Uhr`,
     ...(finishTime
       ? [
-          `Ende ca. ${finishTime} Uhr${finishesNextDay ? " am Folgetag" : ""} (geschätzt, ohne Werbung und Pausen)`,
+          english
+            ? `Estimated finish ${finishTime}${finishesNextDay ? " the next day" : ""} (excluding adverts and breaks)`
+            : `Ende ca. ${finishTime} Uhr${finishesNextDay ? " am Folgetag" : ""} (geschätzt, ohne Werbung und Pausen)`,
         ]
       : []),
-    ...prominentTags,
-    ...availability,
-    ...(price ? [price] : []),
+    ...prominentTags.map(label),
+    ...availability.map(label),
+    ...(price ? [label(price)] : []),
     ...(auditorium ? [auditorium] : []),
-    ...accessibility,
+    ...accessibility.map(label),
     ...notes,
   ].join(", ");
   const bookingUrl = showing.bookingUrl?.trim();
+  const listing = bookingUrl?.startsWith(
+    "https://www.picturehouses.com/cinema/",
+  );
   const ariaLabelText = bookingUrl
-    ? `Tickets für ${context} beim Kino prüfen`
-    : `${context}. Kein Buchungslink`;
+    ? listing
+      ? english
+        ? `View cinema listings for ${context}`
+        : `Kinoprogramm für ${context} ansehen`
+      : english
+        ? `Check tickets for ${context} with the cinema`
+        : `Tickets für ${context} beim Kino prüfen`
+    : `${context}. ${english ? "Online booking unavailable" : "Onlinebuchung nicht verfügbar. Kein Buchungslink"}`;
   // The narrow weekly grid stacks the finish time below the start.
   const timeLayout = compact
     ? "flex-col items-start justify-center"
@@ -96,16 +133,25 @@ export const ShowingTimePill = ({
       {!compact && (
         <Clock3 className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
       )}
-      <span>{formattedTime}</span>
+      <span>{compact ? formattedTime : showingTime}</span>
+      {listing && (
+        <span className="text-xs font-normal">
+          {english ? "Cinema listings" : "Kinoprogramm"}
+        </span>
+      )}
       {finishTime && (
         <span
           className={`text-muted-foreground font-normal ${compact ? "text-[10px] leading-tight" : "text-[11px]"}`}
         >
-          <span className="whitespace-nowrap">bis ca. {finishTime}</span>
+          <span className="whitespace-nowrap">
+            {english ? "until approx." : "bis ca."} {finishTime}
+          </span>
           {finishesNextDay && (
             <>
               {" "}
-              <span className="whitespace-nowrap">(+1 Tag)</span>
+              <span className="whitespace-nowrap">
+                {english ? "(+1 day)" : "(+1 Tag)"}
+              </span>
             </>
           )}
         </span>
@@ -114,12 +160,12 @@ export const ShowingTimePill = ({
   );
 
   const trigger = {
-    "aria-label": `Vorstellungsinformationen: ${context}`,
+    "aria-label": `${english ? "Showing information" : "Vorstellungsinformationen"}: ${context}`,
     className:
       "text-muted-foreground hover:bg-muted focus-visible:ring-ring flex max-w-full min-h-7 cursor-pointer list-none items-center gap-1 rounded-md px-1 text-[11px] font-medium wrap-anywhere focus-visible:ring-2 [&::-webkit-details-marker]:hidden",
     children: (
       <>
-        {auditorium ?? "Infos"}
+        {auditorium ?? (english ? "Info" : "Infos")}
         <ChevronDown
           aria-hidden="true"
           className="size-3 shrink-0 group-open/info:rotate-180"
@@ -129,33 +175,60 @@ export const ShowingTimePill = ({
   };
   const content = (
     <div className="border-border text-foreground max-w-sm space-y-1 border-t py-2 text-xs leading-relaxed font-normal wrap-anywhere">
-      <p>Tickets: {availability.join(" · ") || "Verfügbarkeit unbekannt"}</p>
-      <p>Preis: {price ?? "keine Angabe"}</p>
+      <p>
+        Tickets:{" "}
+        {availability.map(label).join(" · ") ||
+          (english ? "Availability unknown" : "Verfügbarkeit unbekannt")}
+      </p>
+      <p>
+        {english ? "Price:" : "Preis:"}{" "}
+        {price ? label(price) : english ? "not specified" : "keine Angabe"}
+      </p>
       {(status || price) && (
         <p className="text-muted-foreground">
-          Stand beim letzten Abruf. Aktuelle Verfügbarkeit und Endpreis bitte
-          beim Kino prüfen.
+          {english
+            ? "As of the last update. Please check current availability and the final price with the cinema."
+            : "Stand beim letzten Abruf. Aktuelle Verfügbarkeit und Endpreis bitte beim Kino prüfen."}
         </p>
       )}
-      {!auditorium && <p>Saal: keine Angabe</p>}
+      {!auditorium && (
+        <p>{english ? "Screen: not specified" : "Saal: keine Angabe"}</p>
+      )}
       <p>
-        Barrierefreiheit:{" "}
+        {english ? "Accessibility:" : "Barrierefreiheit:"}{" "}
         {accessibility.length
-          ? accessibility.join(" · ")
-          : "keine bestätigten Angaben"}
+          ? accessibility.map(label).join(" · ")
+          : english
+            ? "no confirmed information"
+            : "keine bestätigten Angaben"}
       </p>
       {accessibility.includes("SDH") && (
-        <p>SDH: Untertitel für Hörgeschädigte.</p>
+        <p>
+          {english
+            ? "SDH: Subtitles for deaf and hard-of-hearing viewers."
+            : "SDH: Untertitel für Hörgeschädigte."}
+        </p>
       )}
       {accessibility.includes("GRETA") && (
         <p>
-          Bitte prüfe in der GRETA-App, welche Hilfen es für diesen Film gibt.
+          {english
+            ? "Please check the GRETA app for the assistance available for this film."
+            : "Bitte prüfe in der GRETA-App, welche Hilfen es für diesen Film gibt."}
         </p>
       )}
       {accessibility.includes("Rollstuhlplätze") && (
-        <p>Bitte frage beim Kino nach freien Rollstuhlplätzen.</p>
+        <p>
+          {english
+            ? "Please ask the cinema about available wheelchair spaces."
+            : "Bitte frage beim Kino nach freien Rollstuhlplätzen."}
+        </p>
       )}
-      {notes.length > 0 && <p>Hinweise des Kinos: {notes.join(" · ")}</p>}
+      {notes.length > 0 && (
+        <p>
+          {english ? "Cinema notes:" : "Hinweise des Kinos:"}{" "}
+          {notes.join(" · ")}
+        </p>
+      )}
     </div>
   );
   return (
@@ -190,31 +263,37 @@ export const ShowingTimePill = ({
                 : "text-muted-foreground text-[10px] font-normal"
             }
           >
-            Kein Buchungslink
+            {english ? "Online booking unavailable" : "Kein Buchungslink"}
           </span>
         </span>
       )}
       {price && (
         <span className="text-foreground text-[11px] font-semibold">
-          {price}
+          {label(price)}
         </span>
       )}
       {status && (
         <span
-          title="Stand beim letzten Abruf"
+          title={english ? "As of the last update" : "Stand beim letzten Abruf"}
           className={`max-w-full rounded-md px-1.5 py-0.5 text-[10px] leading-tight font-semibold wrap-anywhere ${status === "Ausverkauft" ? "bg-destructive/10 text-destructive" : status === "Wenige Plätze" ? "bg-amber-500/15 text-amber-800 dark:text-amber-200" : "bg-muted text-foreground"}`}
         >
-          {status}
+          {label(status)}
         </span>
       )}
       {languageMatch && (
         <span
-          title="Passt zur Sprachauswahl"
+          title={
+            english ? "Matches language preference" : "Passt zur Sprachauswahl"
+          }
           className="border-primary/50 text-primary inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap"
         >
           <Check aria-hidden="true" className="h-2.5 w-2.5" />
-          <span className="sr-only">Passt zur Sprachauswahl: </span>
-          {languageMatch}
+          <span className="sr-only">
+            {english
+              ? "Matches language preference: "
+              : "Passt zur Sprachauswahl: "}
+          </span>
+          {label(languageMatch)}
         </span>
       )}
       {prominentTags
@@ -232,27 +311,29 @@ export const ShowingTimePill = ({
               {preferred && (
                 <>
                   <Check aria-hidden="true" className="mr-0.5 inline size-3" />
-                  <span className="sr-only">Bevorzugtes Format: </span>
+                  <span className="sr-only">
+                    {english ? "Preferred format: " : "Bevorzugtes Format: "}
+                  </span>
                 </>
               )}
-              {tag}
+              {label(tag)}
             </span>
           );
         })}
-      {accessibility.map((label) => (
+      {accessibility.map((accessTag) => (
         <span
-          key={label}
+          key={accessTag}
           className="max-w-full rounded-md bg-teal-600/10 px-1.5 py-0.5 text-[10px] leading-tight font-semibold wrap-anywhere text-teal-800 dark:text-teal-200"
         >
           {compact
-            ? label.replace(/^(Rollstuhl|Audio|Hör)/, "$1\u00ad")
-            : label}
+            ? label(accessTag).replace(/^(Rollstuhl|Audio|Hör)/, "$1\u00ad")
+            : label(accessTag)}
         </span>
       ))}
       <ShortlistButton
         showingId={showing.id}
         dateTime={showing.dateTime}
-        description={`${movieName}, ${cinemaName}, ${formattedDate}, ${formattedTime} Uhr`}
+        description={`${movieName}, ${cinemaName}, ${formattedDate}, ${formattedTime}${english ? "" : " Uhr"}`}
         compact={compact}
       />
       {compact ? (
@@ -269,14 +350,15 @@ export const ShowingTimePill = ({
               type="button"
               popoverTarget={infoId}
               popoverTargetAction="hide"
-              aria-label="Schließen"
+              aria-label={english ? "Close" : "Schließen"}
               className="hover:bg-muted float-right grid size-8 place-items-center rounded-lg"
             >
               <X className="size-4" />
             </button>
             <p className="text-sm font-semibold">{cinemaName}</p>
             <p className="mb-2 text-xs font-normal">
-              {formattedDate} · {formattedTime} Uhr
+              {formattedDate} · {formattedTime}
+              {english ? "" : " Uhr"}
             </p>
             {auditorium && <p className="mb-2 text-sm">{auditorium}</p>}
             {content}

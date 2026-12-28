@@ -21,9 +21,10 @@ import { openExternalUrl } from "@waslaeuftin/expo/utils/open-url";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
 import { useReminderCinemas } from "@waslaeuftin/expo/utils/reminder-cinemas";
 import {
-  parseScheduleDate,
+  parseProgrammeDate as parseScheduleDate,
   scheduleDateKey,
 } from "@waslaeuftin/expo/utils/schedule";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 function getFirstParam(value: string | string[] | undefined) {
@@ -52,6 +53,7 @@ function parseMovieParam(movieParam: string | string[] | undefined) {
 }
 
 export default function MovieDetailScreen() {
+  const english = useEnglish();
   const navigation = useNavigation();
   const router = useRouter();
   const primaryColor = usePrimaryColor();
@@ -87,7 +89,12 @@ export default function MovieDetailScreen() {
     parseScheduleDate(getFirstParam(params.date)) ??
     (snapshotShowingDate &&
     Number.isFinite(new Date(snapshotShowingDate).getTime())
-      ? parseScheduleDate(scheduleDateKey(snapshotShowingDate))
+      ? parseScheduleDate(
+          scheduleDateKey(
+            snapshotShowingDate,
+            paramMovie.cinemas[0]?.showings[0]?.timeZone,
+          ),
+        )
       : undefined);
   const profile = useReminderCinemas();
   const cinemaIdsParam = getFirstParam(params.cinemaIds);
@@ -167,6 +174,9 @@ export default function MovieDetailScreen() {
         }).find(matchesMovie)
       : null
     : contextQuery.data?.find(matchesMovie);
+  const movieTimeZone =
+    freshMovie?.cinemas[0]?.showings[0]?.timeZone ??
+    paramMovie?.cinemas[0]?.showings[0]?.timeZone;
   const futureCinemas = (freshMovie?.cinemas ?? [])
     .map((entry) => ({
       ...entry,
@@ -205,7 +215,9 @@ export default function MovieDetailScreen() {
         <View className="bg-background flex-1 items-center justify-center p-6">
           <ActivityIndicator color={primaryColor} size="small" />
           <Text className="text-muted-foreground mt-2 text-xs font-medium">
-            Suche Kinos in deiner Nähe...
+            {english
+              ? "Finding nearby cinemas…"
+              : "Suche Kinos in deiner Nähe…"}
           </Text>
         </View>
       );
@@ -215,23 +227,41 @@ export default function MovieDetailScreen() {
       <View className="bg-background flex-1 items-center justify-center p-6">
         <Text className="text-foreground text-base font-semibold">
           {programmeError
-            ? "Spielplan konnte nicht geladen werden"
+            ? english
+              ? "Could not load the programme"
+              : "Spielplan konnte nicht geladen werden"
             : hasTarget
-              ? "Die angekündigte Vorstellung ist nicht mehr verfügbar"
+              ? english
+                ? "The announced showing is no longer available"
+                : "Die angekündigte Vorstellung ist nicht mehr verfügbar"
               : hasTmdbId || hasMovieId
-                ? "Aktuell keine Vorstellungen in deiner Nähe"
-                : "Film konnte nicht geöffnet werden"}
+                ? english
+                  ? "No showings near you at the moment"
+                  : "Aktuell keine Vorstellungen in deiner Nähe"
+                : english
+                  ? "Could not open film"
+                  : "Film konnte nicht geöffnet werden"}
         </Text>
         <Text className="text-muted-foreground mt-1 text-center text-xs">
           {programmeError
-            ? "Die aktuelle Verfügbarkeit konnte nicht geprüft werden. Bitte erneut versuchen."
+            ? english
+              ? "Could not check current availability. Please try again."
+              : "Die aktuelle Verfügbarkeit konnte nicht geprüft werden. Bitte erneut versuchen."
             : !hasTarget && !hasContext
-              ? "Erlaube den Standort auf der Startseite oder speichere Lieblingskinos, um Vorstellungen zu finden."
+              ? english
+                ? "Enable location on the home screen or save favourite cinemas to find showings."
+                : "Erlaube den Standort auf der Startseite oder speichere Lieblingskinos, um Vorstellungen zu finden."
               : hasTarget
-                ? "Der Spielplan wurde neu geprüft. Suche nach anderen Kinos oder wähle auf der Kinoseite ein anderes Datum."
+                ? english
+                  ? "The programme has been checked again. Search other cinemas or choose another date on the cinema page."
+                  : "Der Spielplan wurde neu geprüft. Suche nach anderen Kinos oder wähle auf der Kinoseite ein anderes Datum."
                 : hasTmdbId || hasMovieId
-                  ? "Dieser Film läuft derzeit in keinem Kino in deiner Nähe."
-                  : "Öffne den Film bitte erneut aus der Filmliste."}
+                  ? english
+                    ? "This film is not currently showing at any cinema near you."
+                    : "Dieser Film läuft derzeit in keinem Kino in deiner Nähe."
+                  : english
+                    ? "Please reopen the film from the film list."
+                    : "Öffne den Film bitte erneut aus der Filmliste."}
         </Text>
         {programmeError && (
           <Pressable
@@ -239,7 +269,9 @@ export default function MovieDetailScreen() {
             onPress={retryProgramme}
             className="p-4"
           >
-            <Text className="text-primary">Erneut versuchen</Text>
+            <Text className="text-primary">
+              {english ? "Try again" : "Erneut versuchen"}
+            </Text>
           </Pressable>
         )}
         {hasTarget && (
@@ -260,7 +292,9 @@ export default function MovieDetailScreen() {
             }
             className="p-4"
           >
-            <Text className="text-primary">Spielplan des Kinos öffnen</Text>
+            <Text className="text-primary">
+              {english ? "Open cinema programme" : "Spielplan des Kinos öffnen"}
+            </Text>
           </Pressable>
         )}
         <Pressable
@@ -268,7 +302,9 @@ export default function MovieDetailScreen() {
           onPress={() => router.navigate("/(search)")}
           className="p-4"
         >
-          <Text className="text-primary">Andere Kinos suchen</Text>
+          <Text className="text-primary">
+            {english ? "Search other cinemas" : "Andere Kinos suchen"}
+          </Text>
         </Pressable>
       </View>
     );
@@ -314,7 +350,9 @@ export default function MovieDetailScreen() {
     >
       {currentQuery.isFetching && (
         <Text className="text-muted-foreground">
-          Spielplan wird neu geprüft…
+          {english
+            ? "Checking the programme again…"
+            : "Spielplan wird neu geprüft…"}
         </Text>
       )}
       <View
@@ -338,7 +376,7 @@ export default function MovieDetailScreen() {
               {meta?.certification && (
                 <View className="bg-muted border-border rounded-full border px-2 py-0.5">
                   <Text className="text-muted-foreground text-[10px] font-bold uppercase">
-                    {movie.tmdbMetadata
+                    {movie.tmdbMetadata && movieTimeZone !== "Europe/London"
                       ? `FSK ${meta.certification}`
                       : meta.certification}
                   </Text>
@@ -347,7 +385,7 @@ export default function MovieDetailScreen() {
               {meta?.runtime ? (
                 <View className="bg-muted border-border rounded-full border px-2 py-0.5">
                   <Text className="text-muted-foreground text-[10px] font-semibold">
-                    {meta.runtime} Min.
+                    {meta.runtime} {english ? "min" : "Min."}
                   </Text>
                 </View>
               ) : null}
@@ -355,20 +393,35 @@ export default function MovieDetailScreen() {
                 <View className="flex-row items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5">
                   <AppIcon name="star.fill" color="#F59E0B" size={10} />
                   <Text className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                    {meta.voteAverage.toFixed(1)}
+                    {meta.voteAverage.toLocaleString(
+                      english ? "en-GB" : "de-DE",
+                      { minimumFractionDigits: 1, maximumFractionDigits: 1 },
+                    )}
                   </Text>
                 </View>
               ) : null}
               <View className="bg-primary/10 rounded-full px-2 py-0.5">
                 <Text className="text-primary text-[10px] font-semibold">
                   {movie.showingsCount}{" "}
-                  {movie.showingsCount === 1 ? "Vorstellung" : "Vorstellungen"}
+                  {english
+                    ? movie.showingsCount === 1
+                      ? "showing"
+                      : "showings"
+                    : movie.showingsCount === 1
+                      ? "Vorstellung"
+                      : "Vorstellungen"}
                 </Text>
               </View>
               <View className="bg-primary/10 rounded-full px-2 py-0.5">
                 <Text className="text-primary text-[10px] font-semibold">
                   {movie.cinemas.length}{" "}
-                  {movie.cinemas.length === 1 ? "Kino" : "Kinos"}
+                  {english
+                    ? movie.cinemas.length === 1
+                      ? "cinema"
+                      : "cinemas"
+                    : movie.cinemas.length === 1
+                      ? "Kino"
+                      : "Kinos"}
                 </Text>
               </View>
             </View>
@@ -384,7 +437,7 @@ export default function MovieDetailScreen() {
                 >
                   <AppIcon name="play" color="#FFF" size={14} />
                   <Text className="text-xs font-bold text-white">
-                    Trailer ansehen
+                    {english ? "Watch trailer" : "Trailer ansehen"}
                   </Text>
                 </Pressable>
               )}
@@ -398,7 +451,7 @@ export default function MovieDetailScreen() {
                 >
                   <AppIcon name="film" size={14} color={primaryColor} />
                   <Text className="text-foreground text-xs font-semibold">
-                    TMDB öffnen
+                    {english ? "Open TMDB" : "TMDB öffnen"}
                   </Text>
                 </Pressable>
               ) : null}
@@ -418,7 +471,7 @@ export default function MovieDetailScreen() {
               {meta?.overview && (
                 <View className="gap-1">
                   <Text className="text-foreground text-sm font-bold tracking-tight">
-                    Beschreibung
+                    {english ? "Synopsis" : "Beschreibung"}
                   </Text>
                   <Text className="text-muted-foreground text-sm leading-relaxed">
                     {meta.overview}
@@ -430,7 +483,7 @@ export default function MovieDetailScreen() {
               {directors.length > 0 && (
                 <View className="gap-1.5">
                   <Text className="text-foreground text-xs font-bold tracking-tight">
-                    Regie
+                    {english ? "Directors" : "Regie"}
                   </Text>
                   <View className="flex-row flex-wrap gap-1.5">
                     {directors.map((d) => (
@@ -456,7 +509,7 @@ export default function MovieDetailScreen() {
               {cast.length > 0 && (
                 <View className="gap-1.5">
                   <Text className="text-foreground text-xs font-bold tracking-tight">
-                    Besetzung
+                    {english ? "Cast" : "Besetzung"}
                   </Text>
                   <View className="flex-row flex-wrap gap-1.5">
                     {cast.map((a) => (
@@ -483,7 +536,7 @@ export default function MovieDetailScreen() {
               {productionCompanies.length > 0 && (
                 <View className="gap-1.5">
                   <Text className="text-foreground text-xs font-bold tracking-tight">
-                    Studio / Produktion
+                    {english ? "Studio / production" : "Studio / Produktion"}
                   </Text>
                   <View className="flex-row flex-wrap gap-1.5">
                     {productionCompanies.map((studio) => (
@@ -509,7 +562,7 @@ export default function MovieDetailScreen() {
               {keywords.length > 0 && (
                 <View className="gap-1.5">
                   <Text className="text-foreground text-xs font-bold tracking-tight">
-                    Stichwörter
+                    {english ? "Keywords" : "Stichwörter"}
                   </Text>
                   <View className="flex-row flex-wrap gap-1.5">
                     {keywords.map((kw) => (
@@ -538,7 +591,7 @@ export default function MovieDetailScreen() {
       {/* Showings per Cinema */}
       <View className="gap-3">
         <Text className="text-foreground text-lg font-bold tracking-tight">
-          Kinos & Vorstellungen
+          {english ? "Cinemas & showings" : "Kinos & Vorstellungen"}
         </Text>
         {!hasVerifiedProgramme && (
           <Pressable
@@ -547,14 +600,17 @@ export default function MovieDetailScreen() {
             className="py-3"
           >
             <Text className="text-muted-foreground">
-              Vorstellungen werden erst nach aktueller Prüfung angezeigt. Erneut
-              laden.
+              {english
+                ? "Showings are displayed only after checking current availability. Reload."
+                : "Vorstellungen werden erst nach aktueller Prüfung angezeigt. Erneut laden."}
             </Text>
           </Pressable>
         )}
         {hasVerifiedProgramme && movie.cinemas.length === 0 && (
           <Text className="text-muted-foreground">
-            Keine kommenden Vorstellungen für diesen Spieltag.
+            {english
+              ? "No upcoming showings for this programme day."
+              : "Keine kommenden Vorstellungen für diesen Spieltag."}
           </Text>
         )}
         {hasVerifiedProgramme &&

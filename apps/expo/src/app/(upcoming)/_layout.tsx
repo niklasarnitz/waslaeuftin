@@ -1,8 +1,10 @@
 import Stack from "expo-router/stack";
 
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 export default function UpcomingLayout() {
+  const english = useEnglish();
   const primaryColor = usePrimaryColor();
 
   return (
@@ -13,7 +15,10 @@ export default function UpcomingLayout() {
         headerTintColor: primaryColor,
       }}
     >
-      <Stack.Screen name="index" options={{ title: "Demnächst" }} />
+      <Stack.Screen
+        name="index"
+        options={{ title: english ? "Up Next" : "Demnächst" }}
+      />
       <Stack.Screen
         name="city/[citySlug]"
         options={{ title: "", headerLargeTitle: false }}

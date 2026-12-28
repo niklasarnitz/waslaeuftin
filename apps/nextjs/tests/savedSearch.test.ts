@@ -55,7 +55,25 @@ test("saved searches combine title tags, cinema labels and local time for each s
       name: "Morgen",
       cinema: "Central",
       slug: "berlin",
+      timeZone: "Europe/Berlin",
     },
   ]);
   expect((await request(["Unknown"])).status).toBe(400);
+});
+
+test("English audio and subtitles keep their canonical saved-search tags", async () => {
+  const { searchSchema, searchTagLabel } =
+    await import("@waslaeuftin/helpers/savedSearch");
+  const search = searchSchema.parse({
+    id: crypto.randomUUID(),
+    cinemaIds: [12],
+    selectedTags: ["Englisch", "Untertitel"],
+    timeWindow: "all",
+    frequency: "off",
+    title: "",
+  });
+  expect(search.selectedTags).toEqual(["Englisch", "Untertitel"]);
+  expect(searchTagLabel("Englisch", true)).toBe("English");
+  expect(searchTagLabel("Untertitel", true)).toBe("Subtitles");
+  expect(searchTagLabel("Untertitel", false)).toBe("Untertitel");
 });

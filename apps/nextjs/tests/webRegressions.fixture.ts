@@ -68,10 +68,17 @@ const findMovie = mock(async ({ where }: { where: { id: number } }) =>
     : null,
 );
 mock.module("@waslaeuftin/db/client", () => ({
-  db: { movie: { findUnique: findMovie } },
+  db: {
+    movie: { findUnique: findMovie },
+    city: { findMany: () => Promise.resolve([]) },
+  },
 }));
 mock.module("@waslaeuftin/components/SiteWrapper", () => ({
   SiteWrapper: () => null,
+}));
+// Metadata is exercised directly, outside Next's request/cookie context.
+mock.module("@waslaeuftin/lib/language-server", () => ({
+  getEnglish: () => Promise.resolve(false),
 }));
 const { generateMetadata } =
   await import("@waslaeuftin/app/movie/[movieId]/page");

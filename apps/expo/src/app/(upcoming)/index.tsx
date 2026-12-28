@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Pressable,
   RefreshControl,
@@ -8,23 +9,39 @@ import {
   View,
 } from "react-native";
 import * as Location from "expo-location";
+import { useFocusEffect } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
 import { ReminderStatus } from "@waslaeuftin/expo/components/reminder-status";
 import { UpcomingMovieCard } from "@waslaeuftin/expo/components/upcoming-movie-card";
 import { useTrackMobileScreen } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
-import { useLocationStore } from "@waslaeuftin/expo/utils/location";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
+import { useEnglish, useSettingsStore } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
+import { upcomingRegion } from "@waslaeuftin/expo/utils/upcoming-region";
 import { useReminders } from "@waslaeuftin/expo/utils/use-reminders";
+
+async function currentCountry() {
+  const permission = await Location.getForegroundPermissionsAsync();
+  if (!permission.granted) return;
+  const position =
+    (await Location.getLastKnownPositionAsync({ maxAge: 300_000 })) ??
+    (await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    }));
+  const addresses = await Location.reverseGeocodeAsync(position.coords);
+  return addresses[0]?.isoCountryCode;
+}
 
 export default function UpcomingScreen() {
   const primaryColor = usePrimaryColor();
   const { refreshing, onRefresh } = useRefresh();
   useTrackMobileScreen("upcoming");
-  const cachedCoords = useLocationStore((state) => state.cachedCoords);
-  const [region, setRegion] = useState("DE");
+  const selection = useSettingsStore((s) => s.upcomingCountry);
+  const [detected, setDetected] = useState<string>();
+  const english = useEnglish();
+  const region = selection === "auto" ? detected : selection;
   const {
     isReminded,
     toggle,
@@ -35,27 +52,41 @@ export default function UpcomingScreen() {
     profile,
   } = useReminders();
 
-  // Derive the TMDB region from the user's position so the upcoming list is
-  // localized (DE/AT). Falls back to "DE".
-  useEffect(() => {
-    if (!cachedCoords) return;
-    const state = { cancelled: false };
-    void (async () => {
-      try {
-        const results = await Location.reverseGeocodeAsync(cachedCoords);
-        const iso = results[0]?.isoCountryCode;
-        if (iso && !state.cancelled) setRegion(iso.toUpperCase());
-      } catch (error) {
-        console.error("Reverse geocode failed", error);
-      }
-    })();
-    return () => {
-      state.cancelled = true;
-    };
-  }, [cachedCoords]);
+  useFocusEffect(
+    useCallback(() => {
+      if (selection !== "auto") return;
+      let generation = 0;
+      let timer: ReturnType<typeof setTimeout>;
+      const update = () => {
+        const request = ++generation;
+        const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
+        const apply = (country?: string | null) => {
+          if (request !== generation) return;
+          clearTimeout(timer);
+          setDetected(upcomingRegion(country, locale, timeZone));
+        };
+        // Allow a slow GPS fix to improve the fallback without blocking the list.
+        clearTimeout(timer);
+        timer = setTimeout(apply, 5000);
+        void currentCountry().then(apply, () => apply());
+      };
+      update();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") update();
+      });
+      return () => {
+        generation++;
+        clearTimeout(timer);
+        subscription.remove();
+      };
+    }, [selection]),
+  );
 
   const upcomingQuery = useQuery(
-    trpc.devices.getUpcomingMovies.queryOptions({ region }),
+    trpc.devices.getUpcomingMovies.queryOptions(
+      { region, language: english ? "en" : "de" },
+      { enabled: !!region },
+    ),
   );
   const movies = upcomingQuery.data ?? [];
 
@@ -67,6 +98,7 @@ export default function UpcomingScreen() {
       data={movies}
       ListHeaderComponent={
         <ReminderStatus
+          english={english}
           names={profile.names}
           isLoading={profile.isLoading || profile.syncPending}
           isError={isError || profile.isError || profile.syncError}
@@ -88,6 +120,7 @@ export default function UpcomingScreen() {
       }
       renderItem={({ item }) => (
         <UpcomingMovieCard
+          english={english}
           movie={{
             tmdbMovieId: item.tmdbMovieId,
             title: item.title,
@@ -107,11 +140,11 @@ export default function UpcomingScreen() {
         />
       )}
       ListEmptyComponent={
-        upcomingQuery.isLoading ? (
+        !region || upcomingQuery.isLoading ? (
           <View className="items-center justify-center py-12">
             <ActivityIndicator color={primaryColor} size="small" />
             <Text className="text-muted-foreground mt-2 text-xs font-medium">
-              Lade kommende Filme...
+              {english ? "Loading upcoming films…" : "Lade kommende Filme..."}
             </Text>
           </View>
         ) : upcomingQuery.isError ? (
@@ -121,13 +154,17 @@ export default function UpcomingScreen() {
             className="p-4"
           >
             <Text className="text-primary">
-              Kommende Filme konnten nicht geladen werden. Erneut versuchen.
+              {english
+                ? "Could not load upcoming films. Try again."
+                : "Kommende Filme konnten nicht geladen werden. Erneut versuchen."}
             </Text>
           </Pressable>
         ) : (
           <View className="bg-muted border-border/40 items-center justify-center rounded-xl border p-4">
             <Text className="text-muted-foreground text-xs italic">
-              Aktuell keine kommenden Filme gefunden.
+              {english
+                ? "No upcoming films currently found."
+                : "Aktuell keine kommenden Filme gefunden."}
             </Text>
           </View>
         )

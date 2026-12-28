@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
 import { db } from "@waslaeuftin/db/client";
 import { listingPath } from "@waslaeuftin/helpers/seo";
+import { getEnglish } from "@waslaeuftin/lib/language-server";
 
 export const metadata = { robots: { index: false, follow: true } };
 
@@ -26,10 +27,13 @@ export default async function LegacyCinema({
   if (!cinemas.length) notFound();
   if (cinemas.length === 1)
     permanentRedirect(listingPath("cinema", cinemaSlug, date, cinemas[0]!.id));
+  const english = await getEnglish();
   return (
     <SiteWrapper date={date}>
       <main className="mx-auto max-w-xl space-y-4 p-6">
-        <h2 className="text-xl font-semibold">Welches Kino meinst du?</h2>
+        <h2 className="text-xl font-semibold">
+          {english ? "Which cinema do you mean?" : "Welches Kino meinst du?"}
+        </h2>
         {cinemas.map((cinema) => (
           <Link
             className="hover:bg-accent block rounded-lg border p-4"

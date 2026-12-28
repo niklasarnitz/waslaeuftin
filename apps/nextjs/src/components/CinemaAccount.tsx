@@ -19,6 +19,7 @@ import {
 } from "@waslaeuftin/components/AccountSync";
 import { connectSearches } from "@waslaeuftin/hooks/useSavedSearches";
 import { setAccountSync, useWatchlist } from "@waslaeuftin/hooks/useWatchlist";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 type Status = {
   accountId: string | null;
@@ -32,6 +33,8 @@ const primary =
   "min-h-10 rounded-xl bg-primary px-3 font-semibold text-primary-foreground disabled:opacity-50";
 
 export function CinemaAccount() {
+  const english = useEnglish();
+  const t = (de: string, en: string) => (english ? en : de);
   const { movies, temporary, sync, account } = useWatchlist();
   const { state, preferences, preferenceId, searches, searchId } =
     useContext(AccountSyncContext);
@@ -55,13 +58,15 @@ export function CinemaAccount() {
       .catch(() => {
         if (active)
           setMessage(
-            "Konto nicht erreichbar. Deine lokale Merkliste bleibt verfügbar.",
+            english
+              ? "Account unavailable. Your local watchlist is still available."
+              : "Konto nicht erreichbar. Deine lokale Merkliste bleibt verfügbar.",
           );
       });
     return () => {
       active = false;
     };
-  }, [account?.connectionId]);
+  }, [account?.connectionId, english]);
   const act = async (
     action:
       | "register"
@@ -78,7 +83,12 @@ export function CinemaAccount() {
     if (
       action === "backup" &&
       status?.hasRecovery &&
-      !window.confirm("Neuen Code erstellen? Der bisherige Code wird ungültig.")
+      !window.confirm(
+        t(
+          "Neuen Code erstellen? Der bisherige Code wird ungültig.",
+          "Create a new code? The previous code will no longer work.",
+        ),
+      )
     )
       return;
     if (
@@ -86,14 +96,20 @@ export function CinemaAccount() {
       account &&
       (account.add.length || account.remove.length) &&
       !window.confirm(
-        "Es gibt noch nicht übertragene Änderungen. Abgleich trotzdem stoppen und Änderungen nur lokal behalten?",
+        t(
+          "Es gibt noch nicht übertragene Änderungen. Abgleich trotzdem stoppen und Änderungen nur lokal behalten?",
+          "Some changes have not been synced yet. Stop syncing anyway and keep these changes only locally?",
+        ),
       )
     )
       return;
     if (
       action === "delete" &&
       !window.confirm(
-        "Konto mit Filmen, Vorlieben und Suchen löschen? Lokale Suchen und Push-Abos bleiben erhalten. Der Kontozugriff auf Kinoabende geht verloren. Abstimmungen und Stimmen bleiben bis zum Ablauf bestehen.",
+        t(
+          "Konto mit Filmen, Vorlieben und Suchen löschen? Lokale Suchen und Push-Abos bleiben erhalten. Der Kontozugriff auf Kinoabende geht verloren. Abstimmungen und Stimmen bleiben bis zum Ablauf bestehen.",
+          "Delete your account, films, preferences and searches? Local searches and push subscriptions will remain. Account access to movie nights will be lost. Polls and votes remain until they expire.",
+        ),
       )
     )
       return;
@@ -122,7 +138,12 @@ export function CinemaAccount() {
         connectSearches(null);
         setBackup("");
         if (enabled) setAccountSync(null);
-        setMessage("Abgemeldet. Deine Filme bleiben in diesem Browser.");
+        setMessage(
+          t(
+            "Abgemeldet. Deine Filme bleiben in diesem Browser.",
+            "Signed out. Your films remain in this browser.",
+          ),
+        );
       } else {
         const code = action === "recover" ? recovery : undefined;
         const begin = {
@@ -159,11 +180,17 @@ export function CinemaAccount() {
         if (action !== "backup" && account) setAccountSync(null);
         if (action === "recover")
           setMessage(
-            "Konto wiederhergestellt. Bitte erstelle einen neuen Einmalcode.",
+            t(
+              "Konto wiederhergestellt. Bitte erstelle einen neuen Einmalcode.",
+              "Account recovered. Please create a new one-time code.",
+            ),
           );
         if (action === "delete")
           setMessage(
-            "Konto gelöscht. Entferne den Passkey auch aus deinem Passwortmanager.",
+            t(
+              "Konto gelöscht. Entferne den Passkey auch aus deinem Passwortmanager.",
+              "Account deleted. Remove the passkey from your password manager too.",
+            ),
           );
       }
     } catch (error) {
@@ -174,16 +201,31 @@ export function CinemaAccount() {
       }
       setMessage(
         action === "polls"
-          ? "Kinoabende konnten nicht verbunden oder getrennt werden. Bitte erneut versuchen."
+          ? t(
+              "Kinoabende konnten nicht verbunden oder getrennt werden. Bitte erneut versuchen.",
+              "Could not connect or disconnect movie nights. Please try again.",
+            )
           : action === "sync" ||
               action === "preferences" ||
               action === "searches"
-            ? "Abgleich konnte nicht geändert werden. Prüfe deinen Browserspeicher."
+            ? t(
+                "Abgleich konnte nicht geändert werden. Prüfe deinen Browserspeicher.",
+                "Could not change sync settings. Check your browser storage.",
+              )
             : action === "recover"
-              ? "Code ungültig, bereits verwendet oder Passkey nicht bestätigt."
+              ? t(
+                  "Code ungültig, bereits verwendet oder Passkey nicht bestätigt.",
+                  "Code invalid, already used, or passkey not confirmed.",
+                )
               : action === "logout"
-                ? "Abmelden fehlgeschlagen. Bitte erneut versuchen."
-                : "Passkey nicht bestätigt. Bitte versuche es erneut.",
+                ? t(
+                    "Abmelden fehlgeschlagen. Bitte erneut versuchen.",
+                    "Sign-out failed. Please try again.",
+                  )
+                : t(
+                    "Passkey nicht bestätigt. Bitte versuche es erneut.",
+                    "Passkey not confirmed. Please try again.",
+                  ),
       );
     } finally {
       setBusy(false);
@@ -194,25 +236,43 @@ export function CinemaAccount() {
       <h2 className="flex items-center gap-2 font-semibold">
         <Fingerprint className="text-primary size-5" />
         {status?.accountId
-          ? "Angemeldet mit Passkey"
-          : "Merkliste auf mehreren Geräten"}
+          ? t("Angemeldet mit Passkey", "Signed in with a passkey")
+          : t(
+              "Merkliste auf mehreren Geräten",
+              "Your watchlist across devices",
+            )}
       </h2>
       {status?.accountId ? (
         <>
           <p role="status">
             {enabled
               ? state === "failed"
-                ? "Abgleich fehlgeschlagen. Wir versuchen es erneut."
+                ? t(
+                    "Abgleich fehlgeschlagen. Wir versuchen es erneut.",
+                    "Sync failed. We will try again.",
+                  )
                 : state === "synced"
-                  ? "Automatischer Abgleich aktiv"
-                  : "Merkliste wird abgeglichen…"
-              : `${status.count} im Konto · ${movies.length} in diesem Browser`}
+                  ? t("Automatischer Abgleich aktiv", "Automatic sync enabled")
+                  : t("Merkliste wird abgeglichen…", "Syncing watchlist…")
+              : english
+                ? `${status.count} in your account · ${movies.length} in this browser`
+                : `${status.count} im Konto · ${movies.length} in diesem Browser`}
           </p>
           <p className="text-muted-foreground">
             {enabled
-              ? "Gespeicherte und entfernte Filme werden auf allen verbundenen Geräten aktualisiert. Beim Stoppen bleiben beide Listen erhalten."
-              : "Beim Aktivieren führen wir die Listen zusammen. Danach gilt das Hinzufügen und Entfernen von Katalogfilmen auf allen verbundenen Geräten."}
-            {sync && " Änderungen gelten auch für deine Trackerr-Merkliste."}
+              ? t(
+                  "Gespeicherte und entfernte Filme werden auf allen verbundenen Geräten aktualisiert. Beim Stoppen bleiben beide Listen erhalten.",
+                  "Saved and removed films are updated on all connected devices. Both lists are kept when you stop syncing.",
+                )
+              : t(
+                  "Beim Aktivieren führen wir die Listen zusammen. Danach gilt das Hinzufügen und Entfernen von Katalogfilmen auf allen verbundenen Geräten.",
+                  "Enabling sync merges the lists. After that, adding and removing catalogue films applies to all connected devices.",
+                )}
+            {sync &&
+              t(
+                " Änderungen gelten auch für deine Trackerr-Merkliste.",
+                " Changes also apply to your Trackerr watchlist.",
+              )}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -220,22 +280,25 @@ export function CinemaAccount() {
               disabled={temporary || busy}
               onClick={() => act("sync")}
             >
-              {enabled ? "Abgleich stoppen" : "Automatisch abgleichen"}
+              {enabled
+                ? t("Abgleich stoppen", "Stop syncing")
+                : t("Automatisch abgleichen", "Sync automatically")}
             </button>
             <button
               className={button}
               disabled={busy}
               onClick={() => act("logout")}
             >
-              Abmelden
+              {t("Abmelden", "Sign out")}
             </button>
           </div>
           <div className="space-y-2 border-t pt-3">
-            <h3 className="font-semibold">Vorlieben</h3>
+            <h3 className="font-semibold">{t("Vorlieben", "Preferences")}</h3>
             <p className="text-muted-foreground">
-              Gespeicherte Gebiete mit Koordinaten und Radius, Kinos, Sprache,
-              Format, Genres und Programmeinstellungen zusammenführen. Dein
-              aktueller Standort wird nicht abgeglichen.
+              {t(
+                "Gespeicherte Gebiete mit Koordinaten und Radius, Kinos, Sprache, Format, Genres und Programmeinstellungen zusammenführen. Dein aktueller Standort wird nicht abgeglichen.",
+                "Merge saved areas with coordinates and radius, cinemas, language, format, genres and programme settings. Your current location is not synced.",
+              )}
             </p>
             <button
               className={button}
@@ -243,25 +306,34 @@ export function CinemaAccount() {
               onClick={() => act("preferences")}
             >
               {syncingPreferences
-                ? "Vorlieben nicht mehr abgleichen"
-                : "Vorlieben abgleichen"}
+                ? t(
+                    "Vorlieben nicht mehr abgleichen",
+                    "Stop syncing preferences",
+                  )
+                : t("Vorlieben abgleichen", "Sync preferences")}
             </button>
             {syncingPreferences && (
               <p role="status">
                 {preferences === "failed"
-                  ? "Abgleich fehlgeschlagen. Wir versuchen es erneut."
+                  ? t(
+                      "Abgleich fehlgeschlagen. Wir versuchen es erneut.",
+                      "Sync failed. We will try again.",
+                    )
                   : preferences === "pending"
-                    ? "Vorlieben werden abgeglichen…"
-                    : "Vorlieben abgeglichen"}
+                    ? t("Vorlieben werden abgeglichen…", "Syncing preferences…")
+                    : t("Vorlieben abgeglichen", "Preferences synced")}
               </p>
             )}
           </div>
           <div className="space-y-2 border-t pt-3">
-            <h3 className="font-semibold">Gespeicherte Suchen</h3>
+            <h3 className="font-semibold">
+              {t("Gespeicherte Suchen", "Saved searches")}
+            </h3>
             <p className="text-muted-foreground">
-              Bis zu 10 Suchen zusammenführen. Löschen gilt auf allen
-              verbundenen Geräten. Push und gelesene Treffer bleiben pro Browser
-              getrennt.
+              {t(
+                "Bis zu 10 Suchen zusammenführen. Löschen gilt auf allen verbundenen Geräten. Push und gelesene Treffer bleiben pro Browser getrennt.",
+                "Merge up to 10 searches. Deletions apply to all connected devices. Push notifications and seen results stay separate for each browser.",
+              )}
             </p>
             <button
               className={button}
@@ -269,44 +341,56 @@ export function CinemaAccount() {
               onClick={() => act("searches")}
             >
               {syncingSearches
-                ? "Suchen nicht mehr abgleichen"
-                : "Suchen abgleichen"}
+                ? t("Suchen nicht mehr abgleichen", "Stop syncing searches")
+                : t("Suchen abgleichen", "Sync searches")}
             </button>
             {syncingSearches && (
               <p role="status">
                 {searches === "full"
-                  ? "Zusammen sind es mehr als 10 Suchen. Entferne eine Suche unter Kino-Abos, um fortzufahren."
+                  ? t(
+                      "Zusammen sind es mehr als 10 Suchen. Entferne eine Suche unter Kino-Abos, um fortzufahren.",
+                      "There are more than 10 searches combined. Remove a search under Cinema alerts to continue.",
+                    )
                   : searches === "failed"
-                    ? "Abgleich fehlgeschlagen. Wir versuchen es erneut."
+                    ? t(
+                        "Abgleich fehlgeschlagen. Wir versuchen es erneut.",
+                        "Sync failed. We will try again.",
+                      )
                     : searches === "pending"
-                      ? "Suchen werden abgeglichen…"
-                      : "Suchen abgeglichen"}
+                      ? t("Suchen werden abgeglichen…", "Syncing searches…")
+                      : t("Suchen abgeglichen", "Searches synced")}
               </p>
             )}
           </div>
           <div className="space-y-2 border-t pt-3">
-            <h3 className="font-semibold">Kinoabende</h3>
+            <h3 className="font-semibold">{t("Kinoabende", "Movie nights")}</h3>
             <p className="text-muted-foreground">
-              Neue Abstimmungen und Stimmen für diese Anmeldung automatisch
-              verbinden. Bestehende kannst du einzeln hinzufügen. Beim Trennen
-              bleiben sie im Konto.
+              {t(
+                "Neue Abstimmungen und Stimmen für diese Anmeldung automatisch verbinden. Bestehende kannst du einzeln hinzufügen. Beim Trennen bleiben sie im Konto.",
+                "Automatically connect new polls and votes for this sign-in. You can add existing ones individually. They remain in your account when disconnected.",
+              )}
             </p>
             <button
               className={button}
               disabled={busy}
               onClick={() => act("polls")}
             >
-              {status.pollSync ? "Kinoabende trennen" : "Kinoabende verbinden"}
+              {status.pollSync
+                ? t("Kinoabende trennen", "Disconnect movie nights")
+                : t("Kinoabende verbinden", "Connect movie nights")}
             </button>
           </div>
           <div className="border-t pt-3">
-            <h3 className="font-semibold">Kontowiederherstellung</h3>
+            <h3 className="font-semibold">
+              {t("Kontowiederherstellung", "Account recovery")}
+            </h3>
             {backup ? (
               <>
                 <p className="my-2">
-                  Speichere diesen Einmalcode getrennt vom Passkey. Wer ihn
-                  kennt, kann dein Konto übernehmen. Er wird nur jetzt
-                  angezeigt.
+                  {t(
+                    "Speichere diesen Einmalcode getrennt vom Passkey. Wer ihn kennt, kann dein Konto übernehmen. Er wird nur jetzt angezeigt.",
+                    "Store this one-time code separately from your passkey. Anyone who knows it can take over your account. It is only shown now.",
+                  )}
                 </p>
                 <code
                   className="bg-muted block rounded-lg p-3 break-all select-all"
@@ -318,15 +402,21 @@ export function CinemaAccount() {
                   className="text-primary min-h-10 font-semibold"
                   onClick={() => setBackup("")}
                 >
-                  Code gesichert und ausblenden
+                  {t("Code gesichert und ausblenden", "Code saved — hide it")}
                 </button>
               </>
             ) : (
               <>
                 <p className="text-muted-foreground mt-1">
                   {status.hasRecovery
-                    ? "Ein Einmalcode ist aktiv. Ein neuer Code ersetzt ihn."
-                    : "Mit einem Einmalcode kannst du einen verlorenen Passkey ersetzen."}
+                    ? t(
+                        "Ein Einmalcode ist aktiv. Ein neuer Code ersetzt ihn.",
+                        "A one-time code is active. A new code will replace it.",
+                      )
+                    : t(
+                        "Mit einem Einmalcode kannst du einen verlorenen Passkey ersetzen.",
+                        "A one-time code lets you replace a lost passkey.",
+                      )}
                 </p>
                 <button
                   className="text-primary min-h-10 font-semibold"
@@ -334,24 +424,31 @@ export function CinemaAccount() {
                   onClick={() => act("backup")}
                 >
                   {status.hasRecovery
-                    ? "Neuen Einmalcode erstellen"
-                    : "Einmalcode erstellen"}
+                    ? t(
+                        "Neuen Einmalcode erstellen",
+                        "Create a new one-time code",
+                      )
+                    : t("Einmalcode erstellen", "Create a one-time code")}
                 </button>
               </>
             )}
           </div>
           <details className="text-muted-foreground text-xs">
-            <summary className="cursor-pointer">Konto verwalten</summary>
+            <summary className="cursor-pointer">
+              {t("Konto verwalten", "Manage account")}
+            </summary>
             <p className="my-2">
-              Beim Abmelden und Löschen bleiben lokale Filme auf diesem Gerät.
-              Zum Löschen brauchst du deinen Passkey.
+              {t(
+                "Beim Abmelden und Löschen bleiben lokale Filme auf diesem Gerät. Zum Löschen brauchst du deinen Passkey.",
+                "Local films remain on this device when you sign out or delete your account. Deleting requires your passkey.",
+              )}
             </p>
             <button
               className="text-destructive min-h-10 font-semibold"
               disabled={busy}
               onClick={() => act("delete")}
             >
-              Konto löschen
+              {t("Konto löschen", "Delete account")}
             </button>
           </details>
         </>
@@ -359,8 +456,10 @@ export function CinemaAccount() {
         status && (
           <>
             <p className="text-muted-foreground">
-              Ohne Konto bleibt deine Liste hier. Mit einem Passkey kannst du
-              sie auf anderen Geräten abgleichen. Ohne E-Mail oder Passwort.
+              {t(
+                "Ohne Konto bleibt deine Liste hier. Mit einem Passkey kannst du sie auf anderen Geräten abgleichen. Ohne E-Mail oder Passwort.",
+                "Without an account, your list stays here. Use a passkey to sync it across devices. No email or password needed.",
+              )}
             </p>
             {supported ? (
               <>
@@ -370,24 +469,25 @@ export function CinemaAccount() {
                     disabled={busy}
                     onClick={() => act("login")}
                   >
-                    Mit Passkey anmelden
+                    {t("Mit Passkey anmelden", "Sign in with a passkey")}
                   </button>
                   <button
                     className={button}
                     disabled={busy}
                     onClick={() => act("register")}
                   >
-                    Konto erstellen
+                    {t("Konto erstellen", "Create account")}
                   </button>
                 </div>
                 <details>
                   <summary className="text-primary cursor-pointer font-semibold">
-                    Passkey verloren?
+                    {t("Passkey verloren?", "Lost your passkey?")}
                   </summary>
                   <p className="text-muted-foreground my-2">
-                    Mit deinem zuvor gesicherten Einmalcode ersetzt du den alten
-                    Passkey und meldest alle Geräte ab. Ohne Code oder Passkey
-                    ist keine Wiederherstellung möglich.
+                    {t(
+                      "Mit deinem zuvor gesicherten Einmalcode ersetzt du den alten Passkey und meldest alle Geräte ab. Ohne Code oder Passkey ist keine Wiederherstellung möglich.",
+                      "Use your previously saved one-time code to replace the old passkey and sign out all devices. Recovery is not possible without a code or passkey.",
+                    )}
                   </p>
                   <form
                     className="space-y-2"
@@ -397,7 +497,7 @@ export function CinemaAccount() {
                     }}
                   >
                     <label className="block">
-                      Einmalcode
+                      {t("Einmalcode", "One-time code")}
                       <input
                         className="mt-1 block w-full rounded-xl border px-3 py-2 text-base"
                         type="password"
@@ -412,24 +512,34 @@ export function CinemaAccount() {
                       className={button}
                       disabled={busy || !recovery.trim()}
                     >
-                      Neuen Passkey einrichten
+                      {t("Neuen Passkey einrichten", "Set up a new passkey")}
                     </button>
                   </form>
                 </details>
               </>
             ) : (
-              <p>Dieser Browser unterstützt keine Passkeys.</p>
+              <p>
+                {t(
+                  "Dieser Browser unterstützt keine Passkeys.",
+                  "This browser does not support passkeys.",
+                )}
+              </p>
             )}
           </>
         )
       )}
       {temporary && (
         <p role="alert">
-          Browserspeicher blockiert. Änderungen gelten nur für diesen Besuch.
+          {t(
+            "Browserspeicher blockiert. Änderungen gelten nur für diesen Besuch.",
+            "Browser storage blocked. Changes only last for this visit.",
+          )}
         </p>
       )}
       {(message || busy) && (
-        <p role="status">{busy ? "Einen Moment…" : message}</p>
+        <p role="status">
+          {busy ? t("Einen Moment…", "One moment…") : message}
+        </p>
       )}
     </section>
   );

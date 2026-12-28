@@ -5,11 +5,13 @@ import {
   isShowingMatchingFilters,
 } from "@waslaeuftin/core";
 import {
+  ENGLISH_REMINDER_DELIVERY_LABELS,
   parseReminderNotificationData,
   REMINDER_DELIVERY_LABELS,
 } from "@waslaeuftin/expo/utils/reminder-notification";
 import {
   groupShowingDays,
+  parseProgrammeDate,
   parseScheduleDate,
   scheduleDateKey,
 } from "@waslaeuftin/expo/utils/schedule-date";
@@ -69,6 +71,39 @@ describe("Berlin programme dates", () => {
     ]);
     expect(days[0]?.[0]).toBe("2026-12-27");
   });
+
+  test.each(["Europe/London"])(
+    "keeps %s late showings on the cinema-local day in either language",
+    (timeZone) => {
+      const showings = [
+        { id: 1, dateTime: "2027-07-01T22:30:00Z", timeZone },
+        { id: 2, dateTime: "2027-07-01T23:30:00Z", timeZone },
+      ];
+      const days = groupShowingDays(showings, true);
+      expect(days.map(([day]) => day)).toEqual(["2027-07-01", "2027-07-02"]);
+      expect(days[0][1].label).toBe("Thursday, 1 July 2027");
+      const german = groupShowingDays(showings, false);
+      expect(german.map(([day]) => day)).toEqual(days.map(([day]) => day));
+      expect(german[0][1].label).toBe("Donnerstag, 1. Juli 2027");
+    },
+  );
+
+  test("can label a Berlin-local day in English without shifting it", () => {
+    const days = groupShowingDays(
+      [{ id: 1, dateTime: "2026-12-26T23:30:00Z", timeZone: "Europe/Berlin" }],
+      true,
+    );
+    expect(days[0][0]).toBe("2026-12-27");
+    expect(days[0][1].label).toBe("Sunday, 27 December 2026");
+  });
+
+  test("retains installed Berlin-midnight day selections without changing the strict day parser", () => {
+    expect(scheduleDateKey(parseProgrammeDate("2027-07-01T22:00:00Z"))).toBe(
+      "2027-07-02",
+    );
+    expect(parseScheduleDate("2027-07-01T22:00:00Z")).toBeUndefined();
+    expect(parseProgrammeDate("2027-02-30T00:00:00Z")).toBeUndefined();
+  });
 });
 
 describe("Expo programme identity and filters", () => {
@@ -116,6 +151,17 @@ describe("Expo programme identity and filters", () => {
 });
 
 describe("reminder notification compatibility", () => {
+  test("has equivalent delivery states in both languages without claiming acceptance is delivery", () => {
+    expect(Object.keys(ENGLISH_REMINDER_DELIVERY_LABELS).sort()).toEqual(
+      Object.keys(REMINDER_DELIVERY_LABELS).sort(),
+    );
+    expect(ENGLISH_REMINDER_DELIVERY_LABELS.ACCEPTED).toContain(
+      "not yet been confirmed",
+    );
+    expect(ENGLISH_REMINDER_DELIVERY_LABELS.DELIVERED).toContain(
+      "Delivery confirmed",
+    );
+  });
   test.each(["UNKNOWN", "FAILED", "INVALID"])(
     "does not label %s as waiting for a programme",
     (state) => {

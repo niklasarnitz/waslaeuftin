@@ -9,6 +9,9 @@ export { getUciMovies } from "@waslaeuftin/cinema-providers/internal/providers/u
 export { getDieselKinoMovies } from "@waslaeuftin/cinema-providers/internal/providers/dieselkino/getDieselKinoMovies";
 export { getStarMovieMovies } from "@waslaeuftin/cinema-providers/internal/providers/starmovie/getStarMovieMovies";
 export { getMegaplexMovies } from "@waslaeuftin/cinema-providers/internal/providers/megaplex/getMegaplexMovies";
+export { getWebediaMovies } from "@waslaeuftin/cinema-providers/internal/providers/webedia/getWebediaMovies";
+export { getPicturehouseMovies } from "@waslaeuftin/cinema-providers/internal/providers/picturehouse/getPicturehouseMovies";
+export { getTheLightMovies } from "@waslaeuftin/cinema-providers/internal/providers/the-light/getTheLightMovies";
 
 export { getCineplexxATMovies } from "@waslaeuftin/cinema-providers/internal/providers/cineplex-at/getCineplexxATMovies";
 export type { CineplexxATCinema } from "@waslaeuftin/cinema-providers/internal/providers/cineplex-at/types/CineplexxATCinema";
@@ -29,6 +32,7 @@ export { getKinoHeldMovies } from "@waslaeuftin/cinema-providers/internal/provid
 export { getPremiumKinoMovies } from "@waslaeuftin/cinema-providers/internal/providers/premiumkino/getPremiumKinoMovies";
 export {
   createCinemaxxVueClient,
+  createMyVueClient,
   getCinemaxxVueCinemas,
   getCinemaxxVueMovies,
 } from "@waslaeuftin/cinema-providers/internal/providers/cinemaxx-vue/getCinemaxxVueMovies";

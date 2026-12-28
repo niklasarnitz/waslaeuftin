@@ -1,38 +1,38 @@
-import React from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 
-import {
-  createScheduleDate,
-  isSameScheduleDay,
-  SCHEDULE_TIME_ZONE,
-} from "@waslaeuftin/core";
+import { createScheduleDate, isSameScheduleDay } from "@waslaeuftin/core";
+import { getScheduleTimeZone } from "@waslaeuftin/core/date";
 import { useScheduleToday } from "@waslaeuftin/expo/utils/schedule";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 
 interface DatePickerBarProps {
   selectedDate: Date;
   onChange: (date: Date) => void;
+  country?: string;
 }
 
-const dayNumberFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "numeric",
-  timeZone: SCHEDULE_TIME_ZONE,
-});
-const weekdayFormatter = new Intl.DateTimeFormat("de-DE", {
-  weekday: "short",
-  timeZone: SCHEDULE_TIME_ZONE,
-});
-
-export function DatePickerBar({ selectedDate, onChange }: DatePickerBarProps) {
-  const today = useScheduleToday();
+export function DatePickerBar({
+  selectedDate,
+  onChange,
+  country = "GERMANY",
+}: DatePickerBarProps) {
+  const timeZone = getScheduleTimeZone(country);
+  const english = useEnglish();
+  const locale = english ? "en-GB" : "de-DE";
+  const dayNumberFormatter = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    timeZone,
+  });
+  const weekdayFormatter = new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    timeZone,
+  });
+  const today = useScheduleToday(country);
   // Generate next 10 days
-  const days = React.useMemo(() => {
-    const list: Date[] = [];
-    for (let i = 0; i < 10; i++) {
-      list.push(createScheduleDate(i, today));
-    }
-    return list;
-  }, [today]);
+  const days = Array.from({ length: 10 }, (_, index) =>
+    createScheduleDate(index, today, timeZone),
+  );
 
   const handlePress = (date: Date) => {
     if (Platform.OS === "ios") void Haptics.selectionAsync();
@@ -47,20 +47,20 @@ export function DatePickerBar({ selectedDate, onChange }: DatePickerBarProps) {
         contentContainerStyle={{ paddingHorizontal: 16, gap: 4 }}
       >
         {days.map((date, index) => {
-          const active = isSameScheduleDay(date, selectedDate);
+          const active = isSameScheduleDay(date, selectedDate, timeZone);
 
           let dayName = weekdayFormatter.format(date);
-          if (index === 0) dayName = "Heute";
-          if (index === 1) dayName = "Morgen";
+          if (index === 0) dayName = english ? "Today" : "Heute";
+          if (index === 1) dayName = english ? "Tomorrow" : "Morgen";
 
           return (
             <Pressable
               key={index}
               onPress={() => handlePress(date)}
               accessibilityRole="button"
-              accessibilityLabel={date.toLocaleDateString("de-DE", {
+              accessibilityLabel={date.toLocaleDateString(locale, {
                 dateStyle: "full",
-                timeZone: SCHEDULE_TIME_ZONE,
+                timeZone,
               })}
               accessibilityState={{ selected: active }}
               className="justify-center active:opacity-70"
@@ -79,7 +79,8 @@ export function DatePickerBar({ selectedDate, onChange }: DatePickerBarProps) {
                     active ? "text-white" : "text-muted-foreground"
                   }`}
                 >
-                  {dayName} {dayNumberFormatter.format(date)}.
+                  {dayName} {dayNumberFormatter.format(date)}
+                  {english ? "" : "."}
                 </Text>
               </View>
             </Pressable>

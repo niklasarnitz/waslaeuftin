@@ -1,7 +1,10 @@
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/server";
 import { Prisma } from "@waslaeuftin/db";
 import { db } from "@waslaeuftin/db/client";
-import { noNativeCinemaProvider } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
+import {
+  isUkProvider,
+  noNativeCinemaProvider,
+} from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
 import { providerSourceKey } from "@waslaeuftin/helpers/catalogUpdater/providerSourceKey";
 
 type Promotions = Map<Prisma.ShowingCreateManyInput, number>;
@@ -436,6 +439,42 @@ export const reconcileProgramme = async (
       data: { isListed: false },
     });
   }
+  // A moved session can leave its original business day empty, with no
+  // replacement window. Only the same provider, venue, film and session are
+  // evidence for retiring that specific future slot outside a window.
+  const replacements = admitted
+    .filter(
+      (row) =>
+        isUkProvider(row.sourceProvider ?? undefined) &&
+        row.providerSessionId &&
+        row.providerFilmId,
+    )
+    .map(
+      ({
+        cinemaId,
+        sourceProvider,
+        providerFilmId,
+        providerSessionId,
+        dateTime,
+      }) => ({
+        cinemaId,
+        sourceProvider,
+        providerFilmId,
+        providerSessionId,
+        dateTime,
+      }),
+    );
+  if (replacements.length)
+    await tx.$executeRaw`
+    UPDATE "Showing" s SET "isListed" = false, "updatedAt" = CURRENT_TIMESTAMP
+    FROM jsonb_to_recordset(${JSON.stringify(replacements)}::jsonb) AS r(
+      "cinemaId" integer, "sourceProvider" text, "providerFilmId" text,
+      "providerSessionId" text, "dateTime" timestamp(3))
+    WHERE s."isListed" AND s."cinemaId" = r."cinemaId"
+      AND s."sourceProvider" = r."sourceProvider" AND s."providerFilmId" = r."providerFilmId"
+      AND s."providerSessionId" = r."providerSessionId" AND s."dateTime" <> r."dateTime"
+      AND s."dateTime" >= ${new Date(now).toISOString()}::timestamp(3)
+  `;
   let createdCount = 0;
   for (let offset = 0; offset < admitted.length; offset += 1000)
     createdCount += await refreshShowingBatch(

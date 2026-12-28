@@ -7,6 +7,7 @@ import { Check, Copy, Star, Trophy, Users } from "lucide-react";
 
 import type { RouterInputs, RouterOutputs } from "@waslaeuftin/api";
 import { filmGenres } from "@waslaeuftin/helpers/discovery";
+import { discoveryLabel } from "@waslaeuftin/helpers/discoveryLanguage";
 import {
   matchedLanguage,
   matchesFormat,
@@ -15,15 +16,16 @@ import { useCinemaPreferences } from "@waslaeuftin/hooks/useCinemaPreferences";
 import { useRecommendationPreferences } from "@waslaeuftin/hooks/useRecommendationPreferences";
 import { useShortlist } from "@waslaeuftin/hooks/useShortlist";
 import { useWatchlist } from "@waslaeuftin/hooks/useWatchlist";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { api } from "@waslaeuftin/trpc/react";
 
+import { pollError } from "../language";
 import { dateLabel, field, primary, Screening, secondary } from "../Screening";
 
 type Access = RouterInputs["polls"]["read"];
 type Poll = RouterOutputs["polls"]["read"];
 const choices = ["yes", "maybe", "no"] as const;
 type Choice = (typeof choices)[number];
-const labels = { yes: "Ja", maybe: "Vielleicht", no: "Nein" };
 const colors = {
   yes: "bg-emerald-700 text-white",
   maybe: "bg-amber-300 text-amber-950",
@@ -31,6 +33,7 @@ const colors = {
 };
 
 function CopyLink({ url, label }: { url: string; label: string }) {
+  const english = useEnglish();
   const [state, setState] = useState("");
   return (
     <div>
@@ -52,7 +55,7 @@ function CopyLink({ url, label }: { url: string; label: string }) {
         ) : (
           <Copy className="size-4" />
         )}
-        {state === "copied" ? "Kopiert" : label}
+        {state === "copied" ? (english ? "Copied" : "Kopiert") : label}
       </button>
       {state === "manual" && (
         <input
@@ -68,6 +71,7 @@ function CopyLink({ url, label }: { url: string; label: string }) {
 }
 
 export default function PollPage() {
+  const english = useEnglish();
   const { id } = useParams<{ id: string }>();
   const [access, setAccess] = useState<Access>();
   const [temporary, setTemporary] = useState(false);
@@ -96,35 +100,47 @@ export default function PollPage() {
   const vote = api.polls.vote.useMutation({
     onSuccess: () => utils.polls.read.invalidate({ id }),
   });
+  // A failed background refresh must not unmount the unsaved ballot.
   if (query.isError && (!query.data || query.error.data?.code === "NOT_FOUND"))
     return (
       <section className="space-y-3">
         <h2 className="text-xl font-bold">
           {query.error.data?.code === "NOT_FOUND"
-            ? "Abstimmung abgelaufen oder nicht gefunden"
-            : "Abstimmung nicht verfügbar"}
+            ? english
+              ? "Poll expired or not found"
+              : "Abstimmung abgelaufen oder nicht gefunden"
+            : english
+              ? "Poll unavailable"
+              : "Abstimmung nicht verfügbar"}
         </h2>
         <Link href="/kinoabend" className="text-primary">
-          Neuen Kinoabend planen
+          {english ? "Plan a new cinema night" : "Neuen Kinoabend planen"}
         </Link>
       </section>
     );
   if (!query.data || !access || access.id !== id)
-    return <p role="status">Abstimmung wird geladen…</p>;
+    return (
+      <p role="status">
+        {english ? "Loading poll…" : "Abstimmung wird geladen…"}
+      </p>
+    );
   return (
     <>
       {query.isError && (
         <p role="alert">
-          Aktualisierung fehlgeschlagen. Deine Eingaben bleiben erhalten.{" "}
+          {english
+            ? "Refresh failed. Your entries have been kept."
+            : "Aktualisierung fehlgeschlagen. Deine Eingaben bleiben erhalten."}{" "}
           <button className={secondary} onClick={() => void query.refetch()}>
-            Erneut versuchen
+            {english ? "Try again" : "Erneut versuchen"}
           </button>
         </p>
       )}
       {temporary && !query.data.pollSync && (
         <p role="alert">
-          Speicher blockiert. Du kannst deine Stimme nur bis zum Neuladen
-          ändern.
+          {english
+            ? "Storage is blocked. You can only change your vote until you reload."
+            : "Speicher blockiert. Du kannst deine Stimme nur bis zum Neuladen ändern."}
         </p>
       )}
       <Ballot
@@ -152,6 +168,10 @@ function Ballot({
   access: Access;
   vote: ReturnType<typeof api.polls.vote.useMutation>;
 }) {
+  const english = useEnglish();
+  const labels = english
+    ? { yes: "Yes", maybe: "Maybe", no: "No" }
+    : { yes: "Ja", maybe: "Vielleicht", no: "Nein" };
   const { id, owner, voter } = access;
   const { rows, ballots, version, chosenId } = poll;
   const mine = ballots.find((b) => b.mine);
@@ -192,7 +212,12 @@ function Ballot({
         matchedLanguage(s, preferences),
         matchesFormat(s, preferences) && preferences.format,
       ].filter(Boolean);
-      return { id: s.id, reasons };
+      return {
+        id: s.id,
+        reasons: reasons.map((reason) =>
+          discoveryLabel(String(reason), english),
+        ),
+      };
     })
     .filter((s) => s.reasons.length)
     .sort((a, b) => b.reasons.length - a.reasons.length)[0];
@@ -228,25 +253,48 @@ function Ballot({
     <>
       <header className="space-y-3">
         <p className="text-primary text-xs font-bold tracking-wider uppercase">
-          {chosenId ? "Termin festgelegt" : "Abstimmung offen"} ·{" "}
-          {ballots.length} {ballots.length === 1 ? "Stimme" : "Stimmen"}
+          {chosenId
+            ? english
+              ? "Screening chosen"
+              : "Termin festgelegt"
+            : english
+              ? "Poll open"
+              : "Abstimmung offen"}{" "}
+          · {ballots.length}{" "}
+          {ballots.length === 1
+            ? english
+              ? "vote"
+              : "Stimme"
+            : english
+              ? "votes"
+              : "Stimmen"}
         </p>
         <h2 className="text-2xl font-bold tracking-tight wrap-anywhere">
           {poll.title}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <CopyLink url={invite} label="Einladungslink kopieren" />
+          <CopyLink
+            url={invite}
+            label={english ? "Copy invitation link" : "Einladungslink kopieren"}
+          />
           {poll.organizer && (
             <button className={secondary} onClick={() => setEditing(!editing)}>
-              {editing ? "Schließen" : "Verwalten"}
+              {editing
+                ? english
+                  ? "Close"
+                  : "Schließen"
+                : english
+                  ? "Manage"
+                  : "Verwalten"}
             </button>
           )}
         </div>
         {poll.duplicateName && (
           <div className="bg-muted space-y-2 rounded-lg p-3 text-sm wrap-anywhere">
             <p>
-              Gehören beide Stimmen dir? Wähle nur dann eine aus. Die andere
-              wird gelöscht.
+              {english
+                ? "Do both votes belong to you? Only choose one if they do. The other will be deleted."
+                : "Gehören beide Stimmen dir? Wähle nur dann eine aus. Die andere wird gelöscht."}
             </p>
             <div className="flex flex-wrap gap-2">
               {(["account", "local"] as const).map((keep) => (
@@ -256,10 +304,11 @@ function Ballot({
                   disabled={link.isPending}
                   onClick={() => link.mutate({ id, voter, keep })}
                 >
-                  {keep === "account"
-                    ? `Kontostimme (${mine?.name})`
-                    : `Lokale Stimme (${poll.duplicateName})`}{" "}
-                  behalten
+                  {english
+                    ? keep === "account"
+                      ? `Keep account vote (${mine?.name})`
+                      : `Keep local vote (${poll.duplicateName})`
+                    : `${keep === "account" ? `Kontostimme (${mine?.name})` : `Lokale Stimme (${poll.duplicateName})`} behalten`}
                 </button>
               ))}
             </div>
@@ -268,34 +317,47 @@ function Ballot({
         {poll.canLink && (
           <div className="space-y-2 text-sm">
             <p>
-              Gehören die lokale Stimme oder der Verwaltungslink dir? Verbinde
-              sie nur dann mit deinem Konto.
+              {english
+                ? "Do this browser’s vote or the management link belong to you? Only link them to your account if they do."
+                : "Gehören die lokale Stimme oder der Verwaltungslink dir? Verbinde sie nur dann mit deinem Konto."}
             </p>
             <button
               className={secondary}
               disabled={link.isPending}
               onClick={() => link.mutate(access)}
             >
-              Mit Konto verbinden
+              {english ? "Link to account" : "Mit Konto verbinden"}
             </button>
           </div>
         )}
         {(poll.accountOwner || poll.linkedVote) && (
           <p className="text-primary text-sm">
             {poll.accountOwner && poll.linkedVote
-              ? "Verwaltung und Stimme"
+              ? english
+                ? "Management and vote"
+                : "Verwaltung und Stimme"
               : poll.accountOwner
-                ? "Verwaltung"
-                : "Stimme"}{" "}
-            mit Konto verbunden
+                ? english
+                  ? "Management"
+                  : "Verwaltung"
+                : english
+                  ? "Vote"
+                  : "Stimme"}{" "}
+            {english ? "linked to account" : "mit Konto verbunden"}
           </p>
         )}
         {owner && !poll.ownerLink && (
-          <p role="alert">Der Verwaltungslink ist ungültig.</p>
+          <p role="alert">
+            {english
+              ? "The management link is invalid."
+              : "Der Verwaltungslink ist ungültig."}
+          </p>
         )}
         {poll.ownerLink && (
           <p className="text-muted-foreground text-xs">
-            Diese Adresse ist privat. Teile nur den Einladungslink.
+            {english
+              ? "This address is private. Only share the invitation link."
+              : "Diese Adresse ist privat. Teile nur den Einladungslink."}
           </p>
         )}
       </header>
@@ -304,7 +366,11 @@ function Ballot({
           {poll.ownerLink && (
             <CopyLink
               url={`${invite}#${owner}`}
-              label="Privaten Verwaltungslink kopieren"
+              label={
+                english
+                  ? "Copy private management link"
+                  : "Privaten Verwaltungslink kopieren"
+              }
             />
           )}
           {chosenId ? (
@@ -313,12 +379,12 @@ function Ballot({
               disabled={manage.isPending}
               onClick={() => submit({ kind: "reopen" })}
             >
-              Abstimmung wieder öffnen
+              {english ? "Reopen poll" : "Abstimmung wieder öffnen"}
             </button>
           ) : (
             <>
               <label className="block font-semibold">
-                Titel
+                {english ? "Title" : "Titel"}
                 <input
                   className={field}
                   value={title}
@@ -327,9 +393,9 @@ function Ballot({
                 />
               </label>
               <p>
-                Weitere Termine im Programm sammeln und hier auswählen. Stimmen
-                für entfernte Termine und alle privaten Favoriten werden
-                gelöscht.
+                {english
+                  ? "Collect more screenings from the programme and select them here. Votes for removed screenings and all private favourites will be deleted."
+                  : "Weitere Termine im Programm sammeln und hier auswählen. Stimmen für entfernte Termine und alle privaten Favoriten werden gelöscht."}
               </p>
               {options.map((s) => (
                 <label key={s.id} className="flex items-start gap-2">
@@ -345,11 +411,16 @@ function Ballot({
                       )
                     }
                   />
-                  {dateLabel.format(s.dateTime)} · {s.movie} · {s.venue}
+                  {dateLabel(english, s.timeZone).format(s.dateTime)} ·{" "}
+                  {s.movie} · {s.venue}
                 </label>
               ))}
               {active.length !== rows.length && (
-                <p>Nicht verfügbare Termine werden beim Speichern entfernt.</p>
+                <p>
+                  {english
+                    ? "Unavailable screenings will be removed when you save."
+                    : "Nicht verfügbare Termine werden beim Speichern entfernt."}
+                </p>
               )}
               <button
                 className={primary}
@@ -363,7 +434,8 @@ function Ballot({
                   submit({ kind: "edit", title, showingIds: selected })
                 }
               >
-                Änderungen speichern ({selected.length}/12)
+                {english ? "Save changes" : "Änderungen speichern"} (
+                {selected.length}/12)
               </button>
             </>
           )}
@@ -372,18 +444,22 @@ function Ballot({
       {poll.missing.length > 0 && (
         <p role="alert">
           {poll.missing.includes(chosenId ?? 0)
-            ? "Der gewählte Termin ist nicht mehr verfügbar."
-            : `${poll.missing.length} Termine nicht mehr verfügbar.`}
+            ? english
+              ? "The chosen screening is no longer available."
+              : "Der gewählte Termin ist nicht mehr verfügbar."
+            : english
+              ? `${poll.missing.length} screenings are no longer available.`
+              : `${poll.missing.length} Termine nicht mehr verfügbar.`}
         </p>
       )}
       {!chosenId && !!active.length && (
         <div className="flex items-end gap-3">
           <label className="min-w-0 flex-1 text-sm font-semibold">
-            Dein Name
+            {english ? "Your name" : "Dein Name"}
             <input
               className={`${field} mt-1`}
               value={name}
-              placeholder="Spitzname"
+              placeholder={english ? "Nickname" : "Spitzname"}
               maxLength={40}
               onChange={(e) => {
                 vote.reset();
@@ -400,7 +476,7 @@ function Ballot({
               );
             }}
           >
-            Alle passen
+            {english ? "All work for me" : "Alle passen"}
           </button>
         </div>
       )}
@@ -418,29 +494,32 @@ function Ballot({
                 <div className="bg-primary/10 rounded-xl p-3 text-xs">
                   <p className="text-primary mb-1 flex items-center gap-2 text-sm font-bold">
                     <Users className="size-4" />
-                    Unser Gruppentipp
+                    {english ? "Our group pick" : "Unser Gruppentipp"}
                   </p>
-                  Niemand hat abgesagt. Bei gleich vielen Zusagen zählen eure
-                  Favoriten, danach der frühere Start.
+                  {english
+                    ? "Nobody said no. Ties on yes votes are broken by your favourites, then by the earlier start."
+                    : "Niemand hat abgesagt. Bei gleich vielen Zusagen zählen eure Favoriten, danach der frühere Start."}
                 </div>
               ) : (
                 leading && (
                   <p className="text-primary flex items-center gap-1 text-xs font-bold">
                     <Trophy className="size-4" />
-                    Meiste Zusagen · {best} von {ballots.length}
+                    {english ? "Most yes votes" : "Meiste Zusagen"} · {best}{" "}
+                    {english ? "of" : "von"} {ballots.length}
                   </p>
                 )
               )}
               <Screening s={s} />
               {personal?.id === s.id && (
                 <p className="text-primary text-xs font-semibold">
-                  Für dich · {personal.reasons.join(" · ")}
+                  {english ? "For you" : "Für dich"} ·{" "}
+                  {personal.reasons.join(" · ")}
                 </p>
               )}
               {!chosenId && !s.status && (
                 <div
                   role="group"
-                  aria-label={`${s.movie} ${dateLabel.format(s.dateTime)}`}
+                  aria-label={`${s.movie} ${dateLabel(english, s.timeZone).format(s.dateTime)}`}
                   className="grid grid-cols-3 gap-2"
                 >
                   {choices.map((choice) => (
@@ -477,8 +556,12 @@ function Ballot({
                       fill={favoriteId === s.id ? "currentColor" : "none"}
                     />
                     {favoriteId === s.id
-                      ? "Privaten Favoriten entfernen"
-                      : "Als privaten Favoriten wählen"}
+                      ? english
+                        ? "Remove private favourite"
+                        : "Privaten Favoriten entfernen"
+                      : english
+                        ? "Choose as private favourite"
+                        : "Als privaten Favoriten wählen"}
                   </button>
                 )}
               {!!ballots.length && (
@@ -506,13 +589,17 @@ function Ballot({
                   onClick={() => {
                     if (
                       window.confirm(
-                        `${s.movie} am ${dateLabel.format(s.dateTime)} festlegen und Abstimmung schließen?`,
+                        english
+                          ? `Choose ${s.movie} on ${dateLabel(true, s.timeZone).format(s.dateTime)} and close the poll?`
+                          : `${s.movie} am ${dateLabel(false, s.timeZone).format(s.dateTime)} festlegen und Abstimmung schließen?`,
                       )
                     )
                       submit({ kind: "choose", showingId: s.id });
                   }}
                 >
-                  Diesen Termin festlegen
+                  {english
+                    ? "Choose this screening"
+                    : "Diesen Termin festlegen"}
                 </button>
               )}
             </article>
@@ -521,10 +608,9 @@ function Ballot({
       {!chosenId && !!active.length && (
         <div className="space-y-2">
           <p className="text-muted-foreground text-xs leading-relaxed">
-            Optional: Beim Abstimmen speichern wir deinen Stern für den
-            Gruppentipp. Wir zeigen keine einzelnen Favoriten. Der Tipp
-            erscheint ab zwei Stimmen, wenn alle einen Stern setzen und ein
-            Termin ohne Nein bleibt.
+            {english
+              ? "Optional: When you vote, we save your star for the group pick. Individual favourites are not shown. The pick appears with at least two votes, when everyone has starred a screening and at least one screening has no negative votes."
+              : "Optional: Beim Abstimmen speichern wir deinen Stern für den Gruppentipp. Wir zeigen keine einzelnen Favoriten. Der Tipp erscheint ab zwei Stimmen, wenn alle einen Stern setzen und ein Termin ohne Nein bleibt."}
           </p>
           <button
             className={`${primary} w-full`}
@@ -547,31 +633,50 @@ function Ballot({
               })
             }
           >
-            {mine ? "Stimme ändern" : "Abstimmen"}
+            {mine
+              ? english
+                ? "Change vote"
+                : "Stimme ändern"
+              : english
+                ? "Vote"
+                : "Abstimmen"}
           </button>
           {vote.isSuccess && (
             <p role="status" className="text-primary text-sm font-semibold">
-              Stimme gespeichert.
+              {english ? "Vote saved." : "Stimme gespeichert."}
             </p>
           )}
           <p className="text-muted-foreground text-xs">
-            Gib deinen Namen ein und wähle für jeden Termin eine Antwort. Alle
-            mit dem Link sehen Namen und Stimmen.{" "}
+            {english
+              ? "Enter your name and choose an answer for every screening. Everyone with the link can see names and votes."
+              : "Gib deinen Namen ein und wähle für jeden Termin eine Antwort. Alle mit dem Link sehen Namen und Stimmen."}{" "}
             {poll.linkedVote || (poll.pollSync && !mine)
-              ? "Deine Stimme wird mit deinem Konto abgeglichen."
-              : "Du kannst deine Stimme in diesem Browser ändern."}
+              ? english
+                ? "Your vote is synced with your account."
+                : "Deine Stimme wird mit deinem Konto abgeglichen."
+              : english
+                ? "You can change your vote in this browser."
+                : "Du kannst deine Stimme in diesem Browser ändern."}
           </p>
         </div>
       )}
       {error && (
         <p role="alert" className="text-destructive">
-          {error.message}
+          {pollError(error.message, english)}
         </p>
       )}
       <p className="text-muted-foreground text-xs">
-        Keine Reservierung. Die Abstimmung läuft am{" "}
-        {dateLabel.format(poll.expiresAt)} Uhr ab und wird anschließend
-        gelöscht.
+        {english
+          ? "This is not a reservation. The poll expires on "
+          : "Keine Reservierung. Die Abstimmung läuft am "}
+        {dateLabel(
+          english,
+          rows.find((s) => s.id === chosenId)?.timeZone ??
+            rows.at(-1)?.timeZone,
+        ).format(poll.expiresAt)}
+        {english
+          ? " and is then deleted."
+          : " Uhr ab und wird anschließend gelöscht."}
       </p>
     </>
   );

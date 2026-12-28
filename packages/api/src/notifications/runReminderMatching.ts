@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import type { db as prismaDb } from "@waslaeuftin/db";
-import { scheduleDateKey } from "@waslaeuftin/core/date";
+import { getScheduleTimeZone, scheduleDateKey } from "@waslaeuftin/core/date";
 
 type DbClient = typeof prismaDb;
 const MINUTE = 60_000;
@@ -310,7 +310,7 @@ export const runReminderMatching = async (
               select: {
                 dateTime: true,
                 cinemaId: true,
-                cinema: { select: { name: true, slug: true } },
+                cinema: { select: { name: true, slug: true, country: true } },
               },
             })
           : null;
@@ -410,19 +410,27 @@ export const runReminderMatching = async (
         continue;
       }
       let outcome: PushOutcome = { status: "unknown" };
+      const uk = showing.cinema.country === "UNITED_KINGDOM";
       try {
         const results = await sender.send([
           {
             to: token,
-            title: `🎬 ${reminder.title} läuft jetzt in deiner Nähe`,
-            body: `${reminder.title} wird im ${showing.cinema.name} gezeigt. Tippe für die Vorstellungen.`,
+            title: uk
+              ? `🎬 ${reminder.title} is now showing near you`
+              : `🎬 ${reminder.title} läuft jetzt in deiner Nähe`,
+            body: uk
+              ? `${reminder.title} is playing at ${showing.cinema.name}. Tap for showtimes.`
+              : `${reminder.title} wird im ${showing.cinema.name} gezeigt. Tippe für die Vorstellungen.`,
             data: {
               type: "reminder",
               tmdbMovieId: reminder.tmdbMovieId,
               movieName: reminder.title,
               cinemaId: showing.cinemaId,
               cinemaSlug: showing.cinema.slug,
-              date: scheduleDateKey(showing.dateTime),
+              date: scheduleDateKey(
+                showing.dateTime,
+                getScheduleTimeZone(showing.cinema.country),
+              ),
             },
           },
         ]);

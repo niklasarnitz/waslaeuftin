@@ -1339,6 +1339,8 @@ describe("resolveAndPersistCatalog", () => {
     });
   });
   test("native refresh preserves simultaneous sessions, rich provenance and removed-session history", async () => {
+    const { nativeCinemaSourceKey } =
+      await import("@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders");
     const { persistNativeCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/persistNativeCatalog");
     const movie = {
@@ -1370,17 +1372,10 @@ describe("resolveAndPersistCatalog", () => {
       fetchedCinemaIds: [42],
       completeCinemaPrograms: [{ cinemaId: 42, from: new Date() }],
       cinemaSourceKeys: {
-        42: JSON.stringify([
-          "1001",
-          "delphi-lux",
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-        ]),
+        42: nativeCinemaSourceKey({
+          yorckCinemaId: "1001",
+          yorckCinemaSlug: "delphi-lux",
+        } as Cinema),
       },
       movies: [movie],
       showings: [first, second],

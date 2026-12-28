@@ -11,6 +11,7 @@ import {
 } from "@waslaeuftin/components/ui/dialog";
 import { Input } from "@waslaeuftin/components/ui/input";
 import { listingPath } from "@waslaeuftin/helpers/seo";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { api } from "@waslaeuftin/trpc/react";
 
 export function CommandSearch({
@@ -20,6 +21,7 @@ export function CommandSearch({
   inline?: boolean;
   initialQuery?: string;
 }) {
+  const english = useEnglish();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery.trim());
@@ -85,7 +87,8 @@ export function CommandSearch({
     { query, includeMovies: true, location: query ? undefined : location },
     { enabled: visible && !pending },
   );
-  const nearby = !query && location ? " in der Nähe" : "";
+  const nearby =
+    !query && location ? (english ? " nearby" : " in der Nähe") : "";
   const items =
     !data || pending
       ? []
@@ -102,13 +105,13 @@ export function CommandSearch({
             href: listingPath("city", city.slug),
             icon: MapPin,
             name: city.name,
-            detail: `Stadt${nearby}`,
+            detail: `${english ? "City" : "Stadt"}${nearby}`,
           })),
           ...data.cinemas.map((cinema) => ({
             href: listingPath("cinema", cinema.slug, null, cinema.id),
             icon: Building2,
             name: cinema.name,
-            detail: `Kino${nearby} · ${cinema.city.name}`,
+            detail: `${english ? "Cinema" : "Kino"}${nearby} · ${cinema.city.name}`,
           })),
         ];
   const active = items[index] ? index : 0;
@@ -151,8 +154,16 @@ export function CommandSearch({
                 ?.scrollIntoView({ block: "nearest" });
             }
           }}
-          placeholder="Stadt, Kino oder Film suchen…"
-          aria-label="Stadt, Kino oder Film suchen"
+          placeholder={
+            english
+              ? "Search for a city, cinema or film…"
+              : "Stadt, Kino oder Film suchen…"
+          }
+          aria-label={
+            english
+              ? "Search for a city, cinema or film"
+              : "Stadt, Kino oder Film suchen"
+          }
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={visible}
@@ -169,7 +180,7 @@ export function CommandSearch({
           <div
             id={id}
             role="listbox"
-            aria-label="Suchergebnisse"
+            aria-label={english ? "Search results" : "Suchergebnisse"}
             className="max-h-72 overflow-y-auto border-t"
           >
             {items.map(({ href, icon: Icon, name, detail }, i) => (
@@ -201,10 +212,16 @@ export function CommandSearch({
               className="text-muted-foreground px-3 py-4 text-sm"
             >
               {pending || isFetching
-                ? "Suche läuft…"
+                ? english
+                  ? "Searching…"
+                  : "Suche läuft…"
                 : isError
-                  ? "Die Suche konnte nicht geladen werden. Bitte versuche es erneut."
-                  : "Keine Ergebnisse gefunden."}
+                  ? english
+                    ? "Search could not be loaded. Please try again."
+                    : "Die Suche konnte nicht geladen werden. Bitte versuche es erneut."
+                  : english
+                    ? "No results found."
+                    : "Keine Ergebnisse gefunden."}
             </p>
           )}
         </>
@@ -223,13 +240,15 @@ export function CommandSearch({
         ref={triggerRef}
         type="button"
         onClick={() => changeOpen(true)}
-        aria-label="Suche öffnen"
+        aria-label={english ? "Open search" : "Suche öffnen"}
         aria-haspopup="dialog"
         aria-expanded={open}
         className="border-input bg-background/60 text-muted-foreground hover:bg-accent hover:text-accent-foreground inline-flex h-10 w-10 items-center justify-center gap-2 rounded-lg border text-sm shadow-sm sm:h-9 sm:w-full sm:max-w-64 sm:px-3"
       >
         <Search aria-hidden className="size-4" />
-        <span className="hidden flex-1 text-left sm:inline">Suchen…</span>
+        <span className="hidden flex-1 text-left sm:inline">
+          {english ? "Search…" : "Suchen…"}
+        </span>
         <kbd className="bg-muted hidden rounded border px-1.5 text-xs sm:inline-flex">
           ⌘K
         </kbd>
@@ -246,7 +265,9 @@ export function CommandSearch({
           }}
           className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg [&>button:last-child]:hidden"
         >
-          <DialogTitle className="sr-only">Suche</DialogTitle>
+          <DialogTitle className="sr-only">
+            {english ? "Search" : "Suche"}
+          </DialogTitle>
           {content}
         </DialogContent>
       </Dialog>

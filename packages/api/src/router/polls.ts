@@ -3,12 +3,14 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import type { Prisma } from "@waslaeuftin/db";
+import { programmeTitle } from "@waslaeuftin/api/internal/publicProgramme";
 import {
   createTRPCRouter,
   publicProcedure,
 } from "@waslaeuftin/api/internal/trpc";
 import {
   categorizeShowingTags,
+  getScheduleTimeZone,
   normalizeMovieTitle,
   screeningTickets,
 } from "@waslaeuftin/core";
@@ -46,7 +48,9 @@ async function screenings(db: Prisma.TransactionClient, showingIds: number[]) {
           tmdbMetadata: { select: { runtime: true, genres: true } },
         },
       },
-      cinema: { select: { name: true, city: { select: { name: true } } } },
+      cinema: {
+        select: { country: true, name: true, city: { select: { name: true } } },
+      },
     },
     orderBy: { dateTime: "asc" },
   });
@@ -66,7 +70,8 @@ async function screenings(db: Prisma.TransactionClient, showingIds: number[]) {
     return {
       id: s.id,
       dateTime: s.dateTime,
-      movie: s.movie.name,
+      timeZone: getScheduleTimeZone(s.cinema.country),
+      movie: programmeTitle(s.cinema.country, s.rawMovieName, s.movie.name),
       movieId: s.movieId,
       cinemaId: s.cinemaId,
       tmdbId: s.movie.tmdbMovieId,

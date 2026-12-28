@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import type { CinemaFilterOption } from "@waslaeuftin/core";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 type CinemaFilterBarProps = {
   options: CinemaFilterOption[];
@@ -18,6 +19,7 @@ export const CinemaFilterBar = ({
   onToggle,
   onClear,
 }: CinemaFilterBarProps) => {
+  const english = useEnglish();
   const isActive = selectedIds.length > 0;
   const [expanded, setExpanded] = useState(false);
   const optionsId = useId();
@@ -34,7 +36,7 @@ export const CinemaFilterBar = ({
       className="flex flex-wrap items-center gap-1.5 sm:gap-2"
     >
       <span className="text-muted-foreground mr-1 text-xs font-medium">
-        Nach Kino filtern
+        {english ? "Filter by cinema" : "Nach Kino filtern"}
       </span>
       {visibleOptions.map((cinema) => {
         const isSelected = selectedIds.includes(cinema.id);
@@ -63,7 +65,13 @@ export const CinemaFilterBar = ({
           aria-controls={optionsId}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none"
         >
-          {expanded ? "Weniger Kinos anzeigen" : "Alle Kinos anzeigen"}
+          {english
+            ? expanded
+              ? "Show fewer cinemas"
+              : "Show all cinemas"
+            : expanded
+              ? "Weniger Kinos anzeigen"
+              : "Alle Kinos anzeigen"}
           <ChevronDown
             className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`}
             aria-hidden="true"
@@ -76,7 +84,7 @@ export const CinemaFilterBar = ({
           onClick={onClear}
           className="border-border/80 text-muted-foreground hover:border-primary/50 hover:text-foreground focus-visible:ring-ring rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none sm:px-3 sm:py-1 sm:text-xs"
         >
-          Kinoauswahl zurücksetzen
+          {english ? "Reset cinema selection" : "Kinoauswahl zurücksetzen"}
         </button>
       )}
     </div>

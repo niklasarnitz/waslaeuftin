@@ -103,6 +103,16 @@ const plainText = (value: unknown, limit: number) =>
         .slice(0, limit) || undefined
     : undefined;
 
+export function programmeTitle(
+  country: Countries,
+  raw: string,
+  canonical: string,
+) {
+  return country === "UNITED_KINGDOM"
+    ? (plainText(raw, 500) ?? canonical)
+    : canonical;
+}
+
 const mediaUrl = (value: unknown) => {
   if (typeof value !== "string" || value.length > 2048 || !URL.canParse(value))
     return;
@@ -118,8 +128,8 @@ const mediaUrl = (value: unknown) => {
     return url.href;
 };
 
-// Only read one listed slot per unmatched film. Keep the private payload out
-// of the programme query, and never present provider data as a TMDB match.
+// Read one slot per film and venue. Certificates and translations can differ
+// even when two markets share one canonical movie ID.
 export const providerFilmDetails = async (
   db: typeof prismaDb,
   ids: number[],
@@ -127,13 +137,13 @@ export const providerFilmDetails = async (
   const rows = ids.length
     ? await db.$queryRaw<
         {
-          movieId: number;
+          id: number;
           rawMovieName: string;
           fallback: Record<string, unknown> | null;
           runtime: unknown;
         }[]
       >`
-    SELECT "movieId", "rawMovieName", "sourceMetadata" #> '{movie,fallback}' AS fallback,
+    SELECT id, "rawMovieName", "sourceMetadata" #> '{movie,fallback}' AS fallback,
            "sourceEvidence" -> 'runtimeMinutes' AS runtime
     FROM "Showing" WHERE id = ANY(${ids}::int[]) AND "isListed"
   `
@@ -141,8 +151,8 @@ export const providerFilmDetails = async (
   return new Map(
     rows
       .filter((row) => !classifySneakTitle(row.rawMovieName).isUnannounced)
-      .map(({ movieId, fallback, runtime }) => [
-        movieId,
+      .map(({ id, fallback, runtime }) => [
+        id,
         {
           overview: plainText(fallback?.overview, 3000),
           genres: plainText(fallback?.genres, 160),
@@ -167,17 +177,34 @@ export const groupProgramme = async <
   cinemas: C[],
 ) => {
   const grouped = cinemas.map(groupCinemaShowings);
-  const unmatched = grouped.flatMap((cinema) =>
-    cinema.movies.filter((movie) => !movie.tmdbMetadata),
+  const localListings = grouped.flatMap((cinema) =>
+    cinema.movies.filter(
+      (movie) => !movie.tmdbMetadata || cinema.country === "UNITED_KINGDOM",
+    ),
   );
   const details = await providerFilmDetails(
     db,
-    unmatched.flatMap((movie) =>
+    localListings.flatMap((movie) =>
       movie.showings.slice(0, 1).map((slot) => slot.id),
     ),
   );
-  for (const movie of unmatched) {
-    const fallback = details.get(movie.movieId);
+  for (const movie of localListings) {
+    const first = movie.showings[0];
+    if (!first) continue;
+    const fallback = details.get(first.id);
+    if (movie.tmdbMetadata) {
+      // Keep identity and credits. Never label German FSK or copy as British.
+      movie.tmdbMetadata = {
+        ...movie.tmdbMetadata,
+        title: movie.name,
+        overview: fallback?.overview ?? null,
+        genres: fallback?.genres ?? null,
+        certification: fallback?.certification ?? null,
+        tagline: null,
+        trailerUrl: fallback?.trailerUrl ?? null,
+        releaseDate: null,
+      };
+    }
     if (!fallback) continue;
     movie.providerMetadata = fallback;
     movie.coverUrl ??= fallback.posterUrl ?? null;
@@ -208,6 +235,7 @@ const groupCinemaShowings = <
       const { id, ...details } = movie;
       movies.set(id, {
         ...details,
+        name: programmeTitle(cinema.country, slot.rawMovieName, details.name),
         tmdbMetadata: publicMetadata(movie.tmdbMetadata),
         movieId: id,
         showings: [slot],

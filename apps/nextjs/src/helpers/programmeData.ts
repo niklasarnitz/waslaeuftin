@@ -6,46 +6,79 @@ import {
   getScheduleDayShowingFilter,
   withScheduleTimeZone,
 } from "@waslaeuftin/api/internal/scheduleDay";
-import { createScheduleDate, parseScheduleDate } from "@waslaeuftin/core/date";
+import { normalizeMovieTitle } from "@waslaeuftin/core";
+import {
+  createScheduleDate,
+  getScheduleTimeZone,
+  parseScheduleDate,
+} from "@waslaeuftin/core/date";
 import { db } from "@waslaeuftin/db/client";
-import { buildHighlights } from "@waslaeuftin/helpers/programme";
+import {
+  buildHighlights,
+  parseProgrammeDate,
+} from "@waslaeuftin/helpers/programme";
 import { api } from "@waslaeuftin/trpc/server";
 
 // Primitive keys share one request's data across metadata and page.
 export const cityProgramme = cache(
-  (slug: string, date?: string, movieId?: number) =>
-    api.cities.getCityMoviesAndShowingsBySlug({
+  async (slug: string, date?: string, movieId?: number) => {
+    const city = await db.city.findUnique({
+      where: { slug },
+      select: { country: true },
+    });
+    return api.cities.getCityMoviesAndShowingsBySlug({
       slug,
       movieId,
-      date: parseScheduleDate(date) ?? createScheduleDate(),
-    }),
+      date:
+        parseProgrammeDate(date) ??
+        createScheduleDate(
+          0,
+          new Date(),
+          getScheduleTimeZone(city?.country ?? "GERMANY"),
+        ),
+    });
+  },
 );
 export const cinemaProgramme = cache(
-  (cinemaId: number, slug: string, date?: string) =>
-    api.cinemas.getCinemaBySlug({
+  async (cinemaId: number, slug: string, date?: string) => {
+    const cinema = await db.cinema.findUnique({
+      where: { id: cinemaId },
+      select: { country: true },
+    });
+    return api.cinemas.getCinemaBySlug({
       cinemaId,
       cinemaSlug: slug,
-      date: parseScheduleDate(date) ?? createScheduleDate(),
-    }),
+      date:
+        parseProgrammeDate(date) ??
+        createScheduleDate(
+          0,
+          new Date(),
+          getScheduleTimeZone(cinema?.country ?? "GERMANY"),
+        ),
+    });
+  },
 );
 // Cache only the twelve displayed slots, never the full eight-day schedule.
 const highlightsByCity = new Map<
-  number,
+  string,
   { version: number; expires: number; data: ReturnType<typeof buildHighlights> }
 >();
 export async function cityHighlights(
   cityId: number,
   cinemas: { lastFetchedAt: Date | null }[],
+  country = "GERMANY",
 ) {
   const now = new Date();
+  const timeZone = getScheduleTimeZone(country);
+  const key = `${cityId}:${timeZone}`;
   const version = Math.max(
     0,
     ...cinemas.map((cinema) => cinema.lastFetchedAt?.getTime() ?? 0),
   );
-  const cached = highlightsByCity.get(cityId);
+  const cached = highlightsByCity.get(key);
   if (cached && cached.version === version && cached.expires > now.getTime())
     return cached.data;
-  const tomorrow = moment(now).tz("Europe/Berlin").add(1, "day").startOf("day");
+  const tomorrow = moment(now).tz(timeZone).add(1, "day").startOf("day");
   const showings = await db.showing.findMany({
     where: {
       isListed: true,
@@ -64,14 +97,28 @@ export async function cityHighlights(
       cinema: { select: { id: true, name: true, slug: true, country: true } },
     },
   });
-  const data = buildHighlights(showings, now);
+  const data = buildHighlights(
+    showings.map((showing) => ({
+      ...showing,
+      movie:
+        country === "UNITED_KINGDOM"
+          ? {
+              ...showing.movie,
+              name:
+                normalizeMovieTitle(showing.rawMovieName).normalizedTitle ||
+                showing.movie.name,
+            }
+          : showing.movie,
+    })),
+    now,
+  );
   // Never carry a count past the first showtime or a local day boundary.
   const expires = Math.min(
     now.getTime() + 60000,
     tomorrow.valueOf(),
     showings[0]?.dateTime.getTime() ?? Infinity,
   );
-  highlightsByCity.set(cityId, { version, expires, data });
+  highlightsByCity.set(key, { version, expires, data });
   return data;
 }
 

@@ -197,6 +197,7 @@ const parseAuditorium = (labels: string[]): string | null => {
 export function categorizeShowingTags(
   titleTags: string[] = [],
   additionalData?: string[] | null,
+  english = false,
 ): CategorizedShowingTags {
   const parts = additionalData ?? [];
 
@@ -212,7 +213,12 @@ export function categorizeShowingTags(
     for (const rule of PROMINENT_RULES) {
       if (matchesRule(rule, trimmed)) {
         matchedProminent = true;
-        matchedRules.set(rule.id, rule);
+        matchedRules.set(
+          rule.id,
+          english && rule.id === "english"
+            ? { ...rule, label: "English" }
+            : rule,
+        );
       }
     }
 

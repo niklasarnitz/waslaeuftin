@@ -7,7 +7,9 @@ import type { RawResponse } from "@waslaeuftin/cinema-providers/internal/fetchTe
 import type { CinemaxxVueFilm } from "@waslaeuftin/cinema-providers/internal/providers/cinemaxx-vue/getCinemaxxVueMovies";
 import {
   createCinemaxxVueClient,
+  createMyVueClient,
   parseCinemaxxVueFilms,
+  parseMyVueFilms,
 } from "@waslaeuftin/cinema-providers/internal/providers/cinemaxx-vue/getCinemaxxVueMovies";
 
 const fixture = (): CinemaxxVueFilm[] => [
@@ -393,5 +395,353 @@ test("rejects blank API titles and film pages without a semantic title", async (
       return response(films);
     });
     await expect(client.getMovies(1490, 1931)).rejects.toThrow("missing title");
+  }
+});
+
+// Reduced from the UK guest API shape for Accrington (10051).
+const ukFixture = (): CinemaxxVueFilm[] => [
+  {
+    filmId: "HO00020262",
+    filmTitle: "Avengers: Doomsday",
+    originalTitle: "Avengers: Doomsday",
+    filmUrl: "https://www.myvue.com/film/avengers-doomsday",
+    filmAttributes: [{ name: "3D" }],
+    director: "Anthony Russo, Joe Russo",
+    runningTime: 151,
+    releaseDate: "2026-12-18T00:00:00",
+    certificate: { name: "12a" },
+    synopsisShort: "<p>Heroes &amp; villains</p>",
+    showingGroups: [
+      {
+        sessions: [
+          {
+            sessionId: "142208",
+            bookingUrl: "/book-tickets/summary/10051/HO00020262/142208",
+            showTimeWithTimeZone: "2026-12-28T20:30:00+00:00",
+            endTime: "2026-12-28T23:25:00",
+            formattedPrice: "£4.99",
+            isPriceVisible: true,
+            isSoldOut: false,
+            isBookingAvailable: true,
+            attributes: [{ name: "English" }, { name: "3D" }],
+            screenName: "Screen 3",
+          },
+        ],
+      },
+    ],
+  },
+];
+
+test("MyVue maps UK movies, session IDs, booking metadata and coverage independently", () => {
+  const catalog = parseMyVueFilms(42, 10051, ukFixture());
+  expect(catalog).toMatchObject({
+    provider: "MyVue",
+    fetchedCinemaIds: [42],
+    cinemaSourceKeys: { 42: "10051" },
+    completeCinemaPrograms: [{ cinemaId: 42 }],
+  });
+  expect(catalog.movies).toHaveLength(1);
+  expect(catalog.movies[0]).toMatchObject({
+    cinemaId: 42,
+    provider: "MyVue",
+    providerFilmId: "HO00020262",
+    name: "Avengers: Doomsday",
+    evidence: {
+      originalTitle: "Avengers: Doomsday",
+      director: "Anthony Russo, Joe Russo",
+      runtimeMinutes: 151,
+      catalogReleaseDate: "2026-12-18",
+    },
+    sourceMetadata: {
+      fallback: { overview: "Heroes & villains", certification: "12a" },
+    },
+  });
+  expect(catalog.showings).toHaveLength(1);
+  expect(catalog.showings[0]).toMatchObject({
+    cinemaId: 42,
+    provider: "MyVue",
+    providerFilmId: "HO00020262",
+    providerSessionId: "142208",
+    dateTime: new Date("2026-12-28T20:30:00Z"),
+    bookingUrl:
+      "https://www.myvue.com/book-tickets/summary/10051/HO00020262/142208",
+    showingAdditionalData: ["Screen 3", "English", "3D", "Online buchbar"],
+    sourceMetadata: {
+      booking: {
+        price: "£4.99",
+        soldOut: false,
+        bookable: true,
+        endsAt: "2026-12-28T23:25:00Z",
+      },
+    },
+  });
+  expect(catalog.showings[0]?.evidence).toEqual(catalog.movies[0]?.evidence);
+  expect(parseMyVueFilms(42, 10051, []).showings).toEqual([]);
+});
+
+test("MyVue start offsets must match London, including both autumn occurrences", () => {
+  const films = ukFixture();
+  const session = films[0]!.showingGroups[0]!.sessions[0]!;
+  for (const [time, instant] of [
+    ["2026-07-06T20:00:00+01:00", "2026-07-06T19:00:00Z"],
+    ["2026-12-28T20:30:00Z", "2026-12-28T20:30:00Z"],
+    ["2026-03-29T00:30:00+00:00", "2026-03-29T00:30:00Z"],
+    ["2026-03-29T02:30:00+01:00", "2026-03-29T01:30:00Z"],
+    ["2026-10-25T01:30:00+01:00", "2026-10-25T00:30:00Z"],
+    ["2026-10-25T01:30:00+00:00", "2026-10-25T01:30:00Z"],
+  ] as const) {
+    session.showTimeWithTimeZone = time;
+    expect(parseMyVueFilms(42, 10051, films).showings[0]?.dateTime).toEqual(
+      new Date(instant),
+    );
+  }
+  for (const time of [
+    "2026-07-06T20:00:00+00:00",
+    "2026-12-28T20:30:00+01:00",
+    "2026-03-29T01:30:00+00:00",
+    "2026-03-29T01:30:00+01:00",
+    "2026-10-25T02:30:00+01:00",
+    "2026-12-28T20:30:00",
+    "2026-02-30T20:30:00+00:00",
+  ]) {
+    session.showTimeWithTimeZone = time;
+    expect(() => parseMyVueFilms(42, 10051, films)).toThrow(
+      "invalid zoned time",
+    );
+  }
+});
+
+test("MyVue optional end times use London and omit invalid, ambiguous or earlier values", () => {
+  const films = ukFixture();
+  const session = films[0]!.showingGroups[0]!.sessions[0]!;
+  session.showTimeWithTimeZone = "2026-03-29T00:30:00+00:00";
+  session.endTime = "2026-03-29T03:00:00";
+  expect(
+    parseMyVueFilms(42, 10051, films).showings[0]?.sourceMetadata?.booking,
+  ).toEqual({
+    price: "£4.99",
+    soldOut: false,
+    bookable: true,
+    endsAt: "2026-03-29T03:00:00+01:00",
+  });
+  for (const endTime of [
+    "2026-03-29T01:30:00",
+    "2026-10-25T01:30:00",
+    "2026-02-30T23:00:00",
+    "2026-03-29T00:30:00",
+    "2026-03-28T23:30:00",
+    "2026-03-29T03:00:00+01:00",
+    "invalid",
+  ]) {
+    session.endTime = endTime;
+    expect(
+      parseMyVueFilms(42, 10051, films).showings[0]?.sourceMetadata?.booking,
+    ).toEqual({ price: "£4.99", soldOut: false, bookable: true });
+  }
+});
+
+test("MyVue rejects cross-origin, wrong venue/film/session and non-UK booking URLs", () => {
+  const films = ukFixture();
+  const session = films[0]!.showingGroups[0]!.sessions[0]!;
+  for (const bookingUrl of [
+    "https://www.cinemaxx.de/book-tickets/summary/10051/HO00020262/142208",
+    "https://www.myvue.com.evil.test/book-tickets/summary/10051/HO00020262/142208",
+    "https://user:pass@www.myvue.com/book-tickets/summary/10051/HO00020262/142208",
+    "/buchtickets/zusammenfassung/10051/HO00020262/142208",
+    "/book-tickets/summary/10052/HO00020262/142208",
+    "/book-tickets/summary/10051/HO00020263/142208",
+    "/book-tickets/summary/10051/HO00020262/142209",
+    "/book-tickets/summary/10051//142208",
+    "/book-tickets/summary/10051/HO00020262/142208/extra",
+  ]) {
+    session.bookingUrl = bookingUrl;
+    expect(() => parseMyVueFilms(42, 10051, films)).toThrow("wrong cinema");
+  }
+  session.sessionId = " ";
+  expect(() => parseMyVueFilms(42, 10051, films)).toThrow("missing session");
+});
+
+test("MyVue retains simultaneous distinct sessions, deduplicates exact copies and rejects conflicts", () => {
+  const films = ukFixture();
+  const group = films[0]!.showingGroups[0]!;
+  const first = group.sessions[0]!;
+  group.sessions.push({ ...first });
+  group.sessions.push({
+    ...first,
+    sessionId: "142209",
+    screenName: "Screen 2",
+    bookingUrl: "/book-tickets/summary/10051/HO00020262/142209",
+  });
+  expect(
+    parseMyVueFilms(42, 10051, films).showings.map(
+      (showing) => showing.providerSessionId,
+    ),
+  ).toEqual(["142208", "142209"]);
+  group.sessions.push({ ...first, screenName: "Conflicting screen" });
+  expect(() => parseMyVueFilms(42, 10051, films)).toThrow(
+    "conflicting session",
+  );
+});
+
+test("MyVue guest cookies are scoped to the client and never shared with Germany or discovery", async () => {
+  const auths = new Map<string, number>();
+  const requests = new Map<string, number>();
+  const request = async (
+    url: string,
+    headers: Record<string, string>,
+    method?: string,
+  ) => {
+    const { origin, pathname } = new URL(url);
+    if (pathname.endsWith("/auth/token")) {
+      expect(method).toBe("POST");
+      expect(headers.Cookie).toBeUndefined();
+      const count = (auths.get(origin) ?? 0) + 1;
+      auths.set(origin, count);
+      return {
+        ...response({}),
+        cookies: [`guest=${origin}-${count}; HttpOnly; Path=/`],
+      };
+    }
+    if (pathname.endsWith("/showings/cinemas")) {
+      expect(headers.Cookie).toBeUndefined();
+      return response([
+        {
+          cinemas: [
+            {
+              cinemaId: "10051",
+              cinemaName: "Accrington",
+              fullName: "Accrington - The Viaduct",
+            },
+          ],
+        },
+      ]);
+    }
+    expect(headers.Cookie).toBe(`guest=${origin}-${auths.get(origin)}`);
+    const count = (requests.get(origin) ?? 0) + 1;
+    requests.set(origin, count);
+    const films = origin === "https://www.myvue.com" ? ukFixture() : fixture();
+    films[0]!.filmTitle = `Refresh ${count}`;
+    return response(films);
+  };
+  const uk = createMyVueClient(request);
+  const de = createCinemaxxVueClient(request);
+  expect(await uk.getCinemas()).toEqual([
+    {
+      cinemaId: "10051",
+      cinemaName: "Accrington",
+      fullName: "Accrington - The Viaduct",
+    },
+  ]);
+  const catalogs = await Promise.all([
+    uk.getMovies(42, 10051),
+    uk.getMovies(43, 10051),
+    de.getMovies(1490, 1931),
+  ]);
+  expect(catalogs.map((catalog) => catalog.provider)).toEqual([
+    "MyVue",
+    "MyVue",
+    "CinemaxxVue",
+  ]);
+  expect((await uk.getMovies(42, 10051)).movies[0]?.name).toBe("Refresh 3");
+  expect(auths.get("https://www.myvue.com")).toBe(1);
+  expect(auths.get("https://www.cinemaxx.de")).toBe(1);
+  await createMyVueClient(request).getMovies(42, 10051);
+  expect(auths.get("https://www.myvue.com")).toBe(2);
+});
+
+test("MyVue retries expired guest authentication only once and rejects malformed responses", async () => {
+  for (const alwaysUnauthorized of [false, true]) {
+    let auths = 0;
+    let attempts = 0;
+    const client = createMyVueClient(async (url) => {
+      if (url.endsWith("/auth/token"))
+        return { ...response({}), cookies: [`guest=${++auths}`] };
+      attempts++;
+      return alwaysUnauthorized || attempts === 1
+        ? { status: 401, body: "" }
+        : response(ukFixture());
+    });
+    if (alwaysUnauthorized)
+      await expect(client.getMovies(42, 10051)).rejects.toThrow();
+    else expect((await client.getMovies(42, 10051)).showings).toHaveLength(1);
+    expect(auths).toBe(2);
+    expect(attempts).toBe(2);
+  }
+  for (const body of [
+    "invalid",
+    JSON.stringify({ result: null }),
+    JSON.stringify({ result: {} }),
+  ]) {
+    const client = createMyVueClient(async (url) =>
+      url.endsWith("/auth/token")
+        ? { ...response({}), cookies: ["guest=test"] }
+        : { status: 200, body },
+    );
+    await expect(client.getMovies(42, 10051)).rejects.toThrow();
+  }
+});
+
+test("MyVue recovers missing guest titles using the UK page suffix and never fetches external pages", async () => {
+  for (const title of [
+    "  Avengers Doomsday | Vue Cinema Times &amp; Book Tickets | Vue  ",
+    "Avengers Doomsday | Vue",
+  ]) {
+    let pages = 0;
+    const client = createMyVueClient(async (url, headers) => {
+      expect(new URL(url).origin).toBe("https://www.myvue.com");
+      if (url.endsWith("/auth/token"))
+        return { ...response({}), cookies: ["guest=test"] };
+      if (url.includes("/film/")) {
+        expect(headers.Cookie).toBeUndefined();
+        pages++;
+        return { status: 200, body: `<title>${title}</title>` };
+      }
+      const films = ukFixture();
+      films[0]!.filmTitle = "";
+      films[0]!.originalTitle = " ";
+      return response([...films, ...structuredClone(films)]);
+    });
+    const catalog = await client.getMovies(42, 10051);
+    expect(catalog.movies[0]?.name).toBe("Avengers Doomsday");
+    expect(catalog.showings[0]?.movieName).toBe("Avengers Doomsday");
+    expect(pages).toBe(1);
+  }
+  for (const filmUrl of [
+    "https://www.cinemaxx.de/film/test",
+    "https://evil.test/film/test",
+    "https://user:pass@www.myvue.com/film/test",
+    "/cinema/accrington",
+  ]) {
+    const client = createMyVueClient(async (url) => {
+      if (url.endsWith("/auth/token"))
+        return { ...response({}), cookies: ["guest=test"] };
+      expect(url).toContain("/showings/cinemas/10051/films");
+      const films = ukFixture();
+      Object.assign(films[0]!, { filmTitle: "", originalTitle: "", filmUrl });
+      return response(films);
+    });
+    await expect(client.getMovies(42, 10051)).rejects.toThrow("missing title");
+  }
+});
+
+test("MyVue rejects brand-only guest page titles", async () => {
+  for (const title of [
+    "",
+    "Vue",
+    "MyVue",
+    "| Vue",
+    "Vue Cinema Times &amp; Book Tickets | Vue",
+    " | Vue Cinema Times &amp; Book Tickets | Vue",
+  ]) {
+    const client = createMyVueClient(async (url) => {
+      if (url.endsWith("/auth/token"))
+        return { ...response({}), cookies: ["guest=test"] };
+      if (url.includes("/film/"))
+        return { status: 200, body: `<title>${title}</title>` };
+      const films = ukFixture();
+      Object.assign(films[0]!, { filmTitle: "", originalTitle: "" });
+      return response(films);
+    });
+    await expect(client.getMovies(42, 10051)).rejects.toThrow("missing title");
   }
 });

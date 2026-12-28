@@ -9,6 +9,7 @@ export interface SearchBarEvent {
 
 export interface SearchOptions {
   placeholder?: string;
+  cancelButtonText?: string;
   /** Activate the search field as soon as the screen appears. */
   autoFocus?: boolean;
   onCancelButtonPress?: (e: SearchBarEvent) => void;

@@ -5,8 +5,10 @@ import * as React from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { DayPicker, getDefaultClassNames } from "react-day-picker";
 import { de } from "react-day-picker/locale/de";
+import { enGB } from "react-day-picker/locale/en-GB";
 
 import { Button, buttonVariants } from "@waslaeuftin/components/ui/button";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { cn } from "@waslaeuftin/lib/utils";
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>;
@@ -19,10 +21,11 @@ function Calendar({
   ...props
 }: CalendarProps) {
   const defaultClassNames = getDefaultClassNames();
+  const english = useEnglish();
 
   return (
     <DayPicker
-      locale={de}
+      locale={english ? enGB : de}
       showOutsideDays={showOutsideDays}
       className={cn("bg-background p-3", className)}
       classNames={{

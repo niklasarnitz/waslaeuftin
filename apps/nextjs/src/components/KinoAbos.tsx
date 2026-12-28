@@ -7,32 +7,42 @@ import { Bell, ChevronRight, Trash2 } from "lucide-react";
 
 import type { SavedSearch } from "@waslaeuftin/hooks/useSavedSearches";
 import { AccountSyncContext } from "@waslaeuftin/components/AccountSync";
-import { SCHEDULE_TIME_ZONE, scheduleDateKey } from "@waslaeuftin/core/date";
+import { scheduleDateKey } from "@waslaeuftin/core/date";
+import { syncAlerts } from "@waslaeuftin/helpers/browserPush";
+import { searchTagLabel } from "@waslaeuftin/helpers/savedSearch";
 import { movieWeekPath } from "@waslaeuftin/helpers/seo";
 import {
   currentSearches,
   loadMatches,
   saveSearches,
-  syncAlerts,
   useSavedSearches,
 } from "@waslaeuftin/hooks/useSavedSearches";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
-const date = new Intl.DateTimeFormat("de-DE", {
-  weekday: "short",
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: SCHEDULE_TIME_ZONE,
-});
+const date = (english: boolean, timeZone: string) =>
+  new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  });
 const frequencies = {
   off: "Push aus",
   instant: "Alle 10 Min. · 8–22 Uhr",
   daily: "Neue Termine täglich ab 8 Uhr",
   weekly: "Wochenprogramm montags ab 8 Uhr",
 };
+const englishFrequencies: typeof frequencies = {
+  off: "Push off",
+  instant: "Every 10 min · 08:00–22:00",
+  daily: "New showtimes daily from 08:00",
+  weekly: "Weekly programme on Mondays from 08:00",
+};
 
 function Results({ search }: { search: SavedSearch }) {
+  const english = useEnglish();
   const [limit, setLimit] = useState(3);
   const [error, setError] = useState(false);
   const query = useQuery({
@@ -41,13 +51,14 @@ function Results({ search }: { search: SavedSearch }) {
     refetchInterval: 300000,
     retry: 1,
   });
-  if (query.isPending) return <p role="status">Suche läuft…</p>;
+  if (query.isPending)
+    return <p role="status">{english ? "Searching…" : "Suche läuft…"}</p>;
   if (query.isError)
     return (
       <p role="alert">
-        Suche fehlgeschlagen.{" "}
+        {english ? "Search failed." : "Suche fehlgeschlagen."}{" "}
         <button className="underline" onClick={() => void query.refetch()}>
-          Erneut versuchen
+          {english ? "Try again" : "Erneut versuchen"}
         </button>
       </p>
     );
@@ -58,15 +69,24 @@ function Results({ search }: { search: SavedSearch }) {
   if (!matches.length)
     return (
       <p className="text-muted-foreground">
-        Keine passenden Termine in den nächsten 7 Tagen.
+        {english
+          ? "No matching showtimes in the next 7 days."
+          : "Keine passenden Termine in den nächsten 7 Tagen."}
       </p>
     );
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-semibold" role="status">
-          {matches.length} {matches.length === 1 ? "Termin" : "Termine"}
-          {fresh.length > 0 && ` · ${fresh.length} neu`}
+          {matches.length}{" "}
+          {english
+            ? matches.length === 1
+              ? "showtime"
+              : "showtimes"
+            : matches.length === 1
+              ? "Termin"
+              : "Termine"}
+          {fresh.length > 0 && ` · ${fresh.length} ${english ? "new" : "neu"}`}
         </span>
         {fresh.length > 0 && (
           <button
@@ -85,11 +105,17 @@ function Results({ search }: { search: SavedSearch }) {
               }
             }}
           >
-            Als gesehen markieren
+            {english ? "Mark as seen" : "Als gesehen markieren"}
           </button>
         )}
       </div>
-      {error && <p role="alert">Browserspeicher nicht verfügbar.</p>}
+      {error && (
+        <p role="alert">
+          {english
+            ? "Browser storage unavailable."
+            : "Browserspeicher nicht verfügbar."}
+        </p>
+      )}
       <ul className="divide-y">
         {ordered.slice(0, limit).map((match) => (
           <li key={match.id}>
@@ -99,18 +125,21 @@ function Results({ search }: { search: SavedSearch }) {
               href={movieWeekPath(
                 match.movieId,
                 [match.slug],
-                scheduleDateKey(match.dateTime),
+                scheduleDateKey(match.dateTime, match.timeZone),
               )}
             >
               <span className="min-w-0 wrap-anywhere">
                 <strong>{match.name}</strong>
                 {!seen.has(match.id) && (
                   <span className="bg-primary/10 text-primary ml-2 rounded-md px-1.5 py-0.5 text-xs font-semibold">
-                    Neu
+                    {english ? "New" : "Neu"}
                   </span>
                 )}
                 <span className="text-muted-foreground block text-xs">
-                  {date.format(new Date(match.dateTime))} · {match.cinema}
+                  {date(english, match.timeZone).format(
+                    new Date(match.dateTime),
+                  )}{" "}
+                  · {match.cinema}
                 </span>
               </span>
               <ChevronRight className="size-4 shrink-0" aria-hidden />
@@ -123,7 +152,7 @@ function Results({ search }: { search: SavedSearch }) {
           className="text-primary min-h-9 text-xs font-semibold hover:underline"
           onClick={() => setLimit(limit + 20)}
         >
-          Weitere Termine anzeigen
+          {english ? "Show more showtimes" : "Weitere Termine anzeigen"}
         </button>
       )}
     </div>
@@ -131,6 +160,7 @@ function Results({ search }: { search: SavedSearch }) {
 }
 
 export function KinoAbos() {
+  const english = useEnglish();
   const { searchId } = useContext(AccountSyncContext);
   const searches = useSavedSearches();
   const [busy, setBusy] = useState(false);
@@ -189,11 +219,17 @@ export function KinoAbos() {
     } catch (cause) {
       setError(
         cause instanceof Error && cause.message === "too-broad"
-          ? "Zu viele Treffer für Push. Grenze die Suche auf weniger Kinos oder einen Filmtitel ein."
+          ? english
+            ? "Too many results for push notifications. Narrow your search to fewer cinemas or a film title."
+            : "Zu viele Treffer für Push. Grenze die Suche auf weniger Kinos oder einen Filmtitel ein."
           : typeof Notification !== "undefined" &&
               Notification.permission === "denied"
-            ? "Push ist blockiert. Erlaube Mitteilungen in den Browsereinstellungen."
-            : "Änderung fehlgeschlagen. Prüfe Verbindung und Browserspeicher und versuche es erneut.",
+            ? english
+              ? "Push notifications are blocked. Allow notifications in your browser settings."
+              : "Push ist blockiert. Erlaube Mitteilungen in den Browsereinstellungen."
+            : english
+              ? "Could not apply change. Check your connection and browser storage, then try again."
+              : "Änderung fehlgeschlagen. Prüfe Verbindung und Browserspeicher und versuche es erneut.",
       );
     } finally {
       setBusy(false);
@@ -202,27 +238,38 @@ export function KinoAbos() {
   return (
     <section id="kino-abos" className="scroll-mt-24 space-y-3 text-sm">
       <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
-        <Bell aria-hidden className="text-primary size-5" /> Kino-Abos
+        <Bell aria-hidden className="text-primary size-5" />{" "}
+        {english ? "Cinema alerts" : "Kino-Abos"}
         {searches.length > 0 && ` · ${searches.length}`}
       </h2>
       {!searches.length ? (
         <p className="text-muted-foreground">
-          Speichere im{" "}
+          {english ? "Save a search under Filters in the" : "Speichere im"}{" "}
           <Link href="/" className="text-primary font-semibold hover:underline">
-            Programm
+            {english ? "programme" : "Programm"}
           </Link>{" "}
-          unter „Filter“ eine Suche. Hier findest du neue Termine für deine
-          Kinos.
+          {english
+            ? "to find new showtimes for your cinemas here."
+            : "unter „Filter“ eine Suche. Hier findest du neue Termine für deine Kinos."}
         </p>
       ) : (
         <>
           <p className="text-muted-foreground">
-            Nächste 7 Tage · Neue Termine zuerst.{" "}
+            {english
+              ? "Next 7 days · New showtimes first."
+              : "Nächste 7 Tage · Neue Termine zuerst."}{" "}
             {config.data
-              ? "Für Push speichern wir die gewählte Suche 180 Tage auf unserem Server. Mitteilungen kommen über den Push-Dienst deines Browsers."
+              ? english
+                ? "For push notifications, we store your chosen search on our server for 180 days. Notifications are delivered through your browser’s push service."
+                : "Für Push speichern wir die gewählte Suche 180 Tage auf unserem Server. Mitteilungen kommen über den Push-Dienst deines Browsers."
               : config.isError
-                ? "Push-Einstellungen konnten nicht geladen werden."
-                : !config.isPending && "Push ist derzeit nicht verfügbar."}
+                ? english
+                  ? "Could not load push settings."
+                  : "Push-Einstellungen konnten nicht geladen werden."
+                : !config.isPending &&
+                  (english
+                    ? "Push notifications are currently unavailable."
+                    : "Push ist derzeit nicht verfügbar.")}
           </p>
           {error && (
             <p role="alert" className="text-destructive">
@@ -240,16 +287,22 @@ export function KinoAbos() {
                     <h3 className="text-base font-bold">
                       {[
                         s.title,
-                        ...s.selectedTags,
-                        s.timeWindow !== "all" && `ab ${s.timeWindow} Uhr`,
+                        ...s.selectedTags.map((tag) =>
+                          searchTagLabel(tag, english),
+                        ),
+                        s.timeWindow !== "all" &&
+                          (english
+                            ? `from ${s.timeWindow}:00`
+                            : `ab ${s.timeWindow} Uhr`),
                       ]
                         .filter(Boolean)
-                        .join(" · ") || "Alle Vorstellungen"}
+                        .join(" · ") ||
+                        (english ? "All screenings" : "Alle Vorstellungen")}
                     </h3>
                     {s.cinemas.length > 2 ? (
                       <details className="text-muted-foreground text-xs">
                         <summary className="cursor-pointer py-1">
-                          {s.cinemas.length} Kinos
+                          {s.cinemas.length} {english ? "cinemas" : "Kinos"}
                         </summary>
                         {s.cinemas.join(" · ")}
                       </details>
@@ -260,7 +313,7 @@ export function KinoAbos() {
                     )}
                   </div>
                   <button
-                    aria-label="Suche löschen"
+                    aria-label={english ? "Delete search" : "Suche löschen"}
                     disabled={busy}
                     onClick={() => setDeleting(s.id)}
                     className="hover:bg-muted grid size-9 shrink-0 place-items-center rounded-lg"
@@ -272,18 +325,22 @@ export function KinoAbos() {
                   <div className="flex flex-wrap items-center gap-3">
                     <span>
                       {searchId
-                        ? "Suche und Abo auf allen verbundenen Geräten beim nächsten Abgleich löschen?"
-                        : "Suche und Abo löschen?"}
+                        ? english
+                          ? "Delete this search and subscription on all connected devices at the next sync?"
+                          : "Suche und Abo auf allen verbundenen Geräten beim nächsten Abgleich löschen?"
+                        : english
+                          ? "Delete search and subscription?"
+                          : "Suche und Abo löschen?"}
                     </span>
                     <button
                       disabled={busy}
                       className="text-destructive min-h-9 font-semibold"
                       onClick={() => update(s, null)}
                     >
-                      Löschen
+                      {english ? "Delete" : "Löschen"}
                     </button>
                     <button disabled={busy} onClick={() => setDeleting("")}>
-                      Abbrechen
+                      {english ? "Cancel" : "Abbrechen"}
                     </button>
                   </div>
                 )}
@@ -291,11 +348,13 @@ export function KinoAbos() {
                 {(config.data || s.frequency !== "off") && (
                   <label className="block space-y-1 border-t pt-3 text-xs font-medium">
                     <span>
-                      Benachrichtigungen
+                      {english ? "Notifications" : "Benachrichtigungen"}
                       {s.frequency !== "off" &&
                         typeof Notification !== "undefined" &&
                         Notification.permission !== "granted" &&
-                        " · im Browser blockiert"}
+                        (english
+                          ? " · blocked in browser"
+                          : " · im Browser blockiert")}
                     </span>
                     <select
                       className="bg-background h-10 w-full min-w-0 rounded-lg border px-2"
@@ -305,7 +364,9 @@ export function KinoAbos() {
                         update(s, e.target.value as SavedSearch["frequency"])
                       }
                     >
-                      {Object.entries(frequencies).map(([value, label]) => (
+                      {Object.entries(
+                        english ? englishFrequencies : frequencies,
+                      ).map(([value, label]) => (
                         <option
                           key={value}
                           value={value}

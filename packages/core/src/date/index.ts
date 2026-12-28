@@ -1,24 +1,38 @@
 export const SCHEDULE_TIME_ZONE = "Europe/Berlin";
 
-export function createScheduleDate(dayOffset = 0, from = new Date()): Date {
-  const { year, month, day } = getZonedParts(from, SCHEDULE_TIME_ZONE);
+export const getScheduleTimeZone = (country: string) =>
+  country === "UNITED_KINGDOM" ? "Europe/London" : SCHEDULE_TIME_ZONE;
 
-  // Use noon UTC as a stable instant that still falls on the intended Berlin
+export function createScheduleDate(
+  dayOffset = 0,
+  from = new Date(),
+  timeZone = SCHEDULE_TIME_ZONE,
+): Date {
+  const { year, month, day } = getZonedParts(from, timeZone);
+
+  // Use noon UTC as a stable instant that still falls on the intended local
   // calendar day, avoiding local-midnight timezone shifts in serialized queries.
   return new Date(Date.UTC(year, month - 1, day + dayOffset, 12));
 }
 
-export function isSameScheduleDay(left: Date, right: Date): boolean {
-  return scheduleDateKey(left) === scheduleDateKey(right);
+export function isSameScheduleDay(
+  left: Date,
+  right: Date,
+  timeZone = SCHEDULE_TIME_ZONE,
+): boolean {
+  return scheduleDateKey(left, timeZone) === scheduleDateKey(right, timeZone);
 }
 
 /**
- * Normalizes a date to a stable instant on its Europe/Berlin calendar day.
+ * Normalizes a date to a stable instant on its cinema-local calendar day.
  * This ensures that queries sent to tRPC on the same day share the exact same Date representation
  * in their query keys, guaranteeing cache hits.
  */
-export function normalizeToStartOfDay(date: Date): Date {
-  return createScheduleDate(0, date);
+export function normalizeToStartOfDay(
+  date: Date,
+  timeZone = SCHEDULE_TIME_ZONE,
+): Date {
+  return createScheduleDate(0, date, timeZone);
 }
 
 const zonedPartsFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -70,6 +84,22 @@ export function parseScheduleDate(value?: string) {
     : undefined;
 }
 
+// Installed links can name a day using the old Berlin-midnight ISO instant.
+export function parseProgrammeDate(value?: string) {
+  const day = parseScheduleDate(value);
+  if (day) return day;
+  if (
+    !value ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+    !parseScheduleDate(value.slice(0, 10))
+  )
+    return undefined;
+  const legacy = new Date(value);
+  return Number.isFinite(legacy.getTime())
+    ? createScheduleDate(0, legacy)
+    : undefined;
+}
+
 /**
  * Hour (0-23) of a showing in its cinema's time zone. Showings are stored as
  * absolute instants; the API adds the cinema's `timeZone` to each one.
@@ -89,7 +119,15 @@ export function formatTime(
   const d = toDate(dateTimeStr);
   if (isNaN(d.getTime())) return "??:??";
   const { hour, minute } = getZonedParts(d, timeZone);
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  // Distinguish the two occurrences of 01:xx on the UK autumn clock change.
+  if (timeZone === "Europe/London" && hour === 1) {
+    if (getHoursInTimeZone(new Date(d.getTime() + 3_600_000), timeZone) === 1)
+      return `${time} BST`;
+    if (getHoursInTimeZone(new Date(d.getTime() - 3_600_000), timeZone) === 1)
+      return `${time} GMT`;
+  }
+  return time;
 }
 
 /**
@@ -99,6 +137,7 @@ export function formatTime(
 export function formatShowingTime(
   dateTimeStr: Date | string,
   timeZone: string = SCHEDULE_TIME_ZONE,
+  english = timeZone === "Europe/London",
 ): string {
   const d = toDate(dateTimeStr);
   if (isNaN(d.getTime())) return "??:??";
@@ -118,6 +157,7 @@ export function formatShowingTime(
 
   const day = String(showing.day).padStart(2, "0");
   const month = String(showing.month).padStart(2, "0");
+  if (english) return `${day}/${month} ${time}`;
   return `${day}.${month}. ${time}`;
 }
 

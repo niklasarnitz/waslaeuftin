@@ -3,6 +3,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import { RECOMMENDATION_SOURCES } from "@waslaeuftin/helpers/accountPreferences";
+import { PREFERENCE_VALUE_KEYS } from "@waslaeuftin/helpers/preferenceStorageKeys";
 import {
   isPreferenceUnsaved,
   readPreference,
@@ -30,7 +31,7 @@ const saveGenres = (genres: string[]) =>
 
 export function useRecommendationPreferences() {
   const [source, setSource] = useStoredPreference(
-    "waslaeuftin_recommendation_source",
+    PREFERENCE_VALUE_KEYS.source,
     RECOMMENDATION_SOURCES,
   );
   const raw = useSyncExternalStore(

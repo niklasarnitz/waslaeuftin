@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 
 import type { ListingMovieCard } from "@waslaeuftin/core";
@@ -6,12 +8,17 @@ import { PinnedCinemaStar } from "@waslaeuftin/components/movie-listing/CinemaSh
 import { NearbyScreenings } from "@waslaeuftin/components/movie-listing/NearbyScreenings";
 import { ShowingTimePill } from "@waslaeuftin/components/movie-listing/ShowingTimePill";
 import { WatchlistButton } from "@waslaeuftin/components/WatchlistButton";
-import { formatDistance, getHoursInTimeZone } from "@waslaeuftin/core";
+import {
+  displayMetadata,
+  formatDistance,
+  getHoursInTimeZone,
+} from "@waslaeuftin/core";
 import {
   listingPath,
   movieLabel,
   movieWeekPath,
 } from "@waslaeuftin/helpers/seo";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 /** One day's screenings by start time, grouped by the cinema's local hour. */
 export const ScreeningTimeline = ({
@@ -27,6 +34,7 @@ export const ScreeningTimeline = ({
   date?: string | null;
   preferences?: ProgrammePreferences;
 }) => {
+  const english = useEnglish();
   const screenings = movies
     .flatMap((movie) =>
       movie.cinemas.flatMap(({ cinema, showings }) =>
@@ -62,18 +70,19 @@ export const ScreeningTimeline = ({
             id={`programm-${hour}-uhr`}
             className="mb-1.5 text-base font-bold tracking-tight"
           >
-            {hour} Uhr
+            {english ? `${String(hour).padStart(2, "0")}:00` : `${hour} Uhr`}
           </h3>
           <ul className="border-border/70 bg-background/85 divide-border/70 divide-y rounded-xl border">
             {group.map(({ movie, cinema, showing }) => {
               const alternative = movie.movieId
                 ? alternatives?.get(movie.movieId)
                 : undefined;
+              const metadata = displayMetadata(movie);
               const meta = [
-                movie.tmdbMetadata?.runtime &&
-                  `${movie.tmdbMetadata.runtime} Min.`,
-                movie.tmdbMetadata?.certification &&
-                  `Freigabe: ${movie.tmdbMetadata.certification}`,
+                metadata?.runtime &&
+                  `${metadata.runtime} ${english ? "min" : "Min."}`,
+                metadata?.certification &&
+                  `${english ? "Age rating" : "Freigabe"}: ${metadata.certification}`,
               ].filter(Boolean);
               return (
                 <li
@@ -82,7 +91,7 @@ export const ScreeningTimeline = ({
                 >
                   <div className="min-w-0">
                     <ShowingTimePill
-                      runtime={movie.tmdbMetadata?.runtime}
+                      runtime={metadata?.runtime}
                       showing={showing}
                       movieName={movie.name}
                       cinemaName={cinema.name}
@@ -102,7 +111,9 @@ export const ScreeningTimeline = ({
                           className="hover:underline"
                         >
                           {movieLabel(movie)}{" "}
-                          <span className="text-primary text-xs">· 7 Tage</span>
+                          <span className="text-primary text-xs">
+                            · {english ? "7 days" : "7 Tage"}
+                          </span>
                         </Link>
                       ) : (
                         movieLabel(movie)

@@ -21,21 +21,22 @@ import { SaveSearch } from "@waslaeuftin/components/SaveSearch";
 import { UrlDatePicker } from "@waslaeuftin/components/UrlDatePicker";
 import { TIME_OPTIONS } from "@waslaeuftin/core";
 import { FORMATS } from "@waslaeuftin/helpers/programmePreferences";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 const VIEWS = [
-  { id: "films", label: "Filme", icon: Film },
-  { id: "times", label: "Uhrzeit", icon: Clock3 },
+  { id: "films", label: "Filme", english: "Films", icon: Film },
+  { id: "times", label: "Uhrzeit", english: "Time", icon: Clock3 },
 ] as const;
 
 const controlClass =
   "border-border bg-background focus-visible:ring-ring h-10 min-w-0 rounded-lg border px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none sm:text-sm";
 
 const versions = [
-  ["any", "Keine Präferenz"],
-  ["de", "Deutsch"],
-  ["en", "Englisch"],
-  ["ov", "Originalversion (OV)"],
-  ["omu", "Original mit Untertiteln (OmU)"],
+  ["any", "Keine Präferenz", "No preference"],
+  ["de", "Deutsch", "German"],
+  ["en", "Englisch", "English"],
+  ["ov", "Originalversion (OV)", "Original version (OV)"],
+  ["omu", "Original mit Untertiteln (OmU)", "Original with subtitles (OmU)"],
 ] as const;
 
 /** Toggles for the listed cinemas. Chosen cinemas are always shown, even when
@@ -55,6 +56,7 @@ export function CinemaChoices({
   onToggle: (cinema: CinemaChoice) => void;
 }) {
   const [allCinemas, setAllCinemas] = useState(false);
+  const english = useEnglish();
   const isChosen = (id: number) => chosen.some((cinema) => cinema.id === id);
 
   return (
@@ -92,8 +94,12 @@ export function CinemaChoices({
             className="text-primary min-h-9 px-2 text-xs font-medium hover:underline"
           >
             {allCinemas
-              ? "Weniger anzeigen"
-              : `Alle ${cinemas.length} Kinos anzeigen`}
+              ? english
+                ? "Show fewer"
+                : "Weniger anzeigen"
+              : english
+                ? `Show all ${cinemas.length} cinemas`
+                : `Alle ${cinemas.length} Kinos anzeigen`}
           </button>
         )}
       </div>
@@ -103,14 +109,17 @@ export function CinemaChoices({
 
 interface ShowingFilterBarProps {
   programme: Programme;
+  country?: string;
   /** Area controls, shown first in the filter panel. */
   children?: ReactNode;
 }
 
 export function ShowingFilterBar({
   programme,
+  country = "GERMANY",
   children,
 }: ShowingFilterBarProps) {
+  const english = useEnglish();
   const panelId = useId();
   const preferencesId = useId();
   const [panel, setPanel] = useState<"filters" | "preferences" | null>(null);
@@ -130,13 +139,13 @@ export function ShowingFilterBar({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <UrlDatePicker compact />
+        <UrlDatePicker compact country={country} />
         <div
           role="group"
-          aria-label="Ansicht"
+          aria-label={english ? "View" : "Ansicht"}
           className="border-border bg-muted/60 flex h-10 gap-0.5 rounded-lg border p-0.5"
         >
-          {VIEWS.map(({ id, label, icon: Icon }) => (
+          {VIEWS.map(({ id, label, english: englishLabel, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -149,12 +158,12 @@ export function ShowingFilterBar({
               }`}
             >
               <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-              {label}
+              {english ? englishLabel : label}
             </button>
           ))}
         </div>
         <select
-          aria-label="Vorstellungsbeginn"
+          aria-label={english ? "Showing start time" : "Vorstellungsbeginn"}
           value={filters.timeWindow}
           onChange={(event) =>
             programme.selectTime(
@@ -165,7 +174,11 @@ export function ShowingFilterBar({
         >
           {TIME_OPTIONS.map((option) => (
             <option key={option.id} value={option.id}>
-              {option.label}
+              {english
+                ? option.id === "all"
+                  ? "Any time"
+                  : `From ${option.id}:00`
+                : option.label}
             </option>
           ))}
         </select>
@@ -176,11 +189,11 @@ export function ShowingFilterBar({
           onClick={() => setPanel(expanded ? null : "filters")}
           className={`${controlClass} inline-flex items-center gap-1.5`}
         >
-          Filter
+          {english ? "Filters" : "Filter"}
           {panelFilterCount > 0 && (
             <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
               {panelFilterCount}
-              <span className="sr-only"> aktiv</span>
+              <span className="sr-only"> {english ? "active" : "aktiv"}</span>
             </span>
           )}
           <ChevronDown
@@ -201,7 +214,7 @@ export function ShowingFilterBar({
             aria-hidden="true"
             className={`size-4 ${hasPreferences ? "fill-current" : ""}`}
           />
-          Vorlieben
+          {english ? "Preferences" : "Vorlieben"}
         </button>
         {/* The timeline is always sorted by time. */}
         {view === "films" && (
@@ -211,7 +224,7 @@ export function ShowingFilterBar({
               className="pointer-events-none absolute top-3 left-3 size-4 sm:hidden"
             />
             <select
-              aria-label="Filme sortieren"
+              aria-label={english ? "Sort films" : "Filme sortieren"}
               value={sortBy}
               onChange={(event) =>
                 programme.setSortBy(
@@ -220,7 +233,9 @@ export function ShowingFilterBar({
               }
               className={`${controlClass} sm:text-foreground [&>option]:text-foreground w-10 appearance-none text-transparent sm:w-auto sm:appearance-auto`}
             >
-              <option value="popularity">Beliebtheit</option>
+              <option value="popularity">
+                {english ? "Popularity" : "Beliebtheit"}
+              </option>
               <option value="name">Name A–Z</option>
             </select>
           </div>
@@ -230,8 +245,12 @@ export function ShowingFilterBar({
       {hiddenCount > 0 && (
         <p className="text-muted-foreground mt-2 text-xs">
           {hiddenCount === programme.cinemas.length
-            ? "Alle Kinos dieser Auswahl sind ausgeblendet."
-            : `${hiddenCount} ${hiddenCount === 1 ? "Kino" : "Kinos"} ausgeblendet.`}{" "}
+            ? english
+              ? "All cinemas in this selection are hidden."
+              : "Alle Kinos dieser Auswahl sind ausgeblendet."
+            : english
+              ? `${hiddenCount} ${hiddenCount === 1 ? "cinema" : "cinemas"} hidden.`
+              : `${hiddenCount} ${hiddenCount === 1 ? "Kino" : "Kinos"} ausgeblendet.`}{" "}
           <button
             type="button"
             aria-expanded={panel === "preferences"}
@@ -239,7 +258,9 @@ export function ShowingFilterBar({
             onClick={() => setPanel("preferences")}
             className="text-primary focus-visible:ring-ring min-h-8 rounded-md font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
-            Ausgeblendete Kinos verwalten
+            {english
+              ? "Manage hidden cinemas"
+              : "Ausgeblendete Kinos verwalten"}
           </button>
         </p>
       )}
@@ -252,13 +273,12 @@ export function ShowingFilterBar({
         {panel === "preferences" && (
           <>
             <p className="text-muted-foreground text-xs leading-relaxed">
-              Bevorzugte Kinos, Fassungen und Formate erscheinen in der
-              Filmansicht zuerst. Ausgeblendete Kinos fehlen in den Listen, bis
-              du sie hier wieder einblendest; ihre eigene Seite bleibt
-              erreichbar. Lokal und auf Wunsch im Konto gespeichert.
+              {english
+                ? "Preferred cinemas, versions and formats appear first in the film view. Hidden cinemas stay off the lists until you restore them here; their own pages remain available. Saved locally and optionally in your account."
+                : "Bevorzugte Kinos, Fassungen und Formate erscheinen in der Filmansicht zuerst. Ausgeblendete Kinos fehlen in den Listen, bis du sie hier wieder einblendest; ihre eigene Seite bleibt erreichbar. Lokal und auf Wunsch im Konto gespeichert."}
             </p>
             <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-              Bevorzugte Fassung
+              {english ? "Preferred version" : "Bevorzugte Fassung"}
               <select
                 value={preferences.language}
                 className={`${controlClass} max-w-full`}
@@ -269,15 +289,15 @@ export function ShowingFilterBar({
                   if (version) programme.setLanguage(version[0]);
                 }}
               >
-                {versions.map(([key, label]) => (
+                {versions.map(([key, label, englishLabel]) => (
                   <option key={key} value={key}>
-                    {label}
+                    {english ? englishLabel : label}
                   </option>
                 ))}
               </select>
             </label>
             <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-              Bevorzugtes Format
+              {english ? "Preferred format" : "Bevorzugtes Format"}
               <select
                 className={`${controlClass} max-w-full`}
                 value={preferences.format ?? "any"}
@@ -290,20 +310,24 @@ export function ShowingFilterBar({
               >
                 {FORMATS.map((format) => (
                   <option key={format} value={format}>
-                    {format === "any" ? "Keine Präferenz" : format}
+                    {format === "any"
+                      ? english
+                        ? "No preference"
+                        : "Keine Präferenz"
+                      : format}
                   </option>
                 ))}
               </select>
             </label>
             <CinemaChoices
-              legend="Kinos anheften"
+              legend={english ? "Pin cinemas" : "Kinos anheften"}
               icon={Star}
               cinemas={programme.cinemas}
               chosen={pins}
               onToggle={programme.togglePin}
             />
             <CinemaChoices
-              legend="Kinos ausblenden"
+              legend={english ? "Hide cinemas" : "Kinos ausblenden"}
               icon={EyeOff}
               cinemas={programme.cinemas}
               chosen={exclusions}
@@ -336,7 +360,7 @@ export function ShowingFilterBar({
             onClick={programme.reset}
             className="text-primary focus-visible:ring-ring min-h-8 rounded-md text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
-            Alle Filter zurücksetzen
+            {english ? "Reset all filters" : "Alle Filter zurücksetzen"}
           </button>
         )}
         {expanded && <SaveSearch programme={programme} />}

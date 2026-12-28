@@ -27,6 +27,7 @@ import {
   listingPath,
   movieLabel,
 } from "@waslaeuftin/helpers/seo";
+import { getEnglish } from "@waslaeuftin/lib/language-server";
 
 // Next passes dynamic segments percent-encoded, but slugs are stored decoded.
 const readCitySlug = async (params: MoviesInCityProps["params"]) =>
@@ -49,12 +50,16 @@ export async function generateMetadata({
   const query = await searchParams;
   const { date } = query;
 
-  const notFoundTitle = `${Constants.appName} - ${Constants.error} 404 - ${Constants["not-found"].page}`;
+  const english = await getEnglish();
+  const notFoundDescription = english
+    ? "This page could not be found."
+    : Constants["not-found"].page;
+  const notFoundTitle = `${Constants.appName} - ${english ? "Error" : Constants.error} 404 - ${notFoundDescription}`;
 
   if (!citySlug) {
     return {
       title: notFoundTitle,
-      description: Constants["not-found"].page,
+      description: notFoundDescription,
       robots: { index: false, follow: true },
     };
   }
@@ -64,7 +69,7 @@ export async function generateMetadata({
   if (!city) {
     return {
       title: notFoundTitle,
-      description: Constants["not-found"].page,
+      description: notFoundDescription,
       robots: { index: false, follow: true },
     };
   }
@@ -73,8 +78,10 @@ export async function generateMetadata({
 
   return {
     ...listingMetadata(listingPath("city", city.slug), !!nextShowing, query),
-    title: programmeTitle(city.name, date),
-    description: `Vergleiche Filme und Spielzeiten in ${city.cinemas.length} Kinos in ${city.name}. Entdecke Abendvorstellungen, Originalfassungen und das kommende Programm mit Ticketlinks.`,
+    title: programmeTitle(city.name, date, new Date(), city.country, english),
+    description: english
+      ? `Compare films and showtimes at ${city.cinemas.length} cinemas in ${city.name}. Discover tonight's films, original versions and upcoming showings with ticket links.`
+      : `Vergleiche Filme und Spielzeiten in ${city.cinemas.length} Kinos in ${city.name}. Entdecke Abendvorstellungen, Originalfassungen und das kommende Programm mit Ticketlinks.`,
   };
 }
 
@@ -103,7 +110,10 @@ export default async function MoviesInCity({
       })
     : null;
   if (decodedParams.movieId && !movie) notFound();
-  const highlights = movie ? null : await cityHighlights(city.id, city.cinemas);
+  const english = await getEnglish();
+  const highlights = movie
+    ? null
+    : await cityHighlights(city.id, city.cinemas, city.country);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -117,14 +127,19 @@ export default async function MoviesInCity({
 
   return (
     <SiteWrapper
+      country={city.country}
       place={{ kind: "city", name: city.name }}
       date={decodedParams.date}
     >
       <JsonLd data={jsonLd} />
-      <JsonLd data={programmeBreadcrumbs(city)} />
+      <JsonLd data={programmeBreadcrumbs(city, undefined, english)} />
       <main className="mx-auto w-full max-w-[1200px]">
         <section className="px-3 py-4 sm:px-4 sm:py-6 md:px-6 md:py-8">
-          <ProgrammeBreadcrumbs city={city} date={decodedParams.date} />
+          <ProgrammeBreadcrumbs
+            english={english}
+            city={city}
+            date={decodedParams.date}
+          />
           {movie && (
             <p className="my-4">
               Film: <strong>{movieLabel(movie)}</strong> ·{" "}
@@ -132,23 +147,33 @@ export default async function MoviesInCity({
                 className="underline"
                 href={listingPath("city", city.slug, decodedParams.date)}
               >
-                Alle Filme anzeigen
+                {english ? "Show all films" : "Alle Filme anzeigen"}
               </Link>
             </p>
           )}
           <MoviesByCinemaList
+            country={city.country}
             city={compactCityProgramme(city)}
             date={decodedParams.date}
           />
           {highlights && (
-            <ProgrammeHighlights city={city.name} highlights={highlights} />
+            <ProgrammeHighlights
+              english={english}
+              city={city.name}
+              highlights={highlights}
+            />
           )}
           <details className="border-border/60 mt-4 border-t pt-4">
             <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium">
-              Kinos und Programmstand ({city.cinemas.length})
+              {english
+                ? "Cinemas and programme updates"
+                : "Kinos und Programmstand"}{" "}
+              ({city.cinemas.length})
             </summary>
             <nav
-              aria-label="Kinos in dieser Stadt"
+              aria-label={
+                english ? "Cinemas in this city" : "Kinos in dieser Stadt"
+              }
               className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3"
             >
               {city.cinemas.map((cinema) => (
@@ -170,9 +195,13 @@ export default async function MoviesInCity({
                     rel="noopener noreferrer"
                     className="text-muted-foreground text-xs underline"
                   >
-                    Karte
+                    {english ? "Map" : "Karte"}
                   </a>
-                  <ProgrammeFreshness updated={cinema.lastFetchedAt} />
+                  <ProgrammeFreshness
+                    english={english}
+                    country={cinema.country}
+                    updated={cinema.lastFetchedAt}
+                  />
                 </div>
               ))}
             </nav>

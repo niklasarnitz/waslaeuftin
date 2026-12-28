@@ -5,16 +5,23 @@ import { useMemo } from "react";
 import type { compactCityProgramme } from "@waslaeuftin/helpers/compactCityProgramme";
 import { ProgrammeResults } from "@waslaeuftin/components/movie-listing/ProgrammeResults";
 import { ShowingFilterBar } from "@waslaeuftin/components/ShowingFilterBar";
+import { programmeDayLabel } from "@waslaeuftin/helpers/programme";
 import { listingPath } from "@waslaeuftin/helpers/seo";
-import { getDateString } from "@waslaeuftin/helpers/similarity/getDateString";
 import { useProgramme } from "@waslaeuftin/hooks/useProgramme";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 export type MoviesByCinemaListProps = {
   city: ReturnType<typeof compactCityProgramme>;
   date?: string;
+  country?: string;
 };
 
-export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
+export const MoviesByCinemaList = ({
+  city,
+  date,
+  country = "GERMANY",
+}: MoviesByCinemaListProps) => {
+  const english = useEnglish();
   const cinemas = useMemo(
     () =>
       city.cinemas.map((cinema) => ({
@@ -40,20 +47,43 @@ export const MoviesByCinemaList = ({ city, date }: MoviesByCinemaListProps) => {
   return (
     <div>
       {/* The page heading already names the place and day. */}
-      <h2 className="sr-only">Programm in {city.name}</h2>
+      <h2 className="sr-only">
+        {english ? "Programme in" : "Programm in"} {city.name}
+      </h2>
       <p role="status" className="text-muted-foreground mb-3 text-sm">
-        {movies.length} {movies.length === 1 ? "Film" : "Filme"}
+        {movies.length}{" "}
+        {english
+          ? movies.length === 1
+            ? "film"
+            : "films"
+          : movies.length === 1
+            ? "Film"
+            : "Filme"}
         {" · "}
-        {showingsCount} {showingsCount === 1 ? "Vorstellung" : "Vorstellungen"}{" "}
-        {getDateString(date ?? new Date().toISOString())}
+        {showingsCount}{" "}
+        {english
+          ? showingsCount === 1
+            ? "showing"
+            : "showings"
+          : showingsCount === 1
+            ? "Vorstellung"
+            : "Vorstellungen"}{" "}
+        {programmeDayLabel(date, country, undefined, true, english)}
         {" · "}
-        {cinemas.length} {cinemas.length === 1 ? "Kino" : "Kinos"} im
-        Verzeichnis
-        {selectedIds.length > 0 && `, ${selectedIds.length} ausgewählt`}
+        {cinemas.length}{" "}
+        {english
+          ? cinemas.length === 1
+            ? "cinema listed"
+            : "cinemas listed"
+          : cinemas.length === 1
+            ? "Kino im Verzeichnis"
+            : "Kinos im Verzeichnis"}
+        {selectedIds.length > 0 &&
+          `, ${selectedIds.length} ${english ? "selected" : "ausgewählt"}`}
         {", "}
-        {cinemasWithProgramme} mit Programm
+        {cinemasWithProgramme} {english ? "with showings" : "mit Programm"}
       </p>
-      <ShowingFilterBar programme={programme} />
+      <ShowingFilterBar programme={programme} country={country} />
       <div className="mt-4">
         <ProgrammeResults programme={programme} date={date} />
       </div>

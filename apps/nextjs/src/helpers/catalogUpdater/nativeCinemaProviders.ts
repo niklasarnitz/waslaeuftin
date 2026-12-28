@@ -1,13 +1,27 @@
 import type { Cinema, Prisma } from "@waslaeuftin/db";
 import {
+  createMyVueClient,
   getCineprogMovies,
   getCinetixxMovies,
   getDieselKinoMovies,
   getMegaplexMovies,
+  getPicturehouseMovies,
   getStarMovieMovies,
+  getTheLightMovies,
   getUciMovies,
+  getWebediaMovies,
   getYorckMovies,
 } from "@waslaeuftin/cinema-providers/server";
+
+export const ukProviders = [
+  "MyVue",
+  "Everyman",
+  "Showcase",
+  "Picturehouse",
+  "TheLight",
+] as const;
+export const isUkProvider = (name: string | undefined) =>
+  ukProviders.some((provider) => provider === name);
 
 export const nativeProviderNames = [
   "Yorck",
@@ -17,6 +31,7 @@ export const nativeProviderNames = [
   "DieselKino",
   "StarMovie",
   "Megaplex",
+  ...ukProviders,
 ] as const;
 export type NativeProviderName = (typeof nativeProviderNames)[number];
 
@@ -28,6 +43,11 @@ export const noNativeCinemaProvider = {
   dieselKinoSlug: null,
   starMovieSlug: null,
   megaplexSlug: null,
+  myVueCinemaId: null,
+  everymanCinemaId: null,
+  showcaseCinemaId: null,
+  picturehouseCinemaId: null,
+  theLightSlug: null,
 } satisfies Prisma.CinemaWhereInput;
 
 export const nativeProviderWhere = {
@@ -38,23 +58,16 @@ export const nativeProviderWhere = {
   DieselKino: { dieselKinoSlug: { not: null } },
   StarMovie: { starMovieSlug: { not: null } },
   Megaplex: { megaplexSlug: { not: null } },
+  MyVue: { myVueCinemaId: { not: null } },
+  Everyman: { everymanCinemaId: { not: null } },
+  Showcase: { showcaseCinemaId: { not: null } },
+  Picturehouse: { picturehouseCinemaId: { not: null } },
+  TheLight: { theLightSlug: { not: null } },
 } satisfies Record<NativeProviderName, Prisma.CinemaWhereInput>;
 
-export const nativeCinemaSourceKey = (
-  cinema: Pick<
-    Cinema,
-    | "yorckCinemaId"
-    | "yorckCinemaSlug"
-    | "cinetixxCinemaId"
-    | "cineprogBaseUrl"
-    | "uciCinemaId"
-    | "uciCinemaSlug"
-    | "dieselKinoSlug"
-    | "starMovieSlug"
-    | "megaplexSlug"
-  >,
-) =>
+export const nativeCinemaSourceKey = (cinema: Cinema) =>
   JSON.stringify([
+    cinema.country,
     cinema.yorckCinemaId,
     cinema.yorckCinemaSlug,
     cinema.cinetixxCinemaId,
@@ -64,16 +77,45 @@ export const nativeCinemaSourceKey = (
     cinema.dieselKinoSlug,
     cinema.starMovieSlug,
     cinema.megaplexSlug,
+    cinema.myVueCinemaId,
+    cinema.everymanCinemaId,
+    cinema.showcaseCinemaId,
+    cinema.picturehouseCinemaId,
+    cinema.theLightSlug,
   ]);
 
 export const fetchNativeCinema = async (
   provider: NativeProviderName,
   cinema: Cinema,
+  vue?: ReturnType<typeof createMyVueClient>,
 ) => {
   const from = new Date();
-  const catalog = await fetchConfiguredCinema(provider, cinema);
+  const uk = isUkProvider(provider);
+  if (uk !== (cinema.country === "UNITED_KINGDOM"))
+    throw new Error(`Wrong country for ${provider}`);
+  const catalog = await fetchConfiguredCinema(provider, cinema, vue);
+  if (
+    uk &&
+    (!catalog.showings.length ||
+      catalog.provider !== provider ||
+      catalog.showings.some(
+        (s) =>
+          s.provider !== provider ||
+          !s.providerSessionId ||
+          s.cinemaId !== cinema.id,
+      ) ||
+      catalog.completeCinemaPrograms?.some(
+        (w) =>
+          w.cinemaId !== cinema.id ||
+          !Number.isFinite(w.from.getTime()) ||
+          (!w.to ? provider !== "MyVue" : !(w.to > w.from)),
+      ))
+  )
+    throw new Error(`Invalid ${provider} programme for cinema ${cinema.id}`);
   catalog.cinemaSourceKeys = { [cinema.id]: nativeCinemaSourceKey(cinema) };
-  catalog.completeCinemaPrograms = [{ cinemaId: cinema.id, from }];
+  // Legacy native feeds return the full programme. UK adapters own coverage;
+  // absent windows permit upserts but never withdrawals.
+  if (!uk) catalog.completeCinemaPrograms = [{ cinemaId: cinema.id, from }];
   catalog.fetchedCinemaIds = [cinema.id];
   return catalog;
 };
@@ -81,8 +123,36 @@ export const fetchNativeCinema = async (
 const fetchConfiguredCinema = (
   provider: NativeProviderName,
   cinema: Cinema,
+  vue?: ReturnType<typeof createMyVueClient>,
 ) => {
   switch (provider) {
+    case "MyVue":
+      if (
+        !cinema.myVueCinemaId ||
+        !/^[1-9]\d*$/.test(cinema.myVueCinemaId) ||
+        !Number.isSafeInteger(Number(cinema.myVueCinemaId))
+      )
+        throw new Error("Invalid Vue UK mapping");
+      return (vue ?? createMyVueClient()).getMovies(
+        cinema.id,
+        Number(cinema.myVueCinemaId),
+      );
+    case "Everyman":
+    case "Showcase": {
+      const id =
+        provider === "Everyman"
+          ? cinema.everymanCinemaId
+          : cinema.showcaseCinemaId;
+      if (!id) throw new Error(`Missing ${provider} mapping`);
+      return getWebediaMovies(cinema.id, provider, id);
+    }
+    case "Picturehouse":
+      if (!cinema.picturehouseCinemaId)
+        throw new Error("Missing Picturehouse mapping");
+      return getPicturehouseMovies(cinema.id, cinema.picturehouseCinemaId);
+    case "TheLight":
+      if (!cinema.theLightSlug) throw new Error("Missing The Light mapping");
+      return getTheLightMovies(cinema.id, cinema.theLightSlug);
     case "Yorck":
       if (!cinema.yorckCinemaId || !cinema.yorckCinemaSlug)
         throw new Error(`Incomplete Yorck mapping for cinema ${cinema.id}`);

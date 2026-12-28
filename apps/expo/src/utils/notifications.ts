@@ -2,6 +2,8 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 
+import { getEnglish } from "@waslaeuftin/expo/utils/settings";
+
 export { parseReminderNotificationData } from "@waslaeuftin/expo/utils/reminder-notification";
 
 // Show banners while the app is foregrounded.
@@ -31,7 +33,7 @@ export const registerForPushNotificationsAsync = async (
 ): Promise<string | null> => {
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {
-      name: "Erinnerungen",
+      name: getEnglish() ? "Reminders" : "Erinnerungen",
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }

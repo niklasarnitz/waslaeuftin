@@ -24,7 +24,15 @@ type SearchState = {
   seen: number[];
   period: string | null;
 };
-type DeliveryState = { states: SearchState[]; delivered: number[] };
+
+export const pushLanguageSchema = z.enum(["en", "de"]);
+type PushLanguage = z.infer<typeof pushLanguageSchema>;
+type DeliveryState = {
+  states: SearchState[];
+  delivered: number[];
+  // Missing on legacy subscriptions, which were always German.
+  language?: PushLanguage;
+};
 
 export const MAX_SEARCHES = 10;
 const MAX_SUBSCRIPTIONS = 5_000;
@@ -129,6 +137,7 @@ export async function replaceKinoAbo(
   searches: Search[],
   matches: Matches,
   now = new Date(),
+  language: PushLanguage = "de",
 ): Promise<"saved" | "forbidden" | "full" | "too-broad" | "conflict"> {
   const { endpoint, keys, expirationTime } = subscription;
   const id = endpointHash(endpoint);
@@ -183,7 +192,7 @@ export async function replaceKinoAbo(
     }
 
     const data = {
-      searches: { states, delivered },
+      searches: { states, delivered, language },
       expiresAt: expirationTime ? new Date(expirationTime) : null,
       refreshedAt: now,
     };
@@ -201,13 +210,59 @@ export async function replaceKinoAbo(
   return "conflict";
 }
 
+/** Changes only language, preserving delivery history and concurrent claims. */
+export async function updateKinoAboLanguage(
+  db: Db,
+  subscription: Subscription,
+  language: PushLanguage,
+): Promise<"saved" | "forbidden" | "conflict"> {
+  const id = endpointHash(subscription.endpoint);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await db.kinoAbo.findUnique({
+      where: { endpointHash: id },
+    });
+    if (!existing) return "saved";
+    if (!sameSecret(existing, subscription.keys)) return "forbidden";
+    const history = existing.searches as DeliveryState;
+    if (history.language === language) return "saved";
+    const { count } = await db.kinoAbo.updateMany({
+      where: { endpointHash: id, version: existing.version },
+      data: {
+        searches: { ...history, language },
+        version: { increment: 1 },
+      },
+    });
+    if (count) return "saved";
+  }
+  return "conflict";
+}
+
 const showings = (count: number) =>
   count === 1
     ? "Eine Vorstellung"
     : `${count.toLocaleString("de-DE")} Vorstellungen`;
 
 // Lock screens show this text, so it only contains counts, never search terms.
-function buildMessage(fresh: number, weekly: number) {
+function buildMessage(fresh: number, weekly: number, language: PushLanguage) {
+  if (language === "en") {
+    const body = [];
+    if (fresh)
+      body.push(
+        fresh === 1
+          ? "One new showtime matches your cinema alerts."
+          : `${fresh.toLocaleString("en-GB")} new showtimes match your cinema alerts.`,
+      );
+    if (weekly)
+      body.push(
+        weekly === 1
+          ? "One showtime in the next 7 days."
+          : `${weekly.toLocaleString("en-GB")} showtimes in the next 7 days.`,
+      );
+    return {
+      title: weekly ? "Your weekly cinema programme" : "New showtimes",
+      body: body.join(" "),
+    };
+  }
   const body = [];
   if (fresh)
     body.push(
@@ -231,7 +286,7 @@ async function deliver(
   now: Date,
   row: Row,
 ) {
-  const { states, delivered } = row.searches as DeliveryState;
+  const { states, delivered, language = "de" } = row.searches as DeliveryState;
   const sent = new Set(delivered);
   const fresh = new Set<number>();
   const weekly = new Set<number>();
@@ -281,7 +336,7 @@ async function deliver(
   const { count } = await db.kinoAbo.updateMany({
     where: { endpointHash: row.endpointHash, version: row.version },
     data: {
-      searches: { states: next, delivered: [...sent] },
+      searches: { states: next, delivered: [...sent], language },
       version: claimed.version,
     },
   });
@@ -290,7 +345,7 @@ async function deliver(
   const { endpoint, p256dh, auth } = row;
   const outcome = await send(
     { endpoint, keys: { p256dh, auth } },
-    buildMessage(fresh.size, weekly.size),
+    buildMessage(fresh.size, weekly.size, language),
   );
   if (outcome === "gone")
     await db.kinoAbo.deleteMany({
@@ -300,7 +355,7 @@ async function deliver(
     await db.kinoAbo.updateMany({
       where: claimed,
       data: {
-        searches: { states, delivered },
+        searches: { states, delivered, language },
         version: { increment: 1 },
         failures: { increment: 1 },
         retryAt: new Date(

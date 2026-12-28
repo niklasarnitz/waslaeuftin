@@ -2,19 +2,14 @@ import moment from "moment-timezone";
 
 import type { Countries, Prisma } from "@waslaeuftin/db";
 import {
+  createScheduleDate,
   SCHEDULE_TIME_ZONE as DEFAULT_SCHEDULE_TIME_ZONE,
+  getScheduleTimeZone,
   scheduleDateKey,
 } from "@waslaeuftin/core/date";
 
-// Countries whose cinemas don't run on Berlin time.
-const SCHEDULE_TIME_ZONE_BY_COUNTRY: Partial<Record<Countries, string>> = {};
-
-const OTHER_TIME_ZONE_COUNTRIES = Object.keys(
-  SCHEDULE_TIME_ZONE_BY_COUNTRY,
-) as Countries[];
-
-export const getScheduleTimeZone = (country: Countries) =>
-  SCHEDULE_TIME_ZONE_BY_COUNTRY[country] ?? DEFAULT_SCHEDULE_TIME_ZONE;
+export { getScheduleTimeZone };
+const OTHER_TIME_ZONE_COUNTRIES: Countries[] = ["UNITED_KINGDOM"];
 
 /**
  * Start and end of the schedule day `date` in `timeZone`: the same calendar
@@ -31,9 +26,37 @@ export const getScheduleDayRange = (
 
   return {
     gte: day.clone().startOf("day").toDate(),
-    lte: day.clone().endOf("day").toDate(),
+    lt: day.clone().startOf("day").add(1, "day").toDate(),
   };
 };
+
+export function scheduleMidnight(from: Date, offset: number, zone: string) {
+  return getScheduleDayRange(createScheduleDate(offset, from, zone), zone).gte;
+}
+
+// Explicit days are noon UTC; without one, today can differ across cinemas.
+export function getScheduleWeekFilter(now: Date, start = now) {
+  return {
+    isListed: true,
+    OR: [
+      {
+        country: { notIn: OTHER_TIME_ZONE_COUNTRIES },
+        zone: DEFAULT_SCHEDULE_TIME_ZONE,
+      },
+      ...OTHER_TIME_ZONE_COUNTRIES.map((country) => ({
+        country,
+        zone: getScheduleTimeZone(country),
+      })),
+    ].map(({ country, zone }) => ({
+      cinema: { country },
+      dateTime: {
+        gt: now,
+        gte: scheduleMidnight(start, 0, zone),
+        lt: scheduleMidnight(start, 7, zone),
+      },
+    })),
+  } satisfies Prisma.ShowingWhereInput;
+}
 
 /**
  * Showings on the schedule day `date`, where each showing's day is bounded by

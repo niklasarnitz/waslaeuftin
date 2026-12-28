@@ -9,6 +9,7 @@ import {
   toggleShowing,
   useShowingSelection,
 } from "@waslaeuftin/hooks/useShortlist";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 const noSubscription = () => () => undefined;
 
@@ -24,6 +25,7 @@ export const ShortlistButton = ({
   description: string;
   compact: boolean;
 }) => {
+  const english = useEnglish();
   const selection = useShowingSelection(showingId);
   const [refused, setRefused] = useState(false);
   const isUpcoming = () => new Date(dateTime).getTime() > Date.now();
@@ -41,10 +43,20 @@ export const ShortlistButton = ({
       <button
         type="button"
         // The label stays the same; `aria-pressed` announces the state.
-        aria-label={`Kinoabend: ${description} auswählen`}
+        aria-label={
+          english
+            ? `Cinema night: select ${description}`
+            : `Kinoabend: ${description} auswählen`
+        }
         aria-pressed={selected}
         title={
-          selected ? "Aus dem Kinoabend entfernen" : "Zum Kinoabend hinzufügen"
+          selected
+            ? english
+              ? "Remove from cinema night"
+              : "Aus dem Kinoabend entfernen"
+            : english
+              ? "Add to cinema night"
+              : "Zum Kinoabend hinzufügen"
         }
         onClick={() =>
           // The screening may have started since the page was opened; the
@@ -54,16 +66,18 @@ export const ShortlistButton = ({
         className={`focus-visible:ring-ring inline-flex min-h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-md border px-1 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted"}`}
       >
         <Icon aria-hidden="true" className="size-3.5" />
-        {!compact && "Kinoabend"}
+        {!compact && (english ? "Cinema night" : "Kinoabend")}
       </button>
       {refused && selection === "full" && (
         <p
           role="alert"
           className="text-foreground basis-full text-[11px] leading-tight font-normal wrap-anywhere"
         >
-          Höchstens {MAX_SHORTLIST} Vorstellungen.{" "}
+          {english
+            ? `At most ${MAX_SHORTLIST} screenings.`
+            : `Höchstens ${MAX_SHORTLIST} Vorstellungen.`}{" "}
           <Link href="/kinoabend" prefetch={false} className="underline">
-            Kinoabend ansehen
+            {english ? "View cinema night" : "Kinoabend ansehen"}
           </Link>
         </p>
       )}

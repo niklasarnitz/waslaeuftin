@@ -232,6 +232,58 @@ describe.skipIf(!enabled)(
       ).toBe("ACCEPTED");
     });
 
+    test("a late UK showing opens the London date even after Berlin midnight", async () => {
+      const sent: Parameters<PushSender["send"]>[0] = [];
+      const dateTime = new Date(Date.now() + 86_400_000);
+      dateTime.setUTCHours(23, 30, 0, 0);
+      // In summer London is one hour ahead of UTC.
+      if (
+        berlinShowingDate(dateTime, "Europe/London") !==
+        dateTime.toISOString().slice(0, 10)
+      )
+        dateTime.setUTCHours(22);
+      const expected = dateTime.toISOString().slice(0, 10);
+      expect(berlinShowingDate(dateTime)).not.toBe(expected);
+      await db.cinema.update({
+        where: { id: otherCinemaId },
+        data: { country: "UNITED_KINGDOM" },
+      });
+      try {
+        await db.showing.create({
+          data: {
+            cinemaId: otherCinemaId,
+            movieId,
+            dateTime,
+            rawMovieName: "Reminder movie",
+            showingAdditionalData: [],
+          },
+        });
+        await caller.reportNearbyCinemas({
+          deviceId,
+          cinemaIds: [otherCinemaId],
+        });
+        await runReminderMatching(db, {
+          send: (messages) => {
+            sent.push(...messages);
+            return accepted.send(messages);
+          },
+        });
+        expect(sent[0]?.data).toMatchObject({
+          cinemaId: otherCinemaId,
+          date: expected,
+        });
+        expect(sent[0]?.body).toContain("is playing at");
+      } finally {
+        await db.showing.deleteMany({
+          where: { cinemaId: otherCinemaId, movieId },
+        });
+        await db.cinema.update({
+          where: { id: otherCinemaId },
+          data: { country: "GERMANY" },
+        });
+      }
+    });
+
     test("a page resolves duplicate TMDB IDs once and queries showings by the internal movie ID", async () => {
       const secondDeviceId = `${deviceId}-second`;
       await caller.registerDevice({

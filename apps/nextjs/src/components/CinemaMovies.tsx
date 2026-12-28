@@ -8,18 +8,26 @@ import { NearbyScreenings } from "@waslaeuftin/components/movie-listing/NearbySc
 import { ProgrammeResults } from "@waslaeuftin/components/movie-listing/ProgrammeResults";
 import { ShowingFilterBar } from "@waslaeuftin/components/ShowingFilterBar";
 import { groupMoviesByTitle } from "@waslaeuftin/core";
+import { programmeDayLabel } from "@waslaeuftin/helpers/programme";
 import { cinemaPreferenceScore } from "@waslaeuftin/helpers/programmePreferences";
 import { listingPath } from "@waslaeuftin/helpers/seo";
-import { getDateString } from "@waslaeuftin/helpers/similarity/getDateString";
 import { useProgramme } from "@waslaeuftin/hooks/useProgramme";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 export type CinemaMoviesProps = {
   nearby?: Awaited<ReturnType<typeof cinemaAlternatives>>["nearby"];
   date?: string;
+  country?: string;
   cinema: ReturnType<typeof compactCinemaProgramme>;
 };
 
-export const CinemaMovies = ({ cinema, date, nearby }: CinemaMoviesProps) => {
+export const CinemaMovies = ({
+  cinema,
+  date,
+  nearby,
+  country = "GERMANY",
+}: CinemaMoviesProps) => {
+  const english = useEnglish();
   const cinemas = useMemo(
     () => [
       {
@@ -62,24 +70,41 @@ export const CinemaMovies = ({ cinema, date, nearby }: CinemaMoviesProps) => {
   return (
     <div>
       {/* The page heading already names the place and day. */}
-      <h2 className="sr-only">Programm im {cinema.name}</h2>
+      <h2 className="sr-only">
+        {english ? "Programme at" : "Programm im"} {cinema.name}
+      </h2>
       <p role="status" className="text-muted-foreground mb-3 text-sm">
-        {movies.length} {movies.length === 1 ? "Film" : "Filme"}
+        {movies.length}{" "}
+        {english
+          ? movies.length === 1
+            ? "film"
+            : "films"
+          : movies.length === 1
+            ? "Film"
+            : "Filme"}
         {" · "}
-        {showingsCount} {showingsCount === 1 ? "Vorstellung" : "Vorstellungen"}{" "}
-        {getDateString(date ?? new Date().toISOString())}
+        {showingsCount}{" "}
+        {english
+          ? showingsCount === 1
+            ? "showing"
+            : "showings"
+          : showingsCount === 1
+            ? "Vorstellung"
+            : "Vorstellungen"}{" "}
+        {programmeDayLabel(date, country, undefined, true, english)}
       </p>
-      <ShowingFilterBar programme={programme} />
+      <ShowingFilterBar programme={programme} country={country} />
       {isExcluded && (
         <p className="border-border text-muted-foreground mt-3 rounded-xl border border-dashed px-3 py-2 text-sm">
-          Du hast dieses Kino ausgeblendet. In anderen Listen erscheint es
-          nicht.{" "}
+          {english
+            ? "You have hidden this cinema. It does not appear in other lists."
+            : "Du hast dieses Kino ausgeblendet. In anderen Listen erscheint es nicht."}{" "}
           <button
             type="button"
             onClick={() => programme.toggleExclusion(cinema)}
             className="text-primary focus-visible:ring-ring min-h-8 rounded-md font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
-            Wieder einblenden
+            {english ? "Show again" : "Wieder einblenden"}
           </button>
         </p>
       )}
@@ -92,7 +117,11 @@ export const CinemaMovies = ({ cinema, date, nearby }: CinemaMoviesProps) => {
       </div>
       {unmatched.length > 0 && (
         <section className="mt-5 space-y-3">
-          <h3 className="font-bold">Nur in anderen Kinos passend</h3>
+          <h3 className="font-bold">
+            {english
+              ? "Matching showings only at other cinemas"
+              : "Nur in anderen Kinos passend"}
+          </h3>
           {unmatched.map((film) => (
             <NearbyScreenings
               key={film.movieId}

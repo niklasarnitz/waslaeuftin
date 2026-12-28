@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 
 import type { ShowingFilterOptions } from "@waslaeuftin/core";
 import type { SortByOption } from "@waslaeuftin/expo/utils/settings";
-import { TAG_OPTIONS, TIME_OPTIONS } from "@waslaeuftin/core";
+import { filterTagLabel, TAG_OPTIONS, TIME_OPTIONS } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
@@ -13,6 +13,7 @@ interface ShowingFilterBarProps {
   onChangeFilters: (filters: ShowingFilterOptions) => void;
   sortBy?: SortByOption;
   onChangeSortBy?: (sortBy: SortByOption) => void;
+  english?: boolean;
 }
 
 export function ShowingFilterBar({
@@ -20,6 +21,7 @@ export function ShowingFilterBar({
   onChangeFilters,
   sortBy,
   onChangeSortBy,
+  english = false,
 }: ShowingFilterBarProps) {
   const [expanded, setExpanded] = useState(false);
   const primaryColor = usePrimaryColor();
@@ -52,19 +54,24 @@ export function ShowingFilterBar({
           onPress={() => setExpanded(!expanded)}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
-          accessibilityLabel={`Filter${activeCount ? `, ${activeCount} aktiv` : ""}`}
+          accessibilityLabel={`${english ? "Filters" : "Filter"}${activeCount ? `, ${activeCount} ${english ? "active" : "aktiv"}` : ""}`}
           style={{ minHeight: 44 }}
           className="flex-row items-center gap-1.5 active:opacity-70"
         >
           <AppIcon name="slider.horizontal.3" size={16} color={primaryColor} />
           <Text className="text-primary text-sm font-medium">
-            Filter{activeCount ? ` (${activeCount})` : ""}
+            {english ? "Filters" : "Filter"}
+            {activeCount ? ` (${activeCount})` : ""}
           </Text>
         </Pressable>
         {sortBy && onChangeSortBy && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Sortierung: ${sortBy === "popularity" ? "Beliebtheit" : "Name"}. Zum Wechseln tippen`}
+            accessibilityLabel={
+              english
+                ? `Sort by ${sortBy === "popularity" ? "popularity" : "name"}. Tap to change`
+                : `Sortierung: ${sortBy === "popularity" ? "Beliebtheit" : "Name"}. Zum Wechseln tippen`
+            }
             onPress={() => {
               void Haptics.selectionAsync();
               onChangeSortBy(sortBy === "popularity" ? "name" : "popularity");
@@ -73,7 +80,11 @@ export function ShowingFilterBar({
             className="flex-row items-center gap-1 active:opacity-70"
           >
             <Text className="text-primary text-sm font-medium">
-              {sortBy === "popularity" ? "Beliebtheit" : "Name"}
+              {sortBy === "popularity"
+                ? english
+                  ? "Popularity"
+                  : "Beliebtheit"
+                : "Name"}
             </Text>
             <AppIcon
               name="arrow.up.arrow.down"
@@ -94,7 +105,11 @@ export function ShowingFilterBar({
             <Pressable
               onPress={resetFilters}
               accessibilityRole="button"
-              accessibilityLabel={`${activeCount} aktive Filter zurücksetzen`}
+              accessibilityLabel={
+                english
+                  ? `Reset ${activeCount} active filters`
+                  : `${activeCount} aktive Filter zurücksetzen`
+              }
               style={{ minHeight: 44 }}
               className="justify-center active:opacity-70"
             >
@@ -107,7 +122,7 @@ export function ShowingFilterBar({
                 className="bg-primary/10 rounded-full"
               >
                 <Text className="text-primary text-xs font-semibold">
-                  Zurücksetzen ({activeCount})
+                  {english ? "Reset" : "Zurücksetzen"} ({activeCount})
                 </Text>
               </View>
             </Pressable>
@@ -140,7 +155,7 @@ export function ShowingFilterBar({
                       isSelected ? "text-white" : "text-foreground"
                     }`}
                   >
-                    {opt.label}
+                    {filterTagLabel(opt, english)}
                   </Text>
                 </View>
               </Pressable>
@@ -174,7 +189,7 @@ export function ShowingFilterBar({
                       isSelected ? "text-white" : "text-foreground"
                     }`}
                   >
-                    {timeOpt.label}
+                    {english ? `From ${timeOpt.id}:00` : timeOpt.label}
                   </Text>
                 </View>
               </Pressable>

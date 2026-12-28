@@ -5,6 +5,8 @@ import type { Programme } from "@waslaeuftin/hooks/useProgramme";
 import { MovieCard } from "@waslaeuftin/components/movie-listing/MovieCard";
 import { ScreeningTimeline } from "@waslaeuftin/components/movie-listing/ScreeningTimeline";
 import { FinishTimeNote } from "@waslaeuftin/components/movie-listing/ShowingTimePill";
+import { displayMetadata } from "@waslaeuftin/core";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 export const ProgrammeResults = ({
   alternatives,
@@ -15,16 +17,17 @@ export const ProgrammeResults = ({
   programme: Programme;
   date?: string | null;
 }) => {
+  const english = useEnglish();
   const { movies, view, hasFilters, reset, preferences } = programme;
 
   // The preference controls already explain how to restore these cinemas.
   if (programme.cinemas.length && !programme.visibleCinemas.length) return null;
 
   const showEstimate =
-    movies.some((movie) => (movie.tmdbMetadata?.runtime ?? 0) > 0) ||
+    movies.some((movie) => (displayMetadata(movie)?.runtime ?? 0) > 0) ||
     (alternatives &&
       [...alternatives.values()].some(
-        (movie) => (movie.tmdbMetadata?.runtime ?? 0) > 0,
+        (movie) => (displayMetadata(movie)?.runtime ?? 0) > 0,
       ));
   if (movies.length === 0)
     return (
@@ -32,8 +35,12 @@ export const ProgrammeResults = ({
         <div className="border-border text-muted-foreground rounded-xl border border-dashed px-4 py-5 text-sm">
           <p>
             {hasFilters
-              ? "Keine Vorstellungen für diese Filter."
-              : "Für den ausgewählten Tag wurden keine weiteren Vorstellungen gefunden."}
+              ? english
+                ? "No showings found for these filters."
+                : "Keine Vorstellungen für diese Filter."
+              : english
+                ? "No showings found for the selected day."
+                : "Für den ausgewählten Tag wurden keine Vorstellungen gefunden."}
           </p>
           {hasFilters && (
             <button
@@ -41,7 +48,7 @@ export const ProgrammeResults = ({
               onClick={reset}
               className="text-primary focus-visible:ring-ring mt-1 min-h-8 rounded-md font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
             >
-              Filter zurücksetzen
+              {english ? "Reset filters" : "Filter zurücksetzen"}
             </button>
           )}
         </div>

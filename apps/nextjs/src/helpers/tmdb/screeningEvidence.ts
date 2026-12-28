@@ -51,11 +51,11 @@ export const compareFilmCredits = (
     independentWriter:
       listedWriters.some((name) => name && !directors.has(name)) &&
       listedWriters.every((name) => writers.has(name)),
-    germanRelease:
+    localRelease:
       !!evidence.catalogReleaseDate &&
       details.release_dates?.results.some(
         (country) =>
-          country.iso_3166_1 === "DE" &&
+          country.iso_3166_1 === (evidence.releaseMarket ?? "DE") &&
           country.release_dates.some(
             (release) =>
               release.release_date?.slice(0, 10) ===

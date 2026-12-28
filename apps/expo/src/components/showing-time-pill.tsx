@@ -9,6 +9,7 @@ import {
 } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { openExternalUrl } from "@waslaeuftin/expo/utils/open-url";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 interface ShowingTimePillProps {
@@ -29,15 +30,29 @@ export function ShowingTimePill({
   cinemaName,
 }: ShowingTimePillProps) {
   const primaryColor = usePrimaryColor();
+  const english = useEnglish();
+  const listing = showing.bookingUrl?.startsWith(
+    "https://www.picturehouses.com/cinema/",
+  );
+  const unavailable = english
+    ? "Online booking unavailable"
+    : "Onlinebuchung nicht verfügbar";
+  const information = english
+    ? "Showing information"
+    : "Vorstellungsinformationen";
   // In the cinema's time zone, not the device's.
   const timeStr = formatTime(showing.dateTime, showing.timeZone);
-  const dateStr = new Date(showing.dateTime).toLocaleDateString("de-DE", {
-    dateStyle: "full",
-    timeZone: showing.timeZone ?? SCHEDULE_TIME_ZONE,
-  });
+  const dateStr = new Date(showing.dateTime).toLocaleDateString(
+    english ? "en-GB" : "de-DE",
+    {
+      dateStyle: "full",
+      timeZone: showing.timeZone ?? SCHEDULE_TIME_ZONE,
+    },
+  );
   const { prominentTags, infoItems } = categorizeShowingTags(
     [...(titleTags ?? []), ...(showing.tags ?? [])],
     showing.showingAdditionalData,
+    english,
   );
 
   const handleLongPress = async () => {
@@ -45,14 +60,20 @@ export function ShowingTimePill({
     const movieTitle = movieName ? `„${movieName}“` : "dieser Film";
     const cinemaLoc = cinemaName ? ` im ${cinemaName}` : "";
     const dateInfo = dateStr ? ` am ${dateStr}` : "";
-    const shareText = `Lust auf Kino? 🎬\n${movieTitle}${dateInfo} um ${timeStr} Uhr${cinemaLoc}!${
-      showing.bookingUrl ? `\n\nTickets buchen: ${showing.bookingUrl}` : ""
-    }`;
+    const shareText = english
+      ? `Fancy a film? 🎬\n${movieName ?? "This film"} on ${dateStr} at ${timeStr}${cinemaName ? ` at ${cinemaName}` : ""}!${showing.bookingUrl ? `\n\n${listing ? "Cinema listings" : "Book tickets"}: ${showing.bookingUrl}` : ""}`
+      : `Lust auf Kino? 🎬\n${movieTitle}${dateInfo} um ${timeStr} Uhr${cinemaLoc}!${
+          showing.bookingUrl
+            ? `\n\n${listing ? "Kinoprogramm" : "Tickets buchen"}: ${showing.bookingUrl}`
+            : ""
+        }`;
 
     try {
       await Share.share({
         message: shareText,
-        title: `${movieName ?? "Kino-Vorstellung"} teilen`,
+        title: english
+          ? `Share ${movieName ?? "showing"}`
+          : `${movieName ?? "Kino-Vorstellung"} teilen`,
       });
     } catch (err) {
       console.error("Failed to share showing:", err);
@@ -66,18 +87,26 @@ export function ShowingTimePill({
           showing.bookingUrl
             ? openBooking(showing.bookingUrl)
             : Alert.alert(
-                "Onlinebuchung nicht verfügbar",
-                `${movieName ?? "Film"} · ${cinemaName ?? "Kino"}\n${dateStr}, ${timeStr} Uhr`,
+                unavailable,
+                `${movieName ?? "Film"} · ${cinemaName ?? (english ? "Cinema" : "Kino")}\n${dateStr}, ${timeStr}${english ? "" : " Uhr"}`,
               )
         }
         onLongPress={handleLongPress}
         delayLongPress={350}
         accessibilityRole="button"
-        accessibilityLabel={`${movieName ?? "Film"}, ${cinemaName ?? "Kino"}, ${dateStr}, ${timeStr} Uhr${prominentTags.length ? `, ${prominentTags.join(", ")}` : ""}${showing.bookingUrl ? "" : ", Onlinebuchung nicht verfügbar"}`}
+        accessibilityLabel={`${movieName ?? "Film"}, ${cinemaName ?? (english ? "Cinema" : "Kino")}, ${dateStr}, ${timeStr}${english ? "" : " Uhr"}${prominentTags.length ? `, ${prominentTags.join(", ")}` : ""}${showing.bookingUrl ? "" : `, ${unavailable}`}`}
         accessibilityHint={
           showing.bookingUrl
-            ? "Tippen, um Tickets zu öffnen. Gedrückt halten, um die Vorstellung zu teilen."
-            : "Keine Onlinebuchung. Gedrückt halten, um die Vorstellung zu teilen."
+            ? english
+              ? listing
+                ? "Tap to open cinema listings. Hold to share this showing."
+                : "Tap to open tickets. Hold to share this showing."
+              : listing
+                ? "Tippen, um das Kinoprogramm zu öffnen. Gedrückt halten, um die Vorstellung zu teilen."
+                : "Tippen, um Tickets zu öffnen. Gedrückt halten, um die Vorstellung zu teilen."
+            : english
+              ? "No online booking. Hold to share this showing."
+              : "Keine Onlinebuchung. Gedrückt halten, um die Vorstellung zu teilen."
         }
         style={{ minHeight: 44, flexShrink: 1, alignContent: "center" }}
         className="relative flex-row flex-wrap items-center justify-center gap-1.5 px-3 py-2 active:opacity-75"
@@ -96,9 +125,14 @@ export function ShowingTimePill({
         />
         {/* Time — text-sm */}
         <Text className="text-primary text-sm font-bold">{timeStr}</Text>
+        {listing && (
+          <Text className="text-primary text-xs">
+            {english ? "Cinema listings" : "Kinoprogramm"}
+          </Text>
+        )}
         {!showing.bookingUrl && (
           <Text className="text-muted-foreground text-xs">
-            Keine Onlinebuchung
+            {english ? "No online booking" : "Keine Onlinebuchung"}
           </Text>
         )}
         {prominentTags.map((tag) => {
@@ -127,10 +161,10 @@ export function ShowingTimePill({
       {infoItems.length > 0 && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Vorstellungsinformationen"
+          accessibilityLabel={information}
           onPress={() => {
             Alert.alert(
-              "Vorstellungsinformationen",
+              information,
               infoItems.map((item) => `• ${item}`).join("\n"),
               [{ text: "OK" }],
             );

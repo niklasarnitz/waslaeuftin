@@ -4,9 +4,11 @@ import { useRouter } from "expo-router";
 import Stack from "expo-router/stack";
 
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 export default function HomeLayout() {
+  const english = useEnglish();
   const primaryColor = usePrimaryColor();
   const router = useRouter();
 
@@ -31,7 +33,7 @@ export default function HomeLayout() {
                   <Pressable
                     onPress={() => router.navigate("/(search)")}
                     accessibilityRole="button"
-                    accessibilityLabel="Suchen"
+                    accessibilityLabel={english ? "Search" : "Suchen"}
                     hitSlop={12}
                     className="p-1"
                   >

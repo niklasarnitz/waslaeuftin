@@ -4,9 +4,9 @@ import { useMemo, useSyncExternalStore } from "react";
 import { z } from "zod";
 
 import type { Search } from "@waslaeuftin/helpers/savedSearch";
+import { syncAlerts } from "@waslaeuftin/helpers/browserPush";
 import {
   accountSearch,
-  PUSH_RETENTION_MS,
   searchKey,
   searchSchema,
 } from "@waslaeuftin/helpers/savedSearch";
@@ -37,6 +37,7 @@ type Match = {
   name: string;
   cinema: string;
   slug: string;
+  timeZone: string;
 };
 
 function read() {
@@ -153,55 +154,4 @@ export function saveSearches(
   const edited = removed.length || next.length !== state.searches.length;
   store({ ...state, searches: next });
   if (state.accountId && edited) window.dispatchEvent(new Event("search-edit"));
-}
-
-export async function syncAlerts(
-  searches: SavedSearch[],
-  publicKey: string | null,
-  enabling: boolean,
-) {
-  const active = searches
-    .filter((s) => s.frequency !== "off")
-    .map((s) => searchSchema.parse(s));
-  if (
-    enabling &&
-    Notification.permission !== "granted" &&
-    (await Notification.requestPermission()) !== "granted"
-  )
-    throw new Error("Permission denied");
-  if (!enabling && !("serviceWorker" in navigator)) return searches;
-  const worker = await navigator.serviceWorker.register("/kino-abo/sw.js");
-  // This worker only handles push. Its scope deliberately excludes the page,
-  // so navigator.serviceWorker.ready would never resolve here.
-  const installing = worker.installing ?? worker.waiting;
-  if (!worker.active && installing) {
-    await new Promise<void>((resolve, reject) => {
-      installing.addEventListener("statechange", () => {
-        if (installing.state === "activated") resolve();
-        if (installing.state === "redundant")
-          reject(new Error("Worker unavailable"));
-      });
-    });
-  }
-  let subscription = await worker.pushManager.getSubscription();
-  if (!subscription) {
-    if (!enabling) return searches;
-    if (!publicKey) throw new Error("Push unavailable");
-    subscription = await worker.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: publicKey,
-    });
-  }
-  const response = await fetch("/api/kino-abo", {
-    method: active.length ? "PUT" : "DELETE",
-    headers: { "Content-Type": "application/json", "x-kino-abo": "1" },
-    body: JSON.stringify(
-      active.length ? { subscription, searches: active } : { subscription },
-    ),
-  });
-  if (response.status === 422) throw new Error("too-broad");
-  if (!response.ok) throw new Error("Push update failed");
-  if (!active.length) await subscription.unsubscribe();
-  const pushUntil = Date.now() + PUSH_RETENTION_MS;
-  return searches.map((s) => (s.frequency === "off" ? s : { ...s, pushUntil }));
 }

@@ -7,6 +7,7 @@ import {
   getScheduleTimeZone,
   withScheduleTimeZone,
 } from "@waslaeuftin/api/internal/scheduleDay";
+import { formatTime } from "@waslaeuftin/core/date";
 
 // Web URLs name a day ("2026-09-29" parsed at Berlin midnight), the apps send
 // noon UTC of the day. Both must select the same day everywhere.
@@ -28,7 +29,7 @@ describe("scheduleDay", () => {
       $queryRaw: () =>
         Promise.resolve([
           {
-            movieId: 99,
+            id: 2,
             rawMovieName: "Fixture Film",
             runtime: 92,
             fallback: {
@@ -47,7 +48,7 @@ describe("scheduleDay", () => {
               where: {
                 isListed?: boolean;
                 dateTime?: { gte: Date };
-                OR?: { dateTime: { gte: Date; lte: Date } }[];
+                OR?: { dateTime: { gte: Date; lt: Date } }[];
               };
             };
           };
@@ -69,7 +70,7 @@ describe("scheduleDay", () => {
                     where.OR.some(
                       (clause) =>
                         row.dateTime >= clause.dateTime.gte &&
-                        row.dateTime <= clause.dateTime.lte,
+                        row.dateTime < clause.dateTime.lt,
                     )),
               )
               .map((row) => ({
@@ -118,17 +119,38 @@ describe("scheduleDay", () => {
   test("maps countries to their time zones", () => {
     expect(getScheduleTimeZone("GERMANY")).toBe("Europe/Berlin");
     expect(getScheduleTimeZone("AUSTRIA")).toBe("Europe/Berlin");
+    expect(getScheduleTimeZone("UNITED_KINGDOM")).toBe("Europe/London");
+  });
+
+  test("London days end at the next local midnight across both clock changes", () => {
+    for (const [date, start, end] of [
+      ["2027-03-28", "2027-03-28T00:00Z", "2027-03-28T23:00Z"],
+      ["2027-10-31", "2027-10-30T23:00Z", "2027-11-01T00:00Z"],
+    ] as const) {
+      expect(
+        getScheduleDayShowingFilter(new Date(`${date}T12:00Z`)).OR,
+      ).toContainEqual({
+        cinema: { country: "UNITED_KINGDOM" },
+        dateTime: { gte: new Date(start), lt: new Date(end) },
+      });
+    }
+  });
+
+  test("distinguishes repeated London showtimes only during the autumn overlap", () => {
+    expect(formatTime("2027-10-31T00:30Z", "Europe/London")).toBe("01:30 BST");
+    expect(formatTime("2027-10-31T01:30Z", "Europe/London")).toBe("01:30 GMT");
+    expect(formatTime("2027-11-01T01:30Z", "Europe/London")).toBe("01:30");
   });
 
   test("selects the day in the cinema's local time", () => {
     for (const date of [webDate, appDate]) {
       expect(getScheduleDayRange(date, "Europe/Berlin")).toEqual({
         gte: new Date("2026-09-28T22:00:00.000Z"),
-        lte: new Date("2026-09-29T21:59:59.999Z"),
+        lt: new Date("2026-09-29T22:00:00.000Z"),
       });
       expect(getScheduleDayRange(date, "Europe/London")).toEqual({
         gte: new Date("2026-09-28T23:00:00.000Z"),
-        lte: new Date("2026-09-29T22:59:59.999Z"),
+        lt: new Date("2026-09-29T23:00:00.000Z"),
       });
     }
   });

@@ -3,16 +3,26 @@
 import { useCallback } from "react";
 import { useQueryState } from "nuqs";
 
-import { DatePicker } from "@waslaeuftin/components/ui/date-picker";
 import {
-  parseCalendarDate,
-  scheduleCalendarDate,
-  serializeCalendarDate,
-} from "@waslaeuftin/helpers/calendarDate";
+  countryCalendarDate,
+  parseProgrammeCalendarDate,
+} from "@waslaeuftin/components/schedule-calendar";
+import { DatePicker } from "@waslaeuftin/components/ui/date-picker";
+import { serializeCalendarDate } from "@waslaeuftin/helpers/calendarDate";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
-export const UrlDatePicker = ({ compact = false }: { compact?: boolean }) => {
+export const UrlDatePicker = ({
+  compact = false,
+  country = "GERMANY",
+}: {
+  compact?: boolean;
+  country?: string;
+}) => {
+  const scheduleCalendarDate = (offset = 0) =>
+    countryCalendarDate(offset, country);
+  const english = useEnglish();
   const [date, setDate] = useQueryState("date", {
-    parse: parseCalendarDate,
+    parse: parseProgrammeCalendarDate,
     serialize: serializeCalendarDate,
     shallow: false,
   });
@@ -22,19 +32,19 @@ export const UrlDatePicker = ({ compact = false }: { compact?: boolean }) => {
       if (
         !date ||
         serializeCalendarDate(date) ===
-          serializeCalendarDate(scheduleCalendarDate())
+          serializeCalendarDate(countryCalendarDate(0, country))
       ) {
         await setDate(null);
       } else {
         await setDate(date ?? null);
       }
     },
-    [setDate],
+    [setDate, country],
   );
 
   const quickDateButtons = [
     {
-      label: "Heute",
+      label: english ? "Today" : "Heute",
       value: scheduleCalendarDate(),
       isActive:
         !date ||
@@ -42,7 +52,7 @@ export const UrlDatePicker = ({ compact = false }: { compact?: boolean }) => {
           serializeCalendarDate(scheduleCalendarDate()),
     },
     {
-      label: "Morgen",
+      label: english ? "Tomorrow" : "Morgen",
       value: scheduleCalendarDate(1),
       isActive:
         Boolean(date) &&
@@ -55,6 +65,7 @@ export const UrlDatePicker = ({ compact = false }: { compact?: boolean }) => {
     return (
       <DatePicker
         compact
+        country={country}
         value={date ?? scheduleCalendarDate()}
         onChange={updateDate}
       />
@@ -83,6 +94,7 @@ export const UrlDatePicker = ({ compact = false }: { compact?: boolean }) => {
         ))}
       </div>
       <DatePicker
+        country={country}
         value={date ?? scheduleCalendarDate()}
         onChange={updateDate}
       />

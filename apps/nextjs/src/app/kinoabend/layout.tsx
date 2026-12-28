@@ -1,10 +1,13 @@
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
+import { getEnglish } from "@waslaeuftin/lib/language-server";
 
-export const metadata = {
-  title: "Kinoabend · wasläuft.in",
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+export async function generateMetadata() {
+  return {
+    title: `${(await getEnglish()) ? "Cinema night" : "Kinoabend"} · wasläuft.in`,
+    robots: { index: false, follow: false },
+    referrer: "no-referrer" as const,
+  };
+}
 
 export default function PlanningLayout({
   children,

@@ -106,6 +106,11 @@ export const persistCinemaxxVueCatalog = async (
               cinema.dieselKinoSlug ||
               cinema.starMovieSlug ||
               cinema.megaplexSlug ||
+              cinema.myVueCinemaId ||
+              cinema.everymanCinemaId ||
+              cinema.showcaseCinemaId ||
+              cinema.picturehouseCinemaId ||
+              cinema.theLightSlug ||
               cinema.cineStarCinemaId ||
               cinema.cineplexCinemaId ||
               cinema.cinfinityCinemaId ||

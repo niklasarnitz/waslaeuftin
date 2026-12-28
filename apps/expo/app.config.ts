@@ -16,6 +16,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     fallbackToCacheTimeout: 0,
   },
   assetBundlePatterns: ["**/*"],
+  locales: {
+    de: "./locales/de.json",
+    en: "./locales/en.json",
+  },
   ios: {
     bundleIdentifier: "com.niklasarnitz.waslaeuft.in",
     supportsTablet: true,
@@ -24,6 +28,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       dark: "./assets/icon-dark.png",
     },
     infoPlist: {
+      CFBundleDevelopmentRegion: "de",
+      CFBundleLocalizations: ["de", "en"],
       // App uses only standard/exempt encryption (HTTPS) — skips the
       // export-compliance prompt on every App Store build/submit.
       ITSAppUsesNonExemptEncryption: false,

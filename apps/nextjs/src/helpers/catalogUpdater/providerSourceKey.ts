@@ -35,4 +35,9 @@ export const providerSourceKey = (
     cinema.dieselKinoSlug,
     cinema.starMovieSlug,
     cinema.megaplexSlug,
+    cinema.myVueCinemaId,
+    cinema.everymanCinemaId,
+    cinema.showcaseCinemaId,
+    cinema.picturehouseCinemaId,
+    cinema.theLightSlug,
   ]);

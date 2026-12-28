@@ -2,19 +2,28 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { de, enGB } from "date-fns/locale";
 import { Calendar as CalendarIcon, ChevronDown } from "lucide-react";
 
+import { countryCalendarDate } from "@waslaeuftin/components/schedule-calendar";
 import { Button } from "@waslaeuftin/components/ui/button";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@waslaeuftin/components/ui/popover";
-import {
-  scheduleCalendarDate,
-  serializeCalendarDate,
-} from "@waslaeuftin/helpers/calendarDate";
+import { serializeCalendarDate } from "@waslaeuftin/helpers/calendarDate";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { cn } from "@waslaeuftin/lib/utils";
+
+function CalendarLoading() {
+  const english = useEnglish();
+  return (
+    <div className="h-[300px] w-[280px] p-4 text-sm">
+      {english ? "Loading calendar…" : "Kalender wird geladen…"}
+    </div>
+  );
+}
 
 const Calendar = dynamic(
   () =>
@@ -22,11 +31,7 @@ const Calendar = dynamic(
       (module) => module.Calendar,
     ),
   {
-    loading: () => (
-      <div className="h-[300px] w-[280px] p-4 text-sm">
-        Kalender wird geladen…
-      </div>
-    ),
+    loading: CalendarLoading,
     ssr: false,
   },
 );
@@ -35,29 +40,40 @@ export type DatePickerProps = {
   value?: Date;
   onChange: (day: Date | undefined) => void;
   compact?: boolean;
+  country?: string;
 };
 
 export function DatePicker({
   value,
   onChange,
   compact = false,
+  country = "GERMANY",
 }: DatePickerProps) {
   const [open, setOpen] = React.useState(false);
+  const english = useEnglish();
   const quickDates = [
-    { label: "Heute", date: scheduleCalendarDate() },
-    { label: "Morgen", date: scheduleCalendarDate(1) },
+    {
+      label: english ? "Today" : "Heute",
+      date: countryCalendarDate(0, country),
+    },
+    {
+      label: english ? "Tomorrow" : "Morgen",
+      date: countryCalendarDate(1, country),
+    },
   ];
   const quickLabel = quickDates.find(
     (day) =>
       value && serializeCalendarDate(day.date) === serializeCalendarDate(value),
   )?.label;
   const formattedDate = value
-    ? new Intl.DateTimeFormat("de-DE", {
+    ? new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
         day: "2-digit",
         month: "2-digit",
         ...(compact ? {} : { year: "numeric" }),
       }).format(value)
-    : "Datum auswählen";
+    : english
+      ? "Select date"
+      : "Datum auswählen";
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -70,7 +86,7 @@ export function DatePicker({
               "w-auto shrink-0 gap-1.5 px-2.5 text-xs sm:w-auto sm:text-sm",
             !value && "text-muted-foreground",
           )}
-          aria-label={`Datum wählen: ${compact && quickLabel ? quickLabel : formattedDate}`}
+          aria-label={`${english ? "Select date" : "Datum wählen"}: ${compact && quickLabel ? quickLabel : formattedDate}`}
         >
           <CalendarIcon
             aria-hidden="true"
@@ -103,6 +119,8 @@ export function DatePicker({
         )}
         <Calendar
           mode="single"
+          locale={english ? enGB : de}
+          today={countryCalendarDate(0, country)}
           selected={value}
           onSelect={(day) => {
             onChange(day);

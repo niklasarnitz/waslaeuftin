@@ -4,9 +4,9 @@ import type {
   ListingCinema as Cinema,
   ListingShowing as Showing,
 } from "@waslaeuftin/core";
-import { formatDistance } from "@waslaeuftin/core";
 import { ShowingTimePill } from "@waslaeuftin/expo/components/showing-time-pill";
 import { groupShowingDays } from "@waslaeuftin/expo/utils/schedule-date";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 
 interface CinemaShowingsCardProps {
   cinema: Cinema;
@@ -23,6 +23,14 @@ export function CinemaShowingsCard({
   onCinemaPress,
   movieName,
 }: CinemaShowingsCardProps) {
+  const english = useEnglish();
+  const locale = english ? "en-GB" : "de-DE";
+  const distance =
+    cinema.distanceKm == null
+      ? null
+      : cinema.distanceKm < 1
+        ? `${Math.round(cinema.distanceKm * 1000).toLocaleString(locale)} m`
+        : `${cinema.distanceKm.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
   return (
     <View
       className="border-border/40 border-t pt-3"
@@ -46,15 +54,15 @@ export function CinemaShowingsCard({
               </Text>
             )}
           </View>
-          {formatDistance(cinema.distanceKm) && (
+          {distance && (
             <Text className="text-primary text-xs font-semibold">
-              {formatDistance(cinema.distanceKm)}
+              {distance}
             </Text>
           )}
         </Pressable>
       )}
 
-      {groupShowingDays(showings).map(([day, group]) => (
+      {groupShowingDays(showings, english).map(([day, group]) => (
         <View key={day} className="mb-2 gap-1">
           <Text className="text-muted-foreground text-xs font-semibold">
             {group.label}

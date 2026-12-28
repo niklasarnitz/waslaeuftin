@@ -13,6 +13,7 @@ import {
   mergePreferences,
   parsePreferences,
 } from "@waslaeuftin/helpers/accountPreferences";
+import { PREFERENCE_VALUE_KEYS as VALUE_KEYS } from "@waslaeuftin/helpers/preferenceStorageKeys";
 import {
   EXCLUSIONS_KEY,
   PINS_KEY,
@@ -29,13 +30,6 @@ import {
 } from "@waslaeuftin/hooks/useStoredPreference";
 
 const SYNC_KEY = "waslaeuftin_preference_sync";
-const VALUE_KEYS = {
-  language: "waslaeuftin_language",
-  format: "waslaeuftin_format",
-  source: "waslaeuftin_recommendation_source",
-  view: "waslaeuftin_view",
-  sort: "waslaeuftin_sort_by",
-} satisfies Record<keyof AccountPreferences["values"], string>;
 
 const EMPTY: AccountPreferences = {
   areas: [],

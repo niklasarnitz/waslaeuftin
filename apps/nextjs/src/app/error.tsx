@@ -5,6 +5,8 @@ import Link from "next/link";
 import { captureException } from "@sentry/nextjs";
 import { AlertTriangle, Home, RefreshCw } from "lucide-react";
 
+import { useEnglish } from "@waslaeuftin/lib/language";
+
 export default function Error({
   error,
   reset,
@@ -12,6 +14,7 @@ export default function Error({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const english = useEnglish();
   useEffect(() => {
     console.error("App render error:", error);
     captureException(error);
@@ -24,11 +27,12 @@ export default function Error({
       </div>
 
       <h1 className="text-foreground text-3xl font-extrabold tracking-tight sm:text-4xl">
-        Etwas ist schiefgelaufen
+        {english ? "Something went wrong" : "Etwas ist schiefgelaufen"}
       </h1>
       <p className="text-muted-foreground mt-2 max-w-md text-sm sm:text-base">
-        Beim Laden der Kinodaten ist ein unerwarteter Fehler aufgetreten. Bitte
-        versuche es erneut.
+        {english
+          ? "An unexpected error occurred while loading cinema data. Please try again."
+          : "Beim Laden der Kinodaten ist ein unerwarteter Fehler aufgetreten. Bitte versuche es erneut."}
       </p>
 
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -37,14 +41,14 @@ export default function Error({
           className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors"
         >
           <RefreshCw className="h-4 w-4" />
-          Erneut versuchen
+          {english ? "Try again" : "Erneut versuchen"}
         </button>
         <Link
           href="/"
           className="bg-secondary text-secondary-foreground hover:bg-secondary/80 border-border inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors"
         >
           <Home className="h-4 w-4" />
-          Zur Startseite
+          {english ? "Back to home" : "Zur Startseite"}
         </Link>
       </div>
     </div>

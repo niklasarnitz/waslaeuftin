@@ -13,6 +13,7 @@ import {
   storeWatchlist,
   useWatchlist,
 } from "@waslaeuftin/hooks/useWatchlist";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 type Status =
   | "local"
@@ -107,8 +108,21 @@ const messages = {
   error: "Verbindung nicht möglich. Bitte versuche es erneut.",
   disconnected: "Verbindung getrennt. Beide Merklisten bleiben erhalten.",
 };
+const englishMessages: Record<Status, string> = {
+  local: "Your watchlist stays in this browser. No account needed.",
+  syncing: "Syncing watchlist…",
+  synced: "Synced with Trackerr",
+  failed: "Sync failed. Your changes remain saved here.",
+  revoked:
+    "Trackerr connection expired or revoked. Your watchlist is kept here.",
+  denied: "Connection declined. Your watchlist stays local.",
+  error: "Could not connect. Please try again.",
+  disconnected: "Disconnected. Both watchlists are kept.",
+};
 
 export function TrackerrControls({ enabled }: { enabled: boolean }) {
+  const english = useEnglish();
+  const text = english ? englishMessages : messages;
   const status = useContext(StatusContext);
   const { temporary, movies } = useWatchlist();
   const [busy, setBusy] = useState(false);
@@ -120,8 +134,10 @@ export function TrackerrControls({ enabled }: { enabled: boolean }) {
     return (
       <p className="text-muted-foreground text-sm">
         {temporary
-          ? "Speichern im Browser blockiert. Änderungen gelten nur für diesen Besuch."
-          : messages.local}
+          ? english
+            ? "Browser storage blocked. Changes only last for this visit."
+            : "Speichern im Browser blockiert. Änderungen gelten nur für diesen Besuch."
+          : text.local}
       </p>
     );
   const act = async () => {
@@ -158,31 +174,39 @@ export function TrackerrControls({ enabled }: { enabled: boolean }) {
     <section className="bg-card space-y-2 rounded-2xl border p-4 text-sm">
       <div className="flex items-center gap-2 font-semibold">
         <Link2 className="text-primary size-4 shrink-0" />
-        <span role="status">{linked ? messages[status] : "Trackerr"}</span>
+        <span role="status">{linked ? text[status] : "Trackerr"}</span>
       </div>
       <p className="text-muted-foreground">
         {linked
-          ? "Änderungen gelten in beiden Apps. Beim Trennen bleiben beide Listen erhalten."
-          : "Verbinde beide Merklisten. Gespeicherte Filme werden zusammengeführt. Danach gelten Hinzufügen und Entfernen in beiden Apps. Dein Tagebuch und deine Bewertungen bleiben privat."}
+          ? english
+            ? "Changes apply in both apps. Both lists are kept when disconnected."
+            : "Änderungen gelten in beiden Apps. Beim Trennen bleiben beide Listen erhalten."
+          : english
+            ? "Connect both watchlists. Saved films will be merged. After that, adding and removing films applies in both apps. Your diary and ratings stay private."
+            : "Verbinde beide Merklisten. Gespeicherte Filme werden zusammengeführt. Danach gelten Hinzufügen und Entfernen in beiden Apps. Dein Tagebuch und deine Bewertungen bleiben privat."}
       </p>
       {!!local && (
         <p className="text-muted-foreground text-xs">
-          Nur hier gespeichert: {local} {local === 1 ? "Film" : "Filme"} ohne
-          TMDB-ID.
+          {english
+            ? `Only saved here: ${local} ${local === 1 ? "film" : "films"} without a TMDB ID.`
+            : `Nur hier gespeichert: ${local} ${local === 1 ? "Film" : "Filme"} ohne TMDB-ID.`}
         </p>
       )}
       {temporary && (
         <p role="alert">
-          Browserspeicher nicht verfügbar. Änderungen gelten nur für diesen
-          Besuch.
+          {english
+            ? "Browser storage unavailable. Changes only last for this visit."
+            : "Browserspeicher nicht verfügbar. Änderungen gelten nur für diesen Besuch."}
         </p>
       )}
-      {!linked && status !== "local" && <p role="status">{messages[status]}</p>}
+      {!linked && status !== "local" && <p role="status">{text[status]}</p>}
       {error && (
         <p role="alert">
           {linked
-            ? "Trennen fehlgeschlagen. Bitte erneut versuchen oder die Freigabe in Trackerr widerrufen."
-            : messages.error}
+            ? english
+              ? "Could not disconnect. Please try again or revoke access in Trackerr."
+              : "Trennen fehlgeschlagen. Bitte erneut versuchen oder die Freigabe in Trackerr widerrufen."
+            : text.error}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
@@ -193,7 +217,7 @@ export function TrackerrControls({ enabled }: { enabled: boolean }) {
             onClick={() => window.dispatchEvent(new Event("watchlist-edit"))}
           >
             <RefreshCw className="size-4" />
-            Jetzt abgleichen
+            {english ? "Sync now" : "Jetzt abgleichen"}
           </button>
         )}
         <button
@@ -201,7 +225,13 @@ export function TrackerrControls({ enabled }: { enabled: boolean }) {
           disabled={busy || (!linked && temporary)}
           onClick={act}
         >
-          {linked ? "Verbindung trennen" : "Mit Trackerr verbinden"}
+          {linked
+            ? english
+              ? "Disconnect"
+              : "Verbindung trennen"
+            : english
+              ? "Connect to Trackerr"
+              : "Mit Trackerr verbinden"}
         </button>
       </div>
     </section>

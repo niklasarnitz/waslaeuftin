@@ -40,11 +40,12 @@ export function theaterData(
 export function programmeBreadcrumbs(
   city: { name: string; slug: string },
   cinema?: { id?: number; name: string; slug: string },
+  english = false,
 ) {
   const items = [
     { name: "wasläuft.in", url: SITE_URL },
     {
-      name: `Kinoprogramm ${city.name}`,
+      name: `${english ? "Cinema programme" : "Kinoprogramm"} ${city.name}`,
       url: `${SITE_URL}${listingPath("city", city.slug)}`,
     },
     ...(cinema

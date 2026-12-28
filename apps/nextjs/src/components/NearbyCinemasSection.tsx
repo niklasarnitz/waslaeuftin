@@ -28,6 +28,7 @@ import {
   setAreaRadius,
   useSavedAreas,
 } from "@waslaeuftin/hooks/useSavedAreas";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { api } from "@waslaeuftin/trpc/react";
 
 type Coordinates = {
@@ -54,9 +55,28 @@ const getInitialRadius = () => {
 };
 
 export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
+  const english = useEnglish();
   const radiusId = useId();
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
-  const [locationError, setLocationError] = useState<string | null>(null);
+  const [errorCode, setLocationError] = useState<
+    "unsupported" | "timeout" | "blocked" | "failed" | null
+  >(null);
+  const locationError =
+    errorCode &&
+    {
+      unsupported: english
+        ? "Your browser does not support location sharing."
+        : "Dein Browser unterstützt keine Standortfreigabe.",
+      timeout: english
+        ? "Your location could not be determined. Please allow access in your browser and try again."
+        : "Standort konnte nicht ermittelt werden. Bitte erlaube den Zugriff im Browser und versuche es erneut.",
+      blocked: english
+        ? "Location access was blocked. Please allow access in your browser."
+        : "Standortzugriff wurde blockiert. Bitte erlaube den Zugriff im Browser.",
+      failed: english
+        ? "Your location could not be read. Please try again."
+        : "Standort konnte nicht gelesen werden. Bitte versuche es erneut.",
+    }[errorCode];
   const [isLocating, setIsLocating] = useState(false);
   const { areas, activeArea } = useSavedAreas();
   const activeId = activeArea?.id ?? null;
@@ -138,7 +158,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
 
   const requestLocation = () => {
     if (!("geolocation" in navigator)) {
-      setLocationError("Dein Browser unterstuetzt keine Standortfreigabe.");
+      setLocationError("unsupported");
       return;
     }
 
@@ -149,9 +169,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
     window.clearTimeout(locationWatchdog.current);
     locationWatchdog.current = window.setTimeout(() => {
       if (requestId !== locationRequestId.current) return;
-      setLocationError(
-        "Standort konnte nicht ermittelt werden. Bitte erlaube den Zugriff im Browser und versuche es erneut.",
-      );
+      setLocationError("timeout");
       setIsLocating(false);
     }, LOCATION_WATCHDOG_MS);
 
@@ -172,15 +190,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
       (error) => {
         if (requestId !== locationRequestId.current) return;
         window.clearTimeout(locationWatchdog.current);
-        if (error.code === 1) {
-          setLocationError(
-            "Standortzugriff wurde blockiert. Bitte erlaube den Zugriff im Browser.",
-          );
-        } else {
-          setLocationError(
-            "Standort konnte nicht gelesen werden. Bitte versuche es erneut.",
-          );
-        }
+        setLocationError(error.code === 1 ? "blocked" : "failed");
         setIsLocating(false);
       },
       {
@@ -223,26 +233,53 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
       <h2 className="text-lg font-bold tracking-tight sm:text-xl">
         {showSearch
           ? noNearbyCinemas
-            ? "Keine Kinos gefunden"
-            : "Finde dein Kino"
+            ? english
+              ? "No cinemas found"
+              : "Keine Kinos gefunden"
+            : english
+              ? "Find your cinema"
+              : "Finde dein Kino"
           : activeArea
-            ? `Filme für „${activeArea.name}“`
-            : "Filme in deiner Nähe"}
+            ? english
+              ? `Films for “${activeArea.name}”`
+              : `Filme für „${activeArea.name}“`
+            : english
+              ? "Films near you"
+              : "Filme in deiner Nähe"}
       </h2>
       <p role="status" className="text-muted-foreground mt-1 mb-3 text-sm">
         {nearbyCinemas.length > 0 && (
           <>
-            {movies.length} {movies.length === 1 ? "Film" : "Filme"}
+            {movies.length}{" "}
+            {english
+              ? movies.length === 1
+                ? "film"
+                : "films"
+              : movies.length === 1
+                ? "Film"
+                : "Filme"}
             {" · "}
             {showingsCount}{" "}
-            {showingsCount === 1 ? "Vorstellung" : "Vorstellungen"}
+            {english
+              ? showingsCount === 1
+                ? "showing"
+                : "showings"
+              : showingsCount === 1
+                ? "Vorstellung"
+                : "Vorstellungen"}
             {" · "}
             {filteredCinemas.length}{" "}
-            {filteredCinemas.length === 1 ? "Kino" : "Kinos"}
+            {english
+              ? filteredCinemas.length === 1
+                ? "cinema"
+                : "cinemas"
+              : filteredCinemas.length === 1
+                ? "Kino"
+                : "Kinos"}
             {" · "}
             {activeArea
-              ? `${appliedRadiusKm} km um ${activeArea.cityName}`
-              : `${appliedRadiusKm} km Umkreis`}
+              ? `${appliedRadiusKm} km ${english ? "around" : "um"} ${activeArea.cityName}`
+              : `${appliedRadiusKm} km ${english ? "radius" : "Umkreis"}`}
           </>
         )}
       </p>
@@ -262,7 +299,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
         <ShowingFilterBar programme={programme}>
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <label htmlFor={radiusId} className="font-medium">
-              Umkreis: {radiusKm} km
+              {english ? "Radius:" : "Umkreis:"} {radiusKm} km
             </label>
             <input
               id={radiusId}
@@ -287,7 +324,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                 className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-8 items-center gap-1.5 rounded-md focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
               >
                 <Compass aria-hidden="true" className="h-3.5 w-3.5" />
-                Standort aktualisieren
+                {english ? "Update location" : "Standort aktualisieren"}
               </button>
             )}
           </div>
@@ -305,7 +342,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
       {nearbyQuery.isLoading && (
         <div className="text-muted-foreground mt-6 flex items-center gap-2 text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Nahe Kinos werden geladen...
+          {english ? "Loading nearby cinemas…" : "Nahe Kinos werden geladen…"}
         </div>
       )}
 
@@ -314,10 +351,16 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
           <div>
             <p className="text-muted-foreground mt-1 max-w-xl text-sm">
               {noNearbyCinemas
-                ? `Im Umkreis von ${appliedRadiusKm} km wurden keine Kinos mit Vorstellungen gefunden. Suche nach einer Stadt oder einem Kino.`
+                ? english
+                  ? `No cinemas with showings found within ${appliedRadiusKm} km. Search for a city or cinema.`
+                  : `Im Umkreis von ${appliedRadiusKm} km wurden keine Kinos mit Vorstellungen gefunden. Suche nach einer Stadt oder einem Kino.`
                 : nearbyQuery.isError
-                  ? "Die Kinos konnten nicht geladen werden. Suche stattdessen nach einer Stadt oder einem Kino."
-                  : "Suche nach einer Stadt, einem Kino oder einem Film. Mit deinem Standort zeigen wir dir das Programm in deiner Nähe."}
+                  ? english
+                    ? "Cinemas could not be loaded. Search for a city or cinema instead."
+                    : "Die Kinos konnten nicht geladen werden. Suche stattdessen nach einer Stadt oder einem Kino."
+                  : english
+                    ? "Search for a city, cinema or film. Share your location to see the programme near you."
+                    : "Suche nach einer Stadt, einem Kino oder einem Film. Mit deinem Standort zeigen wir dir das Programm in deiner Nähe."}
             </p>
           </div>
           {noNearbyCinemas && appliedRadiusKm < MAX_RADIUS_KM && (
@@ -327,7 +370,9 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                 applyRadius(activeId, clampRadius(appliedRadiusKm * 2))
               }
             >
-              Umkreis auf {clampRadius(appliedRadiusKm * 2)} km vergrößern
+              {english
+                ? `Increase radius to ${clampRadius(appliedRadiusKm * 2)} km`
+                : `Umkreis auf ${clampRadius(appliedRadiusKm * 2)} km vergrößern`}
             </Button>
           )}
           <CommandSearch inline />
@@ -343,16 +388,24 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                 <Compass aria-hidden="true" />
               )}
               {isLocating
-                ? "Standort wird ermittelt…"
+                ? english
+                  ? "Finding your location…"
+                  : "Standort wird ermittelt…"
                 : locationError || (coordinates && !activeArea)
-                  ? "Standort erneut versuchen"
-                  : "Kinos in meiner Nähe"}
+                  ? english
+                    ? "Try location again"
+                    : "Standort erneut versuchen"
+                  : english
+                    ? "Cinemas near me"
+                    : "Kinos in meiner Nähe"}
             </Button>
             <Link
               href="/request-cinema"
               className="text-primary text-sm hover:underline"
             >
-              Dein Kino fehlt? Kino wünschen
+              {english
+                ? "Cinema missing? Request a cinema"
+                : "Dein Kino fehlt? Kino wünschen"}
             </Link>
           </div>
           <p role="status" className="text-muted-foreground text-sm">
@@ -370,7 +423,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
 
           <div className="mt-6">
             <h3 className="text-foreground/60 text-sm font-semibold tracking-[0.14em] uppercase">
-              Kinos in der Nähe
+              {english ? "Nearby cinemas" : "Kinos in der Nähe"}
             </h3>
 
             <div className="mt-3 grid gap-2 sm:grid-cols-2 sm:gap-3">
@@ -428,7 +481,13 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
                       <span className="border-border/80 text-foreground/80 rounded-full border px-2 py-0.5 sm:px-2.5 sm:py-1">
                         {cinema.movies.length}{" "}
-                        {cinema.movies.length === 1 ? "Film" : "Filme"}
+                        {english
+                          ? cinema.movies.length === 1
+                            ? "film"
+                            : "films"
+                          : cinema.movies.length === 1
+                            ? "Film"
+                            : "Filme"}
                       </span>
                       <span className="border-border/80 text-foreground/80 rounded-full border px-2 py-0.5 sm:px-2.5 sm:py-1">
                         {(() => {
@@ -436,7 +495,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                           for (const movie of cinema.movies) {
                             count += movie.showings.length;
                           }
-                          return `${count} ${count === 1 ? "Vorstellung" : "Vorstellungen"}`;
+                          return `${count} ${english ? (count === 1 ? "showing" : "showings") : count === 1 ? "Vorstellung" : "Vorstellungen"}`;
                         })()}
                       </span>
                     </div>
@@ -444,10 +503,13 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
                     {nextShowing && (
                       <p className="bg-muted/40 text-muted-foreground mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] sm:mt-3 sm:px-2.5 sm:py-1.5 sm:text-xs">
                         <Ticket className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                        Nächste Vorstellung um{" "}
+                        {english
+                          ? "Next showing at"
+                          : "Nächste Vorstellung um"}{" "}
                         {formatShowingTime(
                           nextShowing.dateTime,
                           nextShowing.timeZone,
+                          english,
                         )}
                       </p>
                     )}

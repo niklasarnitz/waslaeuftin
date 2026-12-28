@@ -8,18 +8,28 @@ import { JsonLd } from "@waslaeuftin/components/StructuredData/JsonLd";
 import { Constants } from "@waslaeuftin/globals/Constants";
 import { homepageProgramme } from "@waslaeuftin/helpers/homepageProgramme";
 import { listingMetadata } from "@waslaeuftin/helpers/seo";
+import { getEnglish } from "@waslaeuftin/lib/language-server";
 
 export const dynamic = "force-dynamic";
+
+const homeCopy = async () =>
+  (await getEnglish())
+    ? {
+        title: "What’s on at the cinema today? Films near you",
+        cta: "Find films showing today at cinemas near you. Compare showtimes and book tickets.",
+      }
+    : Constants.home;
 
 export async function generateMetadata({
   searchParams,
 }: {
   searchParams: Promise<{ date?: string; searchQuery?: string }>;
 }): Promise<Metadata> {
+  const home = await homeCopy();
   return {
     ...listingMetadata("/", true, await searchParams),
-    title: `${Constants.home.title} | ${Constants.appName}`,
-    description: Constants.home.cta,
+    title: `${home.title} | ${Constants.appName}`,
+    description: home.cta,
   };
 }
 
@@ -38,7 +48,7 @@ export default async function Home({
     "@type": "WebSite",
     name: Constants.appName,
     url: "https://waslaeuft.in/",
-    description: Constants.home.cta,
+    description: (await homeCopy()).cta,
     potentialAction: {
       "@type": "SearchAction",
       target: "https://waslaeuft.in/?searchQuery={search_term_string}",
@@ -63,6 +73,7 @@ export default async function Home({
               <HomepageProgramme
                 cities={await homepageProgramme(decodedParams.date)}
                 date={decodedParams.date}
+                english={await getEnglish()}
               />
             </>
           )}

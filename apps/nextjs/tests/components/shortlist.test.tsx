@@ -8,6 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 let mounted = true;
 let refused = false;
 let subscribe: (listener: () => void) => () => void = () => () => {};
+await mock.module("@waslaeuftin/lib/language", () => ({
+  useEnglish: () => false,
+}));
 const { useState: realState, useSyncExternalStore: realStore } = React;
 await mock.module("react", () => ({
   ...React,

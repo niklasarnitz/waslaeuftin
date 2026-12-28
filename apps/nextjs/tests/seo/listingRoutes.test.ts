@@ -4,12 +4,18 @@ const cinema = {
   id: 7,
   name: "Größe",
   slug: "größe_a/b",
+  country: "GERMANY",
   cityId: 1,
-  city: { id: 1, name: "Lüneburg", slug: "lüneburg" },
+  city: { id: 1, name: "Lüneburg", slug: "lüneburg", country: "GERMANY" },
   cinemas: [],
 };
+let english = false;
 let sameSlugCinemas = [cinema];
 const reachedRender = new Error("page rendered without redirecting");
+
+mock.module("@waslaeuftin/lib/language-server", () => ({
+  getEnglish: () => Promise.resolve(english),
+}));
 
 mock.module("@waslaeuftin/db/client", () => ({
   db: {
@@ -37,8 +43,9 @@ mock.module("@waslaeuftin/helpers/nextShowing", () => ({
 const city = await import("@waslaeuftin/app/city/[citySlug]/page");
 const { default: LegacyCinema } =
   await import("@waslaeuftin/app/cinema/[cinemaSlug]/page");
-const { default: CinemaPage } =
+const cinemaRoute =
   await import("@waslaeuftin/app/cinema/[cinemaSlug]/[cinemaId]/page");
+const CinemaPage = cinemaRoute.default;
 
 // Next.js signals redirects by throwing an error whose digest holds the target.
 const digest = (page: Promise<unknown>) =>
@@ -52,8 +59,67 @@ const encodedSlug = encodeURIComponent(cinema.slug);
 const canonical = `/cinema/${encodedSlug}/7`;
 
 beforeEach(() => {
+  english = false;
+  cinema.country = "GERMANY";
+  cinema.city.country = "GERMANY";
   sameSlugCinemas = [cinema];
 });
+
+test.each([true, false])(
+  "listing metadata uses the UI language (English: %s), not country",
+  async (language) => {
+    english = language;
+    for (const country of ["GERMANY", "AUSTRIA", "UNITED_KINGDOM"]) {
+      cinema.country = country;
+      cinema.city.country = country;
+      const cityMetadata = await city.generateMetadata({
+        params: Promise.resolve({ citySlug: cinema.city.slug }),
+        searchParams: query("2099-01-02"),
+      });
+      const cinemaMetadata = await cinemaRoute.generateMetadata({
+        params: Promise.resolve({ cinemaSlug: encodedSlug, cinemaId: "7" }),
+        searchParams: query("2099-01-02"),
+      });
+      for (const metadata of [cityMetadata, cinemaMetadata]) {
+        expect(metadata.title).toContain(
+          language ? "Cinema programme" : "Kinoprogramm",
+        );
+        expect(metadata.description).toContain(
+          language ? "showtimes" : "Spielzeiten",
+        );
+        expect(metadata.robots).toEqual({ index: false, follow: true });
+      }
+      expect(cityMetadata.alternates?.canonical).toBe("/city/l%C3%BCneburg");
+      expect(cinemaMetadata.alternates?.canonical).toBe(canonical);
+    }
+  },
+);
+
+test.each([true, false])(
+  "missing listing metadata is localized (English: %s)",
+  async (language) => {
+    english = language;
+    const missing = [
+      await city.generateMetadata({
+        params: Promise.resolve({ citySlug: "missing" }),
+        searchParams: query(),
+      }),
+      await cinemaRoute.generateMetadata({
+        params: Promise.resolve({ cinemaSlug: "missing", cinemaId: "8" }),
+        searchParams: query(),
+      }),
+    ];
+    for (const metadata of missing) {
+      expect(metadata.title).toContain(language ? "Error 404" : "Fehler 404");
+      expect(metadata.description).toBe(
+        language
+          ? "This page could not be found."
+          : "Diese Seite konnte nicht gefunden werden.",
+      );
+      expect(metadata.robots).toEqual({ index: false, follow: true });
+    }
+  },
+);
 
 describe("listing routes with percent-encoded slugs", () => {
   test("city pages resolve slugs with umlauts", async () => {

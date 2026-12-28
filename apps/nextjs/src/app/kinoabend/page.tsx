@@ -11,13 +11,20 @@ import {
   toggleShowing,
   useShortlist,
 } from "@waslaeuftin/hooks/useShortlist";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { api } from "@waslaeuftin/trpc/react";
 
+import { pollError } from "./language";
 import { field, primary, Screening, secondary } from "./Screening";
 
 export default function Planner() {
+  const english = useEnglish();
   const ids = useShortlist();
-  const [title, setTitle] = useState("Unser Kinoabend");
+  // Keep an untouched default responsive to language changes without replacing
+  // anything the visitor has typed or changing titles on existing polls.
+  const [draftTitle, setTitle] = useState<string>();
+  const title =
+    draftTitle ?? (english ? "Our cinema night" : "Unser Kinoabend");
   const [last, setLast] = useState("");
   const router = useRouter();
   const mine = api.polls.mine.useQuery(undefined, {
@@ -52,17 +59,24 @@ export default function Planner() {
   return (
     <>
       <div className="space-y-2">
-        <h2 className="text-2xl font-bold tracking-tight">Zusammen ins Kino</h2>
+        <h2 className="text-2xl font-bold tracking-tight">
+          {english ? "Go to the cinema together" : "Zusammen ins Kino"}
+        </h2>
         <p className="text-muted-foreground text-sm">
-          Sammle bis zu {MAX_SHORTLIST} Vorstellungen im Programm. Teile dann
-          einen Link und stimme mit Freunden ab. Ohne Anmeldung.
+          {english
+            ? `Collect up to ${MAX_SHORTLIST} screenings from the programme. Then share a link and vote with friends. No sign-up required.`
+            : `Sammle bis zu ${MAX_SHORTLIST} Vorstellungen im Programm. Teile dann einen Link und stimme mit Freunden ab. Ohne Anmeldung.`}
         </p>
       </div>
       {mine.data && (
         <section className="space-y-2">
-          <h3 className="font-bold">Meine Kinoabende</h3>
+          <h3 className="font-bold">
+            {english ? "My cinema nights" : "Meine Kinoabende"}
+          </h3>
           <p className="text-muted-foreground text-sm">
-            Neue Abstimmungen und Stimmen werden mit deinem Konto verbunden.
+            {english
+              ? "New polls and votes are linked to your account."
+              : "Neue Abstimmungen und Stimmen werden mit deinem Konto verbunden."}
           </p>
           {mine.data.map((poll) => (
             <Link
@@ -74,8 +88,21 @@ export default function Planner() {
                 {poll.title}
               </span>
               <span className="text-muted-foreground text-sm">
-                {poll.organizer ? "Verwalten" : "Teilgenommen"} ·{" "}
-                {poll.chosenId ? "Termin festgelegt" : "Offen"}
+                {poll.organizer
+                  ? english
+                    ? "Manage"
+                    : "Verwalten"
+                  : english
+                    ? "Participated"
+                    : "Teilgenommen"}{" "}
+                ·{" "}
+                {poll.chosenId
+                  ? english
+                    ? "Screening chosen"
+                    : "Termin festgelegt"
+                  : english
+                    ? "Open"
+                    : "Offen"}
               </span>
             </Link>
           ))}
@@ -83,7 +110,9 @@ export default function Planner() {
       )}
       {mine.isError && (
         <button className={secondary} onClick={() => void mine.refetch()}>
-          Meine Kinoabende erneut laden
+          {english
+            ? "Reload my cinema nights"
+            : "Meine Kinoabende erneut laden"}
         </button>
       )}
       {last && (
@@ -91,18 +120,24 @@ export default function Planner() {
           className="text-primary inline-block text-sm font-semibold hover:underline"
           href={last}
         >
-          Letzte Abstimmung verwalten →
+          {english ? "Manage last poll →" : "Letzte Abstimmung verwalten →"}
         </Link>
       )}
       {!ids.length ? (
         <section className="bg-muted/30 space-y-4 rounded-2xl border px-5 py-10 text-center">
           <UsersRound className="text-primary mx-auto size-9" />
-          <h3 className="text-lg font-bold">Noch keine Termine ausgewählt</h3>
+          <h3 className="text-lg font-bold">
+            {english
+              ? "No screenings selected yet"
+              : "Noch keine Termine ausgewählt"}
+          </h3>
           <p className="text-muted-foreground text-sm">
-            Tippe neben einer Uhrzeit auf „+“ oder „+ Kinoabend“.
+            {english
+              ? "Tap “+” or “+ Cinema night” next to a showtime."
+              : "Tippe neben einer Uhrzeit auf „+“ oder „+ Kinoabend“."}
           </p>
           <Link className={`${primary} inline-flex`} href="/">
-            Zum Programm
+            {english ? "View programme" : "Zum Programm"}
           </Link>
         </section>
       ) : (
@@ -114,7 +149,7 @@ export default function Planner() {
           }}
         >
           <label className="block space-y-2 text-sm font-semibold">
-            <span>Titel der Abstimmung</span>
+            <span>{english ? "Poll title" : "Titel der Abstimmung"}</span>
             <input
               className={field}
               value={title}
@@ -124,16 +159,21 @@ export default function Planner() {
             />
           </label>
           <h3 className="font-bold">
-            Deine Auswahl · {ids.length}/{MAX_SHORTLIST}
+            {english ? "Your selection" : "Deine Auswahl"} · {ids.length}/
+            {MAX_SHORTLIST}
           </h3>
-          {query.isPending && <p role="status">Lade Termine…</p>}
+          {query.isPending && (
+            <p role="status">
+              {english ? "Loading screenings…" : "Lade Termine…"}
+            </p>
+          )}
           {query.isError && (
             <button
               type="button"
               className={secondary}
               onClick={() => void query.refetch()}
             >
-              Termine erneut laden
+              {english ? "Reload screenings" : "Termine erneut laden"}
             </button>
           )}
           {query.data &&
@@ -147,12 +187,20 @@ export default function Planner() {
                   {s ? (
                     <Screening s={s} />
                   ) : (
-                    <p>Vorstellung nicht mehr verfügbar</p>
+                    <p>
+                      {english
+                        ? "Screening no longer available"
+                        : "Vorstellung nicht mehr verfügbar"}
+                    </p>
                   )}
                   <button
                     type="button"
                     className="hover:bg-muted grid size-9 shrink-0 place-items-center rounded-full border"
-                    aria-label={`${s?.movie ?? "Termin"} entfernen`}
+                    aria-label={
+                      english
+                        ? `Remove ${s?.movie ?? "screening"}`
+                        : `${s?.movie ?? "Termin"} entfernen`
+                    }
                     onClick={() => toggleShowing(id)}
                   >
                     <X className="size-4" />
@@ -164,7 +212,9 @@ export default function Planner() {
             (query.data.length !== ids.length ||
               query.data.some((s) => s.status)) && (
               <p role="alert">
-                Entferne nicht verfügbare Termine vor dem Teilen.
+                {english
+                  ? "Remove unavailable screenings before sharing."
+                  : "Entferne nicht verfügbare Termine vor dem Teilen."}
               </p>
             )}
           <div className="flex flex-wrap items-center gap-3">
@@ -178,17 +228,19 @@ export default function Planner() {
                 create.isPending
               }
             >
-              Abstimmung erstellen
+              {english ? "Create poll" : "Abstimmung erstellen"}
             </button>
             <Link href="/" className={secondary}>
-              Weitere Termine
+              {english ? "More screenings" : "Weitere Termine"}
             </Link>
           </div>
-          {create.isError && <p role="alert">{create.error.message}</p>}
+          {create.isError && (
+            <p role="alert">{pollError(create.error.message, english)}</p>
+          )}
           <p className="text-muted-foreground text-sm">
-            Alle mit dem Einladungslink sehen Namen und Stimmen. Die Abstimmung
-            läuft 24 Stunden nach dem letzten oder festgelegten Termin ab und
-            wird anschließend gelöscht.
+            {english
+              ? "Everyone with the invitation link can see names and votes. The poll expires 24 hours after the last or chosen screening and is then deleted."
+              : "Alle mit dem Einladungslink sehen Namen und Stimmen. Die Abstimmung läuft 24 Stunden nach dem letzten oder festgelegten Termin ab und wird anschließend gelöscht."}
           </p>
         </form>
       )}

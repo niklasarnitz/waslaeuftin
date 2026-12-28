@@ -7,8 +7,10 @@ import { searchMatches, searchSchema } from "@waslaeuftin/helpers/kinoAbo";
 import {
   deleteKinoAbo,
   MAX_SEARCHES,
+  pushLanguageSchema,
   replaceKinoAbo,
   subscriptionSchema,
+  updateKinoAboLanguage,
 } from "@waslaeuftin/helpers/notifications/kinoAboDelivery";
 import { getVapidDetails } from "@waslaeuftin/helpers/notifications/webPushSender";
 
@@ -21,7 +23,9 @@ const reply = (status: number) =>
   NextResponse.json({ ok: status === 200 }, { status, headers });
 
 const removeInput = z.object({ subscription: subscriptionSchema });
+const languageInput = removeInput.extend({ language: pushLanguageSchema });
 const replaceInput = removeInput.extend({
+  language: pushLanguageSchema.default("de"),
   searches: z
     .array(searchSchema)
     .max(MAX_SEARCHES)
@@ -68,12 +72,14 @@ export async function PUT(request: NextRequest) {
   const input = replaceInput.safeParse(await readJson(request));
   if (!input.success) return reply(400);
   try {
-    const { subscription, searches } = input.data;
+    const { subscription, searches, language } = input.data;
     const result = await replaceKinoAbo(
       db,
       subscription,
       searches,
       searchMatches,
+      new Date(),
+      language,
     );
     return reply(
       {
@@ -87,6 +93,23 @@ export async function PUT(request: NextRequest) {
   } catch {
     // Database exceptions can include the endpoint and its keys.
     console.error("[kino-abo] could not save a subscription");
+    return reply(500);
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  if (!isSameOrigin(request)) return reply(403);
+  const input = languageInput.safeParse(await readJson(request));
+  if (!input.success) return reply(400);
+  try {
+    const result = await updateKinoAboLanguage(
+      db,
+      input.data.subscription,
+      input.data.language,
+    );
+    return reply({ saved: 200, forbidden: 403, conflict: 409 }[result]);
+  } catch {
+    console.error("[kino-abo] could not update subscription language");
     return reply(500);
   }
 }

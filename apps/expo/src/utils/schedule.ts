@@ -1,21 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 
 import { createScheduleDate } from "@waslaeuftin/core";
-import { parseScheduleDate } from "@waslaeuftin/expo/utils/schedule-date";
+import { getScheduleTimeZone } from "@waslaeuftin/core/date";
+import { parseProgrammeDate } from "@waslaeuftin/expo/utils/schedule-date";
 
 export {
+  parseProgrammeDate,
   parseScheduleDate,
   scheduleDateKey,
 } from "@waslaeuftin/expo/utils/schedule-date";
 
-export function useScheduleToday() {
-  const [today, setToday] = useState(() => createScheduleDate());
+export function useScheduleToday(country = "GERMANY") {
+  const timeZone = getScheduleTimeZone(country);
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const update = () => {
-      const next = createScheduleDate();
-      setToday((previous) =>
-        previous.getTime() === next.getTime() ? previous : next,
+      const next = new Date();
+      setNow((previous) =>
+        createScheduleDate(0, previous, timeZone).getTime() ===
+        createScheduleDate(0, next, timeZone).getTime()
+          ? previous
+          : next,
       );
     };
     const timer = setInterval(update, 15_000);
@@ -26,13 +32,15 @@ export function useScheduleToday() {
       clearInterval(timer);
       subscription.remove();
     };
-  }, []);
-  return today;
+  }, [timeZone]);
+  return useMemo(() => createScheduleDate(0, now, timeZone), [now, timeZone]);
 }
 
-// An explicit selection stays fixed; the default "today" follows Berlin midnight.
-export function useScheduleSelection(initial?: string) {
-  const today = useScheduleToday();
-  const [explicitDate, setDate] = useState(() => parseScheduleDate(initial));
-  return [explicitDate ?? today, setDate] as const;
+// An explicit selection stays fixed; the default follows the cinema-local day.
+export function useScheduleSelection(initial?: string, country = "GERMANY") {
+  const today = useScheduleToday(country);
+  const [explicitDate, setDate] = useState(() => parseProgrammeDate(initial));
+  const selectDate = (date: Date | undefined) =>
+    setDate(date?.getTime() === today.getTime() ? undefined : date);
+  return [explicitDate ?? today, selectDate] as const;
 }

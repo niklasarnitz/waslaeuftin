@@ -14,6 +14,7 @@ import {
   MIN_RADIUS_KM,
   removeArea,
 } from "@waslaeuftin/hooks/useSavedAreas";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { api } from "@waslaeuftin/trpc/react";
 
 type City = Pick<SavedArea, "latitude" | "longitude"> & { name: string };
@@ -33,6 +34,7 @@ function AreaForm({
   onSaved: () => void;
 }) {
   const id = useId();
+  const english = useEnglish();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [city, setCity] = useState<City | null>(null);
@@ -89,7 +91,7 @@ function AreaForm({
     return (
       <form onSubmit={submit}>
         <label htmlFor={`${id}-city`} className="text-xs font-medium">
-          Stadt für ein neues Gebiet
+          {english ? "City for a new area" : "Stadt für ein neues Gebiet"}
         </label>
         <Input
           id={`${id}-city`}
@@ -99,11 +101,14 @@ function AreaForm({
           maxLength={200}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="Stadt suchen…"
+          placeholder={english ? "Search for a city…" : "Stadt suchen…"}
           className="bg-background mt-1 h-10"
         />
         {results.length > 0 && (
-          <ul aria-label="Gefundene Städte" className="mt-1">
+          <ul
+            aria-label={english ? "Cities found" : "Gefundene Städte"}
+            className="mt-1"
+          >
             {results.map((result) => {
               const unknown =
                 result.latitude === null || result.longitude === null;
@@ -121,7 +126,9 @@ function AreaForm({
                     />
                     {result.name}
                     {unknown && (
-                      <span className="text-xs">(Lage unbekannt)</span>
+                      <span className="text-xs">
+                        {english ? "(Location unknown)" : "(Lage unbekannt)"}
+                      </span>
                     )}
                   </button>
                 </li>
@@ -132,10 +139,16 @@ function AreaForm({
         <p role="status" className="text-muted-foreground mt-1 text-xs">
           {text.trim() && results.length === 0
             ? pending || isFetching
-              ? "Suche läuft…"
+              ? english
+                ? "Searching…"
+                : "Suche läuft…"
               : isError
-                ? "Die Suche konnte nicht geladen werden. Bitte versuche es erneut."
-                : "Keine Stadt gefunden."
+                ? english
+                  ? "Could not load the search. Please try again."
+                  : "Die Suche konnte nicht geladen werden. Bitte versuche es erneut."
+                : english
+                  ? "No city found."
+                  : "Keine Stadt gefunden."
             : null}
         </p>
       </form>
@@ -151,7 +164,7 @@ function AreaForm({
           onClick={() => setCity(null)}
           className="text-primary focus-visible:ring-ring min-h-8 rounded-md text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
         >
-          Andere Stadt
+          {english ? "Change city" : "Andere Stadt"}
         </button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 sm:gap-4">
@@ -172,13 +185,15 @@ function AreaForm({
           />
           {nameTaken && (
             <p id={`${id}-taken`} className="text-destructive mt-1 text-xs">
-              Ein Gebiet mit diesem Namen gibt es schon.
+              {english
+                ? "An area with this name already exists."
+                : "Ein Gebiet mit diesem Namen gibt es schon."}
             </p>
           )}
         </div>
         <div>
           <label htmlFor={`${id}-radius`} className="text-xs font-medium">
-            Umkreis: {radiusKm} km
+            {english ? "Radius" : "Umkreis"}: {radiusKm} km
           </label>
           <input
             id={`${id}-radius`}
@@ -193,7 +208,7 @@ function AreaForm({
         </div>
       </div>
       <Button type="submit" size="sm" disabled={!trimmedName || nameTaken}>
-        Gebiet speichern
+        {english ? "Save area" : "Gebiet speichern"}
       </Button>
     </form>
   );
@@ -221,6 +236,7 @@ export function SavedAreaPicker({
   onSaved,
 }: SavedAreaPickerProps) {
   const panelId = useId();
+  const english = useEnglish();
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -228,7 +244,7 @@ export function SavedAreaPicker({
     <div className="mb-3">
       <div
         role="group"
-        aria-label="Gebiet"
+        aria-label={english ? "Area" : "Gebiet"}
         className="flex flex-wrap gap-1.5 p-0.5"
       >
         {areas.map((area) => (
@@ -258,7 +274,7 @@ export function SavedAreaPicker({
             ) : (
               <Compass aria-hidden="true" className="h-3.5 w-3.5" />
             )}
-            Mein Standort
+            {english ? "My location" : "Mein Standort"}
           </button>
         )}
         <button
@@ -270,7 +286,13 @@ export function SavedAreaPicker({
           className={`${pillClass} border-border bg-background hover:bg-muted border-dashed`}
         >
           <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-          {areas.length > 0 ? "Gebiete verwalten" : "Gebiet speichern"}
+          {areas.length > 0
+            ? english
+              ? "Manage areas"
+              : "Gebiete verwalten"
+            : english
+              ? "Save area"
+              : "Gebiet speichern"}
         </button>
       </div>
 
@@ -291,7 +313,7 @@ export function SavedAreaPicker({
             />
             {areas.length > 0 && (
               <ul
-                aria-label="Gespeicherte Gebiete"
+                aria-label={english ? "Saved areas" : "Gespeicherte Gebiete"}
                 className="divide-border divide-y border-t"
               >
                 {areas.map((area) => (
@@ -300,12 +322,17 @@ export function SavedAreaPicker({
                       {area.name}
                       <span className="text-muted-foreground text-xs">
                         {" · "}
-                        {area.radiusKm} km um {area.cityName}
+                        {area.radiusKm} km {english ? "around" : "um"}{" "}
+                        {area.cityName}
                       </span>
                     </span>
                     <button
                       type="button"
-                      aria-label={`${area.name} entfernen`}
+                      aria-label={
+                        english
+                          ? `Remove ${area.name}`
+                          : `${area.name} entfernen`
+                      }
                       onClick={() => {
                         removeArea(area.id);
                         toggleRef.current?.focus();
@@ -319,7 +346,9 @@ export function SavedAreaPicker({
               </ul>
             )}
             <p className="text-muted-foreground text-xs">
-              Gebiete werden lokal und auf Wunsch im Konto gespeichert.
+              {english
+                ? "Areas are saved locally and optionally in your account."
+                : "Gebiete werden lokal und auf Wunsch im Konto gespeichert."}
             </p>
           </>
         )}

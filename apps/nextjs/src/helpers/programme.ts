@@ -2,9 +2,14 @@ import moment from "moment-timezone";
 
 import type { Cinema } from "@waslaeuftin/db";
 import { categorizeShowingTags, normalizeMovieTitle } from "@waslaeuftin/core";
+import {
+  getScheduleTimeZone,
+  parseProgrammeDate,
+} from "@waslaeuftin/core/date";
 
-const TIME_ZONE = "Europe/Berlin";
 export const PROGRAMME_STALE_MS = 36 * 60 * 60 * 1000;
+
+export { parseProgrammeDate };
 
 export function freshness(updated: Date | null, now = new Date()) {
   if (!updated || updated.getTime() > now.getTime()) return "unknown";
@@ -13,13 +18,42 @@ export function freshness(updated: Date | null, now = new Date()) {
     : "current";
 }
 
-export function programmeTitle(place: string, date?: string, now = new Date()) {
-  const selected = date
-    ? moment.tz(date, TIME_ZONE)
-    : moment(now).tz(TIME_ZONE);
-  const label = selected.isSame(moment(now).tz(TIME_ZONE), "day")
-    ? "heute"
-    : `am ${selected.format("DD.MM.YYYY")}`;
+export function programmeDayLabel(
+  date?: string,
+  country = "GERMANY",
+  now = new Date(),
+  relativeTomorrow = true,
+  english = false,
+) {
+  const timeZone = getScheduleTimeZone(country);
+  const selectedDate = parseProgrammeDate(date);
+  const selected = selectedDate
+    ? moment(selectedDate).tz(timeZone)
+    : moment(now).tz(timeZone);
+  if (
+    relativeTomorrow &&
+    selected.isSame(moment(now).tz(timeZone).add(1, "day"), "day")
+  )
+    return english ? "tomorrow" : "morgen";
+  return selected.isSame(moment(now).tz(timeZone), "day")
+    ? english
+      ? "today"
+      : "heute"
+    : english
+      ? `on ${selected.locale("en").format("D MMMM YYYY")}`
+      : `am ${selected.format("DD.MM.YYYY")}`;
+}
+
+export function programmeTitle(
+  place: string,
+  date?: string,
+  now = new Date(),
+  country = "GERMANY",
+  english = false,
+) {
+  const label = programmeDayLabel(date, country, now, false, english);
+  if (english)
+    return `Cinema programme ${place} – Films & showtimes ${label} | wasläuft.in`;
   return `Kinoprogramm ${place} – Filme & Spielzeiten ${label} | wasläuft.in`;
 }
 
@@ -35,20 +69,19 @@ export function buildHighlights(
   showings: HighlightShowing[],
   now = new Date(),
 ) {
-  const tomorrow = moment(now)
-    .tz(TIME_ZONE)
-    .add(1, "day")
-    .startOf("day")
-    .valueOf();
-  const horizon = moment(now)
-    .tz(TIME_ZONE)
-    .add(8, "days")
-    .startOf("day")
-    .valueOf();
+  const local = (s: HighlightShowing) =>
+    moment(s.dateTime).tz(getScheduleTimeZone(s.cinema.country));
+  const boundary = (s: HighlightShowing, days: number) =>
+    moment(now)
+      .tz(getScheduleTimeZone(s.cinema.country))
+      .add(days, "days")
+      .startOf("day")
+      .valueOf();
   const upcoming = showings
     .filter(
       (s) =>
-        s.dateTime.getTime() >= now.getTime() && s.dateTime.getTime() < horizon,
+        s.dateTime.getTime() >= now.getTime() &&
+        s.dateTime.getTime() < boundary(s, 8),
     )
     .sort(
       (a, b) =>
@@ -56,7 +89,7 @@ export function buildHighlights(
         a.movie.name.localeCompare(b.movie.name, "de") ||
         a.cinema.slug.localeCompare(b.cinema.slug),
     );
-  const today = upcoming.filter((s) => s.dateTime.getTime() < tomorrow);
+  const today = upcoming.filter((s) => s.dateTime.getTime() < boundary(s, 1));
   const section = (items: HighlightShowing[]) => {
     const seen = new Set<string | number>();
     return {
@@ -72,9 +105,7 @@ export function buildHighlights(
     };
   };
   return {
-    evening: section(
-      today.filter((s) => moment(s.dateTime).tz(TIME_ZONE).hour() >= 18),
-    ),
+    evening: section(today.filter((s) => local(s).hour() >= 18)),
     original: section(
       today.filter((s) => {
         const tags = categorizeShowingTags(
@@ -84,7 +115,9 @@ export function buildHighlights(
         return tags.some((t) => ["OV", "OmU", "OmeU", "OmEU"].includes(t));
       }),
     ),
-    upcoming: section(upcoming.filter((s) => s.dateTime.getTime() >= tomorrow)),
+    upcoming: section(
+      upcoming.filter((s) => s.dateTime.getTime() >= boundary(s, 1)),
+    ),
   };
 }
 
@@ -124,9 +157,19 @@ export function programmeProviders(
     | "isKinoTicketsExpress"
     | "premiumKinoSubdomain"
     | "cineplexxAtCinemaId"
+    | "myVueCinemaId"
+    | "everymanCinemaId"
+    | "showcaseCinemaId"
+    | "picturehouseCinemaId"
+    | "theLightSlug"
   >,
 ) {
   return [
+    cinema.myVueCinemaId ? "Vue" : null,
+    cinema.everymanCinemaId ? "Everyman" : null,
+    cinema.showcaseCinemaId ? "Showcase" : null,
+    cinema.picturehouseCinemaId ? "Picturehouse" : null,
+    cinema.theLightSlug ? "The Light" : null,
     cinema.cinemaxxVueCinemasMetadataId !== null ? "CinemaxX" : null,
     cinema.cineStarCinemaId !== null ? "CineStar" : null,
     cinema.cinfinityCinemaId !== null ? "cinfinity" : null,

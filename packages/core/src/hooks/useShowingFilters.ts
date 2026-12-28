@@ -18,6 +18,23 @@ export const TAG_OPTIONS = [
   { id: "Recliner", label: "Recliner" },
 ] as const;
 
+const englishTags: Partial<Record<(typeof TAG_OPTIONS)[number]["id"], string>> =
+  {
+    OV: "Original version",
+    OmU: "Subtitled original",
+    Untertitel: "Subtitles",
+    Englisch: "English",
+    Audiodeskription: "Audio description",
+    Rollstuhl: "Wheelchair spaces",
+  };
+
+export function filterTagLabel(
+  option: (typeof TAG_OPTIONS)[number],
+  english: boolean,
+) {
+  return english ? (englishTags[option.id] ?? option.label) : option.label;
+}
+
 export const TIME_OPTIONS: {
   id: ShowingFilterOptions["timeWindow"];
   label: string;

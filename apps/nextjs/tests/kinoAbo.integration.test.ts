@@ -156,8 +156,59 @@ describe.skipIf(!url)("saved search push on PostgreSQL (fake sender)", () => {
     await db.$disconnect();
   });
 
+  test("UK searches and discovery include the final local hour and exclude midnight", async () => {
+    const { discoveryProgramme } =
+      await import("@waslaeuftin/api/internal/discovery");
+    const uk = await db.cinema.create({
+      data: {
+        name: `${slug}-uk`,
+        slug: `${slug}-uk`,
+        cityId,
+        country: "UNITED_KINGDOM",
+      },
+    });
+    const now = new Date("2027-01-04T12:00Z");
+    const last = new Date("2027-01-10T23:30Z");
+    const cinemaIds = [cinemaId, uk.id];
+    try {
+      await addShowing(last);
+      await db.showing.createMany({
+        data: [last, new Date("2027-01-11T00:00Z")].map((dateTime, i) => ({
+          cinemaId: uk.id,
+          movieId,
+          dateTime,
+          rawMovieName: i ? "After midnight" : "Secret Preview",
+          providerSessionId: randomUUID(),
+        })),
+      });
+      for (const title of ["secret preview", "Film", ""]) {
+        const matches = await searchMatches(
+          search("off", { cinemaIds, title }),
+          now,
+        );
+        expect(matches.map((s) => [s.name, s.dateTime])).toEqual([
+          ["Secret Preview", last],
+        ]);
+      }
+      const films = await discoveryProgramme(db, cinemaIds, now);
+      expect(films[0]?.slots[0]).toMatchObject({ title: "Secret Preview" });
+      expect(
+        films.flatMap((film) =>
+          film.slots.map((s) => [s.cinemaId, s.dateTime]),
+        ),
+      ).toEqual([[uk.id, last]]);
+    } finally {
+      await db.showing.deleteMany({ where: { cinemaId: uk.id } });
+      await db.cinema.delete({ where: { id: uk.id } });
+    }
+  });
+
   test("the API publishes only the key and binds changes to the browser's secrets", async () => {
-    const call = (method: "PUT" | "DELETE", body: unknown, headers = {}) =>
+    const call = (
+      method: "PUT" | "PATCH" | "DELETE",
+      body: unknown,
+      headers = {},
+    ) =>
       route[method](
         new NextRequest("https://waslaeuft.in/api/kino-abo", {
           method,
@@ -215,10 +266,44 @@ describe.skipIf(!url)("saved search push on PostgreSQL (fake sender)", () => {
     expect(
       (await call("PUT", { subscription: intruder, searches: [] })).status,
     ).toBe(403);
+    expect(
+      (await call("PATCH", { subscription: intruder, language: "en" })).status,
+    ).toBe(403);
+    expect((await call("PATCH", { subscription, language: "fr" })).status).toBe(
+      400,
+    );
     await call("DELETE", { subscription: intruder });
     expect(await db.kinoAbo.count()).toBe(1);
     expect((await call("DELETE", { subscription })).status).toBe(200);
     expect(await db.kinoAbo.count()).toBe(0);
+  });
+
+  test("changing alert language preserves seen and pending screenings", async () => {
+    const subscription = browser();
+    await addShowing(at(6, 18));
+    await replaceKinoAbo(
+      db,
+      subscription,
+      [search("instant")],
+      searchMatches,
+      at(5, 12),
+      "en",
+    );
+    await addShowing(at(6, 19));
+    expect(await run(at(5, 13))).toEqual([
+      "One new showtime matches your cinema alerts.",
+    ]);
+    await addShowing(at(6, 20));
+    const response = await route.PATCH(
+      new NextRequest("https://waslaeuft.in/api/kino-abo", {
+        method: "PATCH",
+        headers: { "x-kino-abo": "1" },
+        body: JSON.stringify({ subscription, language: "de" }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await run(at(5, 14))).toEqual([oneNew]);
+    expect(await run(at(5, 15))).toEqual([]);
   });
 
   test("instant searches skip the baseline and report each new showing once", async () => {
@@ -287,6 +372,38 @@ describe.skipIf(!url)("saved search push on PostgreSQL (fake sender)", () => {
     expect(await run(at(5, 13))).toEqual([oneNew]);
     await save(subscription, [daily], at(5, 14));
     expect(await run(at(6, 8))).toEqual([]);
+  });
+
+  test("case-only title changes preserve pending alerts", async () => {
+    const subscription = browser();
+    const original = search("instant", { title: "Film" });
+    await save(subscription, [original], at(5, 12));
+    await addShowing(at(7, 20));
+    await save(subscription, [{ ...original, title: "FILM" }], at(5, 13));
+    expect(await run(at(5, 14))).toEqual([oneNew]);
+    expect(await run(at(5, 15))).toEqual([]);
+  });
+
+  test("English retry restores history without losing its root language", async () => {
+    const subscription = browser();
+    await replaceKinoAbo(
+      db,
+      subscription,
+      [search("instant")],
+      searchMatches,
+      at(5, 12),
+      "en",
+    );
+    const id = await addShowing(at(7, 20));
+    const english = "One new showtime matches your cinema alerts.";
+    expect(await run(at(5, 13), "retry")).toEqual([english]);
+    const retry = await db.kinoAbo.findFirstOrThrow();
+    expect(retry.searches).toMatchObject({ language: "en", delivered: [] });
+    expect(await run(at(5, 13, 5))).toEqual([]);
+    expect(await run(at(5, 13, 10))).toEqual([english]);
+    const sent = await db.kinoAbo.findFirstOrThrow();
+    expect(sent.searches).toMatchObject({ language: "en", delivered: [id] });
+    expect(await run(at(5, 14))).toEqual([]);
   });
 
   test("overnight matches wait until morning and expired starts drop out", async () => {

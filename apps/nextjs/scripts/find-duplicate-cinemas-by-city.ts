@@ -220,6 +220,10 @@ const getProvidersForCinema = (cinema: {
   cineStarCinemaId: number | null;
   cineplexCinemaId: string | null;
   myVueCinemaId: string | null;
+  everymanCinemaId: string | null;
+  showcaseCinemaId: string | null;
+  picturehouseCinemaId: string | null;
+  theLightSlug: string | null;
 }) => {
   const providers: string[] = [];
 
@@ -250,6 +254,10 @@ const getProvidersForCinema = (cinema: {
   if (cinema.myVueCinemaId) {
     providers.push("myvue");
   }
+  if (cinema.everymanCinemaId) providers.push("everyman");
+  if (cinema.showcaseCinemaId) providers.push("showcase");
+  if (cinema.picturehouseCinemaId) providers.push("picturehouse");
+  if (cinema.theLightSlug) providers.push("the-light");
 
   if (cinema.isKinoTicketsExpress) {
     providers.push("kino-ticket-express");
@@ -296,6 +304,10 @@ const main = async () => {
           cineStarCinemaId: true,
           cineplexCinemaId: true,
           myVueCinemaId: true,
+          everymanCinemaId: true,
+          showcaseCinemaId: true,
+          picturehouseCinemaId: true,
+          theLightSlug: true,
         },
       },
     },

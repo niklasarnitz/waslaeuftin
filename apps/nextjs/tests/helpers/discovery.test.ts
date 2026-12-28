@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test";
 
 import type { Category } from "@waslaeuftin/helpers/discovery";
+import { scheduleDateKey } from "@waslaeuftin/core/date";
 import {
   discoveryPicks,
+  discoveryTimeZone,
   recommendations,
 } from "@waslaeuftin/helpers/discovery";
+import {
+  discoveryGenres,
+  discoveryLabel,
+} from "@waslaeuftin/helpers/discoveryLanguage";
 
 const now = new Date("2026-12-28T12:00Z");
 const slot = {
@@ -108,10 +114,55 @@ test("personal picks explain explicit genres before watchlist matches and real s
     [3, "Drama wie „Testfilm“ auf deiner Merkliste"],
     [2, "Deine Vorlieben: Angeheftet"],
   ]);
+  const english = recommendations(selection, saves, ["Komödie"], true, true);
+  expect(english.map((p) => [p.movie.movieId, p.reason])).toEqual([
+    [4, "Favourite genre: Comedy"],
+    [3, "Drama like “Testfilm” on your watchlist"],
+    [2, "Your preferences: Pinned"],
+  ]);
+  expect(english.map((p) => p.movie)).toEqual(forMe.map((p) => p.movie));
+  expect(english[0]?.movie.genres).toBe("Abenteuer, Komödie");
   expect(
     recommendations(selection, saves, [], false).map((p) => p.movie.movieId),
   ).toEqual([2]);
   expect(
     recommendations(selection, [], [], true).map((p) => p.movie.movieId),
   ).toEqual([2]);
+});
+
+test("discovery display labels never rewrite category or genre keys", () => {
+  expect(discoveryLabel("Für dich", true)).toBe("For you");
+  expect(discoveryLabel("Neu vor Ort", true)).toBe("New locally");
+  expect(discoveryGenres("Abenteuer, Komödie, Unbekannt", true)).toBe(
+    "Adventure, Comedy, Unbekannt",
+  );
+  expect(discoveryGenres("Abenteuer, Komödie", false)).toBe(
+    "Abenteuer, Komödie",
+  );
+  expect(discoveryLabel("OV", true)).toBe("OV");
+});
+
+test("release windows and link days follow the cinema region around UK midnight", () => {
+  const midnight = new Date("2027-07-01T22:30:00Z");
+  const programme = (region: string, day: string) => [
+    {
+      ...film,
+      releases: [{ region, day }],
+      slots: [{ ...slot, region, dateTime: new Date("2027-07-02T18:00Z") }],
+    },
+  ];
+  const releases = (region: string, day: string) =>
+    discoveryPicks(
+      programme(region, day),
+      { pinnedIds: [], language: "any" },
+      new Set(),
+      "Kinostarts",
+      midnight,
+    );
+  expect(releases("GB", "2027-06-25")).toHaveLength(1);
+  expect(releases("DE", "2027-06-25")).toHaveLength(0);
+  expect(releases("GB", "2027-07-08")).toHaveLength(0);
+  expect(releases("DE", "2027-07-08")).toHaveLength(1);
+  expect(scheduleDateKey(midnight, discoveryTimeZone("GB"))).toBe("2027-07-01");
+  expect(scheduleDateKey(midnight, discoveryTimeZone("AT"))).toBe("2027-07-02");
 });

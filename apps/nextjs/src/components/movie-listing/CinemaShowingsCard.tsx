@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { MapPin, Star } from "lucide-react";
 
@@ -6,6 +8,7 @@ import type { ProgrammePreferences } from "@waslaeuftin/helpers/programmePrefere
 import { ShowingTimePill } from "@waslaeuftin/components/movie-listing/ShowingTimePill";
 import { formatDistance } from "@waslaeuftin/core";
 import { listingPath } from "@waslaeuftin/helpers/seo";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 type CinemaShowingsCardProps = {
   cinemaEntry: ListingCinemaEntry;
@@ -15,15 +18,23 @@ type CinemaShowingsCardProps = {
   runtime?: number | null;
 };
 
-export const PinnedCinemaStar = () => (
-  <span title="Bevorzugtes Kino" className="inline-flex align-[-0.125em]">
-    <Star
-      aria-hidden="true"
-      className="fill-primary text-primary h-3 w-3 sm:h-3.5 sm:w-3.5"
-    />
-    <span className="sr-only">Bevorzugtes Kino: </span>
-  </span>
-);
+export const PinnedCinemaStar = () => {
+  const english = useEnglish();
+  return (
+    <span
+      title={english ? "Preferred cinema" : "Bevorzugtes Kino"}
+      className="inline-flex align-[-0.125em]"
+    >
+      <Star
+        aria-hidden="true"
+        className="fill-primary text-primary h-3 w-3 sm:h-3.5 sm:w-3.5"
+      />
+      <span className="sr-only">
+        {english ? "Preferred cinema: " : "Bevorzugtes Kino: "}
+      </span>
+    </span>
+  );
+};
 
 export const CinemaShowingsCard = ({
   cinemaEntry,

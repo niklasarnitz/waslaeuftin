@@ -8,6 +8,7 @@ import { CinemaShowingsCard } from "@waslaeuftin/expo/components/cinema-showings
 import { MoviePoster } from "@waslaeuftin/expo/components/movie-poster";
 import { openExternalUrl } from "@waslaeuftin/expo/utils/open-url";
 import { scheduleDateKey } from "@waslaeuftin/expo/utils/schedule";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 
 interface MovieCardProps {
   movie: GroupedMovie;
@@ -25,6 +26,8 @@ export function MovieCard({
   showDetailsLink = true,
 }: MovieCardProps) {
   const router = useRouter();
+  const timeZone = movie.cinemas[0]?.showings[0]?.timeZone;
+  const english = useEnglish();
   const visibleCinemas = movie.cinemas.slice(0, cinemaLimit);
   const hiddenCinemaCount = movie.cinemas.length - visibleCinemas.length;
 
@@ -47,7 +50,7 @@ export function MovieCard({
           ? String(movie.tmdbMetadata.tmdbId)
           : undefined,
         cinemaIds: movie.cinemas.map(({ cinema }) => cinema.id).join(","),
-        date: date ? scheduleDateKey(date) : undefined,
+        date: date ? scheduleDateKey(date, timeZone) : undefined,
       },
     });
   };
@@ -97,21 +100,33 @@ export function MovieCard({
             <View className="bg-primary/10 rounded-full px-2 py-0.5">
               <Text className="text-primary text-[10px] font-semibold">
                 {movie.showingsCount}{" "}
-                {movie.showingsCount === 1 ? "Vorstellung" : "Vorstellungen"}
+                {english
+                  ? movie.showingsCount === 1
+                    ? "showing"
+                    : "showings"
+                  : movie.showingsCount === 1
+                    ? "Vorstellung"
+                    : "Vorstellungen"}
               </Text>
             </View>
             {movie.cinemas.length > 0 && !hideCinemaHeader && (
               <View className="bg-primary/10 rounded-full px-2 py-0.5">
                 <Text className="text-primary text-[10px] font-semibold">
                   {movie.cinemas.length}{" "}
-                  {movie.cinemas.length === 1 ? "Kino" : "Kinos"}
+                  {english
+                    ? movie.cinemas.length === 1
+                      ? "cinema"
+                      : "cinemas"
+                    : movie.cinemas.length === 1
+                      ? "Kino"
+                      : "Kinos"}
                 </Text>
               </View>
             )}
             {meta?.certification && (
               <View className="bg-muted border-border rounded-full border px-2 py-0.5">
                 <Text className="text-muted-foreground text-[10px] font-bold uppercase">
-                  {movie.tmdbMetadata
+                  {movie.tmdbMetadata && timeZone !== "Europe/London"
                     ? `FSK ${meta.certification}`
                     : meta.certification}
                 </Text>
@@ -121,7 +136,10 @@ export function MovieCard({
               <View className="flex-row items-center gap-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5">
                 <AppIcon name="star.fill" color="#F59E0B" size={10} />
                 <Text className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                  {meta.voteAverage.toFixed(1)}
+                  {meta.voteAverage.toLocaleString(
+                    english ? "en-GB" : "de-DE",
+                    { minimumFractionDigits: 1, maximumFractionDigits: 1 },
+                  )}
                 </Text>
               </View>
             ) : null}
@@ -131,7 +149,11 @@ export function MovieCard({
             {meta?.trailerUrl ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Trailer zu ${movie.name} ansehen`}
+                accessibilityLabel={
+                  english
+                    ? `Watch the trailer for ${movie.name}`
+                    : `Trailer zu ${movie.name} ansehen`
+                }
                 onPress={() =>
                   meta.trailerUrl && void openExternalUrl(meta.trailerUrl)
                 }
@@ -157,7 +179,11 @@ export function MovieCard({
               <Pressable
                 onPress={() => void openExternalUrl(tmdbMovieUrl)}
                 accessibilityRole="button"
-                accessibilityLabel={`${movie.name} auf TMDB öffnen`}
+                accessibilityLabel={
+                  english
+                    ? `Open ${movie.name} on TMDB`
+                    : `${movie.name} auf TMDB öffnen`
+                }
                 style={{ minHeight: 44 }}
                 className="justify-center active:opacity-70"
               >
@@ -198,7 +224,9 @@ export function MovieCard({
                     cinemaSlug: cinema.slug,
                     cinemaId: String(cinema.id),
                     name: cinema.name,
-                    date: date ? scheduleDateKey(date) : undefined,
+                    date: date
+                      ? scheduleDateKey(date, showings[0]?.timeZone)
+                      : undefined,
                   },
                 })
               }
@@ -213,8 +241,9 @@ export function MovieCard({
             style={{ borderCurve: "continuous", minHeight: 44 }}
           >
             <Text className="text-primary text-center text-sm font-bold">
-              {formatCinemaCount(hiddenCinemaCount)} weitere{" "}
-              {hiddenCinemaCount === 1 ? "Kino" : "Kinos"} anzeigen
+              {english
+                ? `Show ${hiddenCinemaCount} more ${hiddenCinemaCount === 1 ? "cinema" : "cinemas"}`
+                : `${formatCinemaCount(hiddenCinemaCount)} weitere ${hiddenCinemaCount === 1 ? "Kino" : "Kinos"} anzeigen`}
             </Text>
           </Pressable>
         )}

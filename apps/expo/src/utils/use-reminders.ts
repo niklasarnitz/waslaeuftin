@@ -5,6 +5,7 @@ import { trackMobileEvent } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
 import { useDeviceStore } from "@waslaeuftin/expo/utils/device";
 import { useReminderCinemas } from "@waslaeuftin/expo/utils/reminder-cinemas";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 
 export interface RememberableMovie {
   tmdbMovieId: number;
@@ -18,6 +19,7 @@ export interface RememberableMovie {
  * reminder and refreshes the list.
  */
 export const useReminders = () => {
+  const english = useEnglish();
   const deviceId = useDeviceStore((state) => state.deviceId);
   const queryClient = useQueryClient();
   const profile = useReminderCinemas();
@@ -52,8 +54,10 @@ export const useReminders = () => {
     if (addReminder.isPending || removeReminder.isPending) return;
     if (!deviceId || remindersQuery.isPending || remindersQuery.isError) {
       Alert.alert(
-        "Erinnerungen nicht bereit",
-        "Bitte lade die Erinnerungen erneut und versuche es noch einmal.",
+        english ? "Reminders not ready" : "Erinnerungen nicht bereit",
+        english
+          ? "Reload your reminders and try again."
+          : "Bitte lade die Erinnerungen erneut und versuche es noch einmal.",
       );
       return;
     }
@@ -68,14 +72,25 @@ export const useReminders = () => {
     } else {
       if (profile.syncError || profile.syncPending) {
         Alert.alert(
-          "Kinoauswahl noch nicht bereit",
+          english
+            ? "Cinema selection not ready"
+            : "Kinoauswahl noch nicht bereit",
           profile.syncError
-            ? "Die Kinoauswahl konnte nicht gespeichert werden. Bitte gleiche sie erneut ab, bevor du eine Erinnerung anlegst."
-            : "Die Kinoauswahl wird gerade gespeichert. Bitte versuche es gleich noch einmal.",
+            ? english
+              ? "Could not save your cinema selection. Sync it again before adding a reminder."
+              : "Die Kinoauswahl konnte nicht gespeichert werden. Bitte gleiche sie erneut ab, bevor du eine Erinnerung anlegst."
+            : english
+              ? "Your cinema selection is being saved. Please try again shortly."
+              : "Die Kinoauswahl wird gerade gespeichert. Bitte versuche es gleich noch einmal.",
           [
             { text: "OK" },
             ...(profile.syncError
-              ? [{ text: "Erneut abgleichen", onPress: profile.retry }]
+              ? [
+                  {
+                    text: english ? "Sync again" : "Erneut abgleichen",
+                    onPress: profile.retry,
+                  },
+                ]
               : []),
           ],
         );
@@ -83,33 +98,41 @@ export const useReminders = () => {
       }
       if (profile.isLoading || profile.isError || profile.names.length === 0) {
         Alert.alert(
-          "Noch keine Kinoauswahl",
+          english ? "No cinemas selected yet" : "Noch keine Kinoauswahl",
           profile.isError
-            ? "Die Kinoauswahl konnte nicht geladen werden. Bitte erneut versuchen."
-            : "Wähle zuerst Lieblingskinos über das Stern-Symbol oder erlaube den Standortzugriff auf der Startseite. Ohne Kinoauswahl kann keine Erinnerung zugestellt werden.",
+            ? english
+              ? "Could not load your cinema selection. Please try again."
+              : "Die Kinoauswahl konnte nicht geladen werden. Bitte erneut versuchen."
+            : english
+              ? "First save favourite cinemas using the star or enable location access on the home screen. Reminders cannot be delivered without a cinema selection."
+              : "Wähle zuerst Lieblingskinos über das Stern-Symbol oder erlaube den Standortzugriff auf der Startseite. Ohne Kinoauswahl kann keine Erinnerung zugestellt werden.",
         );
         return;
       }
-      Alert.alert("Diese Kinos beobachten", profile.names.join("\n"), [
-        { text: "Abbrechen", style: "cancel" },
-        {
-          text: "Erinnerung aktivieren",
-          onPress: () => {
-            trackMobileEvent({
-              name: "mobile-reminder-toggled",
-              screen: "upcoming",
-              action: "add",
-              targetType: "movie",
-            });
-            addReminder.mutate({
-              deviceId,
-              tmdbMovieId: movie.tmdbMovieId,
-              title: movie.title,
-              posterPath: movie.posterPath ?? undefined,
-            });
+      Alert.alert(
+        english ? "Watch these cinemas" : "Diese Kinos beobachten",
+        profile.names.join("\n"),
+        [
+          { text: english ? "Cancel" : "Abbrechen", style: "cancel" },
+          {
+            text: english ? "Enable reminder" : "Erinnerung aktivieren",
+            onPress: () => {
+              trackMobileEvent({
+                name: "mobile-reminder-toggled",
+                screen: "upcoming",
+                action: "add",
+                targetType: "movie",
+              });
+              addReminder.mutate({
+                deviceId,
+                tmdbMovieId: movie.tmdbMovieId,
+                title: movie.title,
+                posterPath: movie.posterPath ?? undefined,
+              });
+            },
           },
-        },
-      ]);
+        ],
+      );
     }
   };
 

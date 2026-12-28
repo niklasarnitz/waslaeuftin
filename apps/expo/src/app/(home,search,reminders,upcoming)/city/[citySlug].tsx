@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -17,7 +17,7 @@ import { useTrackCityView } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
 import { useScheduleSelection } from "@waslaeuftin/expo/utils/schedule";
-import { useSettingsStore } from "@waslaeuftin/expo/utils/settings";
+import { useEnglish, useSettingsStore } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 export default function CityScreen() {
@@ -32,7 +32,9 @@ export default function CityScreen() {
 
   const sortBy = useSettingsStore((s) => s.sortBy);
 
-  const [selectedDate, setSelectedDate] = useScheduleSelection(date);
+  const [country, setCountry] = useState("GERMANY");
+  const english = useEnglish();
+  const [selectedDate, setSelectedDate] = useScheduleSelection(date, country);
 
   // Fetch movies and showings for the city
   const cityQuery = useQuery(
@@ -41,6 +43,15 @@ export default function CityScreen() {
       date: selectedDate,
     }),
   );
+
+  const programmeCountry =
+    cityQuery.data?.country === "UNITED_KINGDOM"
+      ? "UNITED_KINGDOM"
+      : cityQuery.data?.country === "AUSTRIA"
+        ? "AUSTRIA"
+        : "GERMANY";
+  if (cityQuery.data && programmeCountry !== country)
+    setCountry(programmeCountry);
 
   // Set the screen title: immediately from the slug, then from real data
   useEffect(() => {
@@ -65,7 +76,11 @@ export default function CityScreen() {
   return (
     <View className="bg-background flex-1">
       {/* Date Picker Bar */}
-      <DatePickerBar selectedDate={selectedDate} onChange={setSelectedDate} />
+      <DatePickerBar
+        country={country}
+        selectedDate={selectedDate}
+        onChange={setSelectedDate}
+      />
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
@@ -74,14 +89,18 @@ export default function CityScreen() {
       ) : cityQuery.isError ? (
         <View className="flex-1 items-center justify-center p-6">
           <Text className="text-foreground text-base font-semibold">
-            Spielplan konnte nicht geladen werden
+            {english
+              ? "Could not load the programme"
+              : "Spielplan konnte nicht geladen werden"}
           </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void cityQuery.refetch()}
             className="p-4"
           >
-            <Text className="text-primary">Erneut versuchen</Text>
+            <Text className="text-primary">
+              {english ? "Try again" : "Erneut versuchen"}
+            </Text>
           </Pressable>
         </View>
       ) : groupedMovies.length > 0 ? (
@@ -105,10 +124,12 @@ export default function CityScreen() {
       ) : (
         <View className="flex-1 items-center justify-center p-6">
           <Text className="text-foreground text-base font-semibold">
-            Keine Filme gefunden
+            {english ? "No films found" : "Keine Filme gefunden"}
           </Text>
           <Text className="text-muted-foreground mt-1 text-center text-xs">
-            In dieser Stadt wurden aktuell keine Vorstellungen eingepflegt.
+            {english
+              ? "No showings are currently listed in this city."
+              : "In dieser Stadt wurden aktuell keine Vorstellungen eingepflegt."}
           </Text>
         </View>
       )}

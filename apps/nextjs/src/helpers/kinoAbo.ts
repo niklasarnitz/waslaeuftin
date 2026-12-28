@@ -1,13 +1,12 @@
 import type { Search } from "@waslaeuftin/helpers/savedSearch";
+import { programmeTitle } from "@waslaeuftin/api/internal/publicProgramme";
 import {
-  getScheduleDayRange,
   getScheduleTimeZone,
+  getScheduleWeekFilter,
 } from "@waslaeuftin/api/internal/scheduleDay";
 import {
-  createScheduleDate,
   isShowingMatchingFilters,
   normalizeMovieTitle,
-  SCHEDULE_TIME_ZONE,
 } from "@waslaeuftin/core";
 import { db } from "@waslaeuftin/db/client";
 
@@ -16,21 +15,20 @@ export { searchSchema, type Search } from "@waslaeuftin/helpers/savedSearch";
 // Discovery collapses identical variants to their first start. Searches need
 // every slot: a later one may be the only one after the selected hour.
 export async function searchMatches(search: Search, now: Date) {
-  const until = getScheduleDayRange(
-    createScheduleDate(7, now),
-    SCHEDULE_TIME_ZONE,
-  ).gte;
+  const title = {
+    contains: search.title.replace(/[\\%_]/g, "\\$&"),
+    mode: "insensitive" as const,
+  };
   const slots = await db.showing.findMany({
     where: {
       cinemaId: { in: search.cinemaIds },
-      isListed: true,
-      dateTime: { gt: now, lt: until },
+      ...getScheduleWeekFilter(now),
       ...(search.title && {
-        movie: {
-          name: {
-            contains: search.title.replace(/[\\%_]/g, "\\$&"),
-            mode: "insensitive",
-          },
+        AND: {
+          OR: [
+            { movie: { name: title } },
+            { cinema: { country: "UNITED_KINGDOM" }, rawMovieName: title },
+          ],
         },
       }),
     },
@@ -79,9 +77,10 @@ export async function searchMatches(search: Search, now: Date) {
           id,
           dateTime,
           movieId,
-          name: movie.name,
+          name: programmeTitle(cinema.country, rawMovieName, movie.name),
           cinema: cinema.name,
           slug: cinema.city.slug,
+          timeZone: getScheduleTimeZone(cinema.country),
         },
       ];
     },

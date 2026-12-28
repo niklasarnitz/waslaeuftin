@@ -1,16 +1,33 @@
 import { z } from "zod";
 
-import { ACCESSIBILITY_OPTIONS, TICKET_OPTIONS } from "@waslaeuftin/core";
+import {
+  ACCESSIBILITY_OPTIONS,
+  filterTagLabel,
+  TAG_OPTIONS,
+  TICKET_OPTIONS,
+} from "@waslaeuftin/core";
 import { FORMATS } from "@waslaeuftin/helpers/programmePreferences";
+import { screeningLabels } from "@waslaeuftin/helpers/screeningLabels";
 
 export const PUSH_RETENTION_MS = 180 * 86_400_000;
 
 export const filterGroups = [
-  { name: "Fassung", tags: ["OV", "OmU", "OmeU"] },
+  { name: "Fassung", tags: ["OV", "OmU", "OmeU", "Englisch", "Untertitel"] },
   { name: "Bild & Ton", tags: FORMATS.slice(1) },
   { name: "Barrierefreiheit", tags: ACCESSIBILITY_OPTIONS },
   { name: "Tickets · letzter Abruf", tags: TICKET_OPTIONS },
 ];
+const englishTags: Record<string, string> = {
+  OmeU: "Original with English subtitles",
+  ...screeningLabels,
+  "Preis angegeben": "Price listed",
+};
+export const searchTagLabel = (tag: string, english: boolean) => {
+  const option = TAG_OPTIONS.find((item) => item.id === tag);
+  if (option) return filterTagLabel(option, english);
+  return english ? (englishTags[tag] ?? tag) : tag;
+};
+
 const tags = new Set(filterGroups.flatMap((group) => [...group.tags]));
 export const searchSchema = z.object({
   id: z.uuid(),

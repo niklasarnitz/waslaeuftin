@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 
@@ -12,6 +12,7 @@ import {
   parseReminderNotificationData,
   registerForPushNotificationsAsync,
 } from "@waslaeuftin/expo/utils/notifications";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 
 /**
  * On startup: ensures the anonymous device id exists, obtains a push token (if
@@ -19,6 +20,15 @@ import {
  */
 export const useDeviceRegistration = () => {
   const setDeviceId = useDeviceStore((state) => state.setDeviceId);
+  const english = useEnglish();
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    void Notifications.setNotificationChannelAsync("default", {
+      name: english ? "Reminders" : "Erinnerungen",
+      importance: Notifications.AndroidImportance.DEFAULT,
+    }).catch(() => undefined);
+  }, [english]);
 
   useEffect(() => {
     const state = { cancelled: false, syncing: false, rerun: false };

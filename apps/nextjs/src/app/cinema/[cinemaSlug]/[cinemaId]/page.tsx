@@ -31,6 +31,7 @@ import {
   listingPath,
   SITE_URL,
 } from "@waslaeuftin/helpers/seo";
+import { getEnglish } from "@waslaeuftin/lib/language-server";
 
 type CinemaPageProps = {
   params: Promise<{ cinemaSlug: string; cinemaId: string }>;
@@ -45,7 +46,11 @@ export async function generateMetadata({
   const query = await searchParams;
   const { date } = query;
 
-  const notFoundTitle = `${Constants.appName} - ${Constants.error} 404 - ${Constants["not-found"].page}`;
+  const english = await getEnglish();
+  const notFoundDescription = english
+    ? "This page could not be found."
+    : Constants["not-found"].page;
+  const notFoundTitle = `${Constants.appName} - ${english ? "Error" : Constants.error} 404 - ${notFoundDescription}`;
 
   const id = listingId(cinemaId);
   const cinema = id && (await cinemaProgramme(id, cinemaSlug, date));
@@ -53,7 +58,7 @@ export async function generateMetadata({
   if (!cinema) {
     return {
       title: notFoundTitle,
-      description: Constants["not-found"].page,
+      description: notFoundDescription,
       robots: { index: false, follow: true },
     };
   }
@@ -68,8 +73,16 @@ export async function generateMetadata({
       !!nextShowing,
       query,
     ),
-    title: programmeTitle(`${cinema.name} in ${city.name}`, date),
-    description: `Kinoprogramm im ${cinema.name}${city ? ` in ${city.name}` : ""}: Filme, Spielzeiten und Tickets für deinen Kinobesuch.`,
+    title: programmeTitle(
+      `${cinema.name} in ${city.name}`,
+      date,
+      new Date(),
+      cinema.country,
+      english,
+    ),
+    description: english
+      ? `Cinema programme at ${cinema.name} in ${city.name}: films, showtimes and tickets for your cinema visit.`
+      : `Kinoprogramm im ${cinema.name}${city ? ` in ${city.name}` : ""}: Filme, Spielzeiten und Tickets für deinen Kinobesuch.`,
   };
 }
 
@@ -105,6 +118,7 @@ export default async function CinemaPage({
   );
   const theater = theaterData(cinema, cinema.city);
   const providers = programmeProviders(cinema);
+  const english = await getEnglish();
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -133,32 +147,42 @@ export default async function CinemaPage({
 
   return (
     <SiteWrapper
+      country={cinema.country}
       place={{ kind: "cinema", name: cinema.name }}
       date={decodedParams.date}
     >
       <JsonLd data={jsonLd} />
-      <JsonLd data={programmeBreadcrumbs(cinema.city, cinema)} />
+      <JsonLd data={programmeBreadcrumbs(cinema.city, cinema, english)} />
       <main className="mx-auto w-full max-w-[1200px]">
         <section className="px-3 py-4 sm:px-4 sm:py-6 md:px-6 md:py-8">
           <ProgrammeBreadcrumbs
+            english={english}
             city={cinema.city}
             cinema={cinema}
             date={decodedParams.date}
           />
           <CinemaMovies
+            country={cinema.country}
             nearby={nearby}
             cinema={compactCinemaProgramme(cinema)}
             date={decodedParams.date}
           />
           <details className="border-border/60 mt-6 border-t pt-4">
             <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium">
-              Über das Kino und dieses Programm
+              {english
+                ? "About the cinema and this programme"
+                : "Über das Kino und dieses Programm"}
             </summary>
             <div className="mt-3 flex flex-col gap-2">
-              <ProgrammeFreshness updated={cinema.lastFetchedAt} />
+              <ProgrammeFreshness
+                english={english}
+                country={cinema.country}
+                updated={cinema.lastFetchedAt}
+              />
               {providers.length > 0 && (
                 <p className="text-muted-foreground text-xs">
-                  Programmanbieter: {providers.join(", ")}
+                  {english ? "Programme providers:" : "Programmanbieter:"}{" "}
+                  {providers.join(", ")}
                 </p>
               )}
               <p className="text-sm">
@@ -168,7 +192,9 @@ export default async function CinemaPage({
                   rel="noopener noreferrer"
                   className="underline"
                 >
-                  Kino auf der Karte anzeigen
+                  {english
+                    ? "View cinema on the map"
+                    : "Kino auf der Karte anzeigen"}
                 </a>
                 {source && (
                   <>
@@ -181,17 +207,25 @@ export default async function CinemaPage({
                       rel="noopener noreferrer"
                       className="underline"
                     >
-                      Ticketquelle: {source.name}
+                      {english ? "Ticket source:" : "Ticketquelle:"}{" "}
+                      {source.name}
                     </TicketLink>
                   </>
                 )}
               </p>
               {directory.length > 0 && (
                 <nav
-                  aria-label="Weitere Kinos in dieser Stadt"
+                  aria-label={
+                    english
+                      ? "Other cinemas in this city"
+                      : "Weitere Kinos in dieser Stadt"
+                  }
                   className="text-muted-foreground flex flex-wrap gap-3 text-xs"
                 >
-                  <span>Weitere Kinos in {cinema.city.name}:</span>
+                  <span>
+                    {english ? "Other cinemas in" : "Weitere Kinos in"}{" "}
+                    {cinema.city.name}:
+                  </span>
                   {directory.map((other) => (
                     <Link
                       key={other.id}

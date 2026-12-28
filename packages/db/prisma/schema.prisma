@@ -212,6 +212,7 @@ model CinemaxxVueCinemasMetadata {
 enum Countries {
   GERMANY
   AUSTRIA
+  UNITED_KINGDOM
 }
 
 model Cinema {
@@ -243,6 +244,10 @@ model Cinema {
   starMovieSlug                String?
   megaplexSlug                 String?
   myVueCinemaId                String?
+  everymanCinemaId             String?
+  showcaseCinemaId             String?
+  picturehouseCinemaId         String?
+  theLightSlug                 String?
   lastFetchedAt                DateTime?
   cinemaxxVueCinemasMetadata   CinemaxxVueCinemasMetadata? @relation(fields: [cinemaxxVueCinemasMetadataId], references: [id], onDelete: Cascade)
   city                         City                        @relation(fields: [cityId], references: [id])

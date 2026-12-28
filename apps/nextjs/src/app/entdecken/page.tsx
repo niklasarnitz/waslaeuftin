@@ -2,12 +2,15 @@ import { Discovery } from "@waslaeuftin/components/Discovery";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
 import { db } from "@waslaeuftin/db/client";
 import { homepageProgramme } from "@waslaeuftin/helpers/homepageProgramme";
+import { getEnglish } from "@waslaeuftin/lib/language-server";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Entdecken · wasläuft.in",
-  robots: { index: false },
-};
+export async function generateMetadata() {
+  return {
+    title: `${(await getEnglish()) ? "Discover" : "Entdecken"} · wasläuft.in`,
+    robots: { index: false },
+  };
+}
 
 export default async function DiscoverPage() {
   // Show a named example until a visitor chooses their own area. Never

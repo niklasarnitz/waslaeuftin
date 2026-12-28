@@ -2,6 +2,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { MoviePoster } from "@waslaeuftin/expo/components/movie-poster";
 import { ShowingTimePill } from "@waslaeuftin/expo/components/showing-time-pill";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 
 interface Showing {
   id: number;
@@ -37,6 +38,7 @@ export function CinemaCard({
   onCinemaPress,
   hideHeader = false,
 }: CinemaCardProps) {
+  const english = useEnglish();
   return (
     <View
       className="bg-card mb-4 rounded-3xl p-4"
@@ -60,7 +62,11 @@ export function CinemaCard({
                   <Text className="text-muted-foreground/60 text-xs">•</Text>
                 )}
                 <Text className="text-primary text-sm font-semibold">
-                  {cinema.distanceKm.toFixed(1)} km entfernt
+                  {cinema.distanceKm.toLocaleString(
+                    english ? "en-GB" : "de-DE",
+                    { maximumFractionDigits: 1 },
+                  )}{" "}
+                  {english ? "km away" : "km entfernt"}
                 </Text>
               </>
             )}
@@ -100,7 +106,9 @@ export function CinemaCard({
       ) : (
         <View className="border-border/30 border-t pt-3">
           <Text className="text-muted-foreground text-sm italic">
-            Keine Vorstellungen für dieses Datum gefunden.
+            {english
+              ? "No showings found for this date."
+              : "Keine Vorstellungen für dieses Datum gefunden."}
           </Text>
         </View>
       )}

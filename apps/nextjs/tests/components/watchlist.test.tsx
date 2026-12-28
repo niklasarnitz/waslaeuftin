@@ -4,6 +4,7 @@ import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { SavedMovie } from "@waslaeuftin/hooks/useWatchlist";
+import { EnglishContext } from "@waslaeuftin/lib/language";
 
 // Without a DOM, this stands in for a mounted component: it reads the browser
 // snapshot and keeps the subscription for the test to use.
@@ -386,13 +387,32 @@ test("the button toggles its own movie and announces the state", () => {
     renderToStaticMarkup(<WatchlistButton movie={movie} />);
   expect(html(dune)).toContain('aria-label="Dune merken"');
   expect(html(dune)).toContain('aria-pressed="false"');
-  const button = WatchlistButton({ movie: dune }) as ReactElement<
-    ButtonHTMLAttributes<HTMLButtonElement>
-  >;
-  (button.props.onClick as () => void)();
+  let click: (() => void) | undefined;
+  function CaptureButton() {
+    const button = WatchlistButton({ movie: dune }) as ReactElement<
+      ButtonHTMLAttributes<HTMLButtonElement>
+    >;
+    click = button.props.onClick as () => void;
+    return button;
+  }
+  renderToStaticMarkup(<CaptureButton />);
+  expect(click).toBeDefined();
+  click?.();
   expect(html(dune)).toContain('aria-label="Dune merken"');
   expect(html(dune)).toContain('aria-pressed="true"');
   expect(html(otherDune)).toContain('aria-pressed="false"');
+});
+
+test("English bookmark labels translate without changing the movie or saved state", () => {
+  const html = renderToStaticMarkup(
+    <EnglishContext value={true}>
+      <WatchlistButton movie={dune} />
+    </EnglishContext>,
+  );
+  expect(html).toContain('aria-label="Save Dune"');
+  expect(html).toContain('title="Add to watchlist"');
+  expect(html).toContain('aria-pressed="false"');
+  expect(readWatchlist().movies).toEqual([]);
 });
 
 test("server HTML never contains saved movies", () => {

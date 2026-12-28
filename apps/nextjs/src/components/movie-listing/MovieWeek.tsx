@@ -14,13 +14,7 @@ import { SCHEDULE_TIME_ZONE, scheduleDateKey } from "@waslaeuftin/core/date";
 import { cinemaPreferenceScore } from "@waslaeuftin/helpers/programmePreferences";
 import { listingPath } from "@waslaeuftin/helpers/seo";
 import { useCinemaPreferences } from "@waslaeuftin/hooks/useCinemaPreferences";
-
-const dayLabel = new Intl.DateTimeFormat("de-DE", {
-  weekday: "short",
-  day: "2-digit",
-  month: "2-digit",
-  timeZone: SCHEDULE_TIME_ZONE,
-});
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 export function MovieWeek({
   movieName,
@@ -33,6 +27,13 @@ export function MovieWeek({
   entries: ListingCinemaEntry[];
   runtime?: number | null;
 }) {
+  const english = useEnglish();
+  const dayLabel = new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: SCHEDULE_TIME_ZONE,
+  });
   const { preferences, exclusions, toggleExclusion } = useCinemaPreferences();
   const { filters, toggleTag, resetFilters } = useShowingFilters();
   const hidden = exclusions.filter(({ id }) =>
@@ -74,7 +75,13 @@ export function MovieWeek({
         <details className="text-muted-foreground text-sm">
           <summary className="cursor-pointer">
             {hidden.length}{" "}
-            {hidden.length === 1 ? "Kino ausgeblendet" : "Kinos ausgeblendet"}
+            {english
+              ? hidden.length === 1
+                ? "cinema hidden"
+                : "cinemas hidden"
+              : hidden.length === 1
+                ? "Kino ausgeblendet"
+                : "Kinos ausgeblendet"}
           </summary>
           {hidden.map((cinema) => (
             <button
@@ -82,7 +89,9 @@ export function MovieWeek({
               className="text-primary block py-2 hover:underline"
               onClick={() => toggleExclusion(cinema)}
             >
-              {cinema.name} wieder einblenden
+              {english
+                ? `Show ${cinema.name} again`
+                : `${cinema.name} wieder einblenden`}
             </button>
           ))}
         </details>
@@ -91,7 +100,9 @@ export function MovieWeek({
         <div className="flex flex-wrap items-start gap-2">
           <details className="group min-w-0 open:w-full open:space-y-3 open:rounded-xl open:border open:p-3">
             <summary className="text-primary cursor-pointer py-1 text-sm font-semibold">
-              Fassung, Format, Barrierefreiheit & Tickets
+              {english
+                ? "Version, format, accessibility & tickets"
+                : "Fassung, Format, Barrierefreiheit & Tickets"}
               {filters.selectedTags.length
                 ? ` (${filters.selectedTags.length})`
                 : ""}
@@ -107,7 +118,7 @@ export function MovieWeek({
               className="text-primary py-1 text-sm hover:underline"
               onClick={resetFilters}
             >
-              Filter zurücksetzen
+              {english ? "Reset filters" : "Filter zurücksetzen"}
             </button>
           )}
         </div>
@@ -115,21 +126,33 @@ export function MovieWeek({
       {rows.length === 0 ? (
         <p>
           {visible.length
-            ? "Keine Vorstellungen für diese Filter."
+            ? english
+              ? "No showings match these filters."
+              : "Keine Vorstellungen für diese Filter."
             : hidden.length
-              ? "Alle Kinos mit Vorstellungen sind ausgeblendet."
-              : "Keine Vorstellungen in dieser Auswahl. Wähle eine andere Stadt oder ein anderes Datum."}
+              ? english
+                ? "All cinemas with showings are hidden."
+                : "Alle Kinos mit Vorstellungen sind ausgeblendet."
+              : english
+                ? "No showings in this selection. Choose another city or date."
+                : "Keine Vorstellungen in dieser Auswahl. Wähle eine andere Stadt oder ein anderes Datum."}
         </p>
       ) : (
         <>
           <p className="text-muted-foreground text-xs">
-            Ortszeiten · Unterstrichene Zeiten führen zum Kino. Für andere
-            Zeiten liegt kein Buchungslink vor.
+            {english
+              ? "Local times · Underlined times link to the cinema. Other times have no booking link."
+              : "Ortszeiten · Unterstrichene Zeiten führen zum Kino. Für andere Zeiten liegt kein Buchungslink vor."}
           </p>
           {runtime && runtime > 0 ? <FinishTimeNote /> : null}
-          <div className="lg:bg-border lg:grid lg:grid-cols-[1.35fr_repeat(7,minmax(0,1fr))] lg:gap-px lg:overflow-clip lg:rounded-xl lg:border">
+          <div
+            className="lg:bg-border lg:grid lg:gap-px lg:overflow-clip lg:rounded-xl lg:border"
+            style={{
+              gridTemplateColumns: `1.35fr repeat(${days.length}, minmax(0, 1fr))`,
+            }}
+          >
             <div className="bg-muted hidden p-3 text-sm font-semibold lg:block">
-              Kino
+              {english ? "Cinema" : "Kino"}
             </div>
             {days.map((day, column) => {
               const playing = rows.some((row) => row.byDay[day]);
@@ -147,8 +170,12 @@ export function MovieWeek({
                   {!playing && (
                     <p className="text-muted-foreground p-3 text-sm lg:hidden">
                       {filters.selectedTags.length
-                        ? "Keine passenden Vorstellungen"
-                        : "Keine Vorstellungen gelistet"}
+                        ? english
+                          ? "No matching showings"
+                          : "Keine passenden Vorstellungen"
+                        : english
+                          ? "No showings listed"
+                          : "Keine Vorstellungen gelistet"}
                     </p>
                   )}
                   {rows.map(({ cinema, byDay }, row) => {
@@ -194,7 +221,7 @@ export function MovieWeek({
                                 compact
                                 key={showing.id}
                                 showing={showing}
-                                movieName={movieName}
+                                movieName={showing.rawMovieName ?? movieName}
                                 cinemaName={cinema.name}
                                 preferences={preferences}
                                 runtime={runtime}

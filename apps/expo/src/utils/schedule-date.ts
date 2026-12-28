@@ -1,9 +1,13 @@
 import type { ListingShowing } from "@waslaeuftin/core";
 import { SCHEDULE_TIME_ZONE, scheduleDateKey } from "@waslaeuftin/core/date";
 
-export { parseScheduleDate, scheduleDateKey } from "@waslaeuftin/core/date";
+export {
+  parseProgrammeDate,
+  parseScheduleDate,
+  scheduleDateKey,
+} from "@waslaeuftin/core/date";
 
-export function groupShowingDays(showings: ListingShowing[]) {
+export function groupShowingDays(showings: ListingShowing[], english = false) {
   const groups = new Map<
     string,
     { label: string; showings: ListingShowing[] }
@@ -16,7 +20,7 @@ export function groupShowingDays(showings: ListingShowing[]) {
     let group = groups.get(day);
     if (!group) {
       group = {
-        label: new Intl.DateTimeFormat("de-DE", {
+        label: new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
           dateStyle: "full",
           timeZone,
         }).format(new Date(showing.dateTime)),

@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Um Kinos in deiner Nähe zu finden, erlaube der App den Zugriff auf deinen Standort."
+  }
+}

@@ -57,6 +57,10 @@ export const invalidBookingUrlsQuery = Prisma.sql`
       WHEN c."cineplexCinemaId" IS NOT NULL THEN 'Cineplex'
       WHEN c."cineplexxAtCinemaId" IS NOT NULL THEN 'Cineplexx AT'
       WHEN c."myVueCinemaId" IS NOT NULL THEN 'MyVue'
+      WHEN c."everymanCinemaId" IS NOT NULL THEN 'Everyman'
+      WHEN c."showcaseCinemaId" IS NOT NULL THEN 'Showcase'
+      WHEN c."picturehouseCinemaId" IS NOT NULL THEN 'Picturehouse'
+      WHEN c."theLightSlug" IS NOT NULL THEN 'TheLight'
       ELSE 'Unknown'
     END AS provider,
     SUM(invalid.count)::int AS count

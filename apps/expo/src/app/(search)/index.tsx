@@ -18,21 +18,26 @@ import {
 } from "@waslaeuftin/expo/utils/analytics";
 import { trpc } from "@waslaeuftin/expo/utils/api";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
+import { useEnglish } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 export default function SearchIndex() {
+  const english = useEnglish();
   const router = useRouter();
   const primaryColor = usePrimaryColor();
   const { refreshing, onRefresh } = useRefresh();
   useTrackMobileScreen("search");
   const searchOptions = useMemo(
     () => ({
-      placeholder: "Stadt, Kino oder Film suchen",
+      placeholder: english
+        ? "Search cities, cinemas or films"
+        : "Stadt, Kino oder Film suchen",
+      cancelButtonText: english ? "Cancel" : "Abbrechen",
       autoFocus: true,
       // Tapping the search field's cancel (×) returns to the main (Filme) tab.
       onCancelButtonPress: () => router.navigate("/"),
     }),
-    [router],
+    [router, english],
   );
   const searchInput = useSearch(searchOptions);
   const trackedQueriesRef = useRef(new Set<string>());
@@ -127,28 +132,28 @@ export default function SearchIndex() {
 
     if (results) {
       if (results.movies.length > 0) {
-        data.push({ type: "header", title: "Filme" });
+        data.push({ type: "header", title: english ? "Films" : "Filme" });
         results.movies.forEach((movie) => {
           data.push({ type: "movie", item: movie });
         });
       }
 
       if (results.cities.length > 0) {
-        data.push({ type: "header", title: "Städte" });
+        data.push({ type: "header", title: english ? "Cities" : "Städte" });
         results.cities.forEach((city) => {
           data.push({ type: "city", item: city });
         });
       }
 
       if (results.cinemas.length > 0) {
-        data.push({ type: "header", title: "Kinos" });
+        data.push({ type: "header", title: english ? "Cinemas" : "Kinos" });
         results.cinemas.forEach((cinema) => {
           data.push({ type: "cinema", item: cinema });
         });
       }
     }
     return data;
-  }, [debouncedQuery, searchQuery.data]);
+  }, [debouncedQuery, searchQuery.data, english]);
 
   const isLoading = searchQuery.isLoading || allCitiesQuery.isLoading;
 
@@ -199,7 +204,7 @@ export default function SearchIndex() {
           ItemSeparatorComponent={() => <View className="h-2" />}
           ListHeaderComponent={() => (
             <Text className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
-              Alle Städte
+              {english ? "All cities" : "Alle Städte"}
             </Text>
           )}
           renderItem={({ item }) => (
@@ -214,7 +219,13 @@ export default function SearchIndex() {
               </Text>
               <Text className="text-muted-foreground text-sm">
                 {item._count.cinemas}{" "}
-                {item._count.cinemas === 1 ? "Kino" : "Kinos"}
+                {english
+                  ? item._count.cinemas === 1
+                    ? "cinema"
+                    : "cinemas"
+                  : item._count.cinemas === 1
+                    ? "Kino"
+                    : "Kinos"}
               </Text>
               <AppIcon name="chevron.right" tintColor="#8E8E93" size={14} />
             </Pressable>
@@ -358,10 +369,14 @@ export default function SearchIndex() {
         <View className="flex-1 items-center justify-center p-6">
           <AppIcon name="magnifyingglass" tintColor="#8E8E93" size={48} />
           <Text className="text-foreground mt-4 text-base font-semibold">
-            Keine Ergebnisse für "{debouncedQuery}"
+            {english
+              ? `No results for “${debouncedQuery}”`
+              : `Keine Ergebnisse für „${debouncedQuery}“`}
           </Text>
           <Text className="text-muted-foreground mt-1 max-w-[240px] text-center text-xs">
-            Versuche es mit einem anderen Suchbegriff oder Film-/Städtenamen.
+            {english
+              ? "Try another search term, film title or city name."
+              : "Versuche es mit einem anderen Suchbegriff oder Film-/Städtenamen."}
           </Text>
         </View>
       )}

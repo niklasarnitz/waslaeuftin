@@ -12,8 +12,10 @@ import {
   saveSearches,
   useSavedSearches,
 } from "@waslaeuftin/hooks/useSavedSearches";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 export function SaveSearch({ programme }: { programme: Programme }) {
+  const english = useEnglish();
   const searches = useSavedSearches();
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +54,9 @@ export function SaveSearch({ programme }: { programme: Programme }) {
       });
     } catch {
       setError(
-        "Speichern fehlgeschlagen. Prüfe Verbindung und Browserspeicher.",
+        english
+          ? "Could not save. Check your connection and browser storage."
+          : "Speichern fehlgeschlagen. Prüfe Verbindung und Browserspeicher.",
       );
     } finally {
       setBusy(false);
@@ -63,8 +67,12 @@ export function SaveSearch({ programme }: { programme: Programme }) {
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="search"
-          aria-label="Filmtitel für die Suche"
-          placeholder="Filmtitel (optional)"
+          aria-label={
+            english ? "Film title to search for" : "Filmtitel für die Suche"
+          }
+          placeholder={
+            english ? "Film title (optional)" : "Filmtitel (optional)"
+          }
           className="bg-background h-10 w-full rounded-lg border px-3 sm:w-60"
           value={title}
           maxLength={100}
@@ -77,12 +85,20 @@ export function SaveSearch({ programme }: { programme: Programme }) {
             href="/merkliste#kino-abos"
           >
             {exists
-              ? "Gespeichert · Kino-Abos öffnen"
-              : "10 Suchen gespeichert · Verwalten"}{" "}
+              ? english
+                ? "Saved · Open cinema alerts"
+                : "Gespeichert · Kino-Abos öffnen"
+              : english
+                ? "10 searches saved · Manage"
+                : "10 Suchen gespeichert · Verwalten"}{" "}
             →
           </Link>
         ) : cinemas.length > 100 ? (
-          <p>Wähle höchstens 100 Kinos aus.</p>
+          <p>
+            {english
+              ? "Select no more than 100 cinemas."
+              : "Wähle höchstens 100 Kinos aus."}
+          </p>
         ) : (
           <button
             type="button"
@@ -91,14 +107,24 @@ export function SaveSearch({ programme }: { programme: Programme }) {
             className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-lg px-3 font-semibold disabled:opacity-60"
           >
             <BellPlus aria-hidden className="size-4" />
-            {busy ? "Wird gespeichert…" : "Suche speichern"}
+            {busy
+              ? english
+                ? "Saving…"
+                : "Wird gespeichert…"
+              : english
+                ? "Save search"
+                : "Suche speichern"}
           </button>
         )}
       </div>
       <p className="text-muted-foreground text-xs">
-        {cinemas.length === 1 ? cinemas[0]?.name : `${cinemas.length} Kinos`} ·
-        Aktuelle Filter für die nächsten 7 Tage. Neue Termine findest du in der
-        Merkliste.
+        {cinemas.length === 1
+          ? cinemas[0]?.name
+          : `${cinemas.length} ${english ? "cinemas" : "Kinos"}`}{" "}
+        ·{" "}
+        {english
+          ? "Current filters for the next 7 days. Find new showtimes in your watchlist."
+          : "Aktuelle Filter für die nächsten 7 Tage. Neue Termine findest du in der Merkliste."}
       </p>
       {error && <p role="alert">{error}</p>}
     </div>

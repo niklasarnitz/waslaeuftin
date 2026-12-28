@@ -13,6 +13,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@waslaeuftin/components/ui/dropdown-menu";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { applyTheme } from "@waslaeuftin/lib/theme";
 
 export function SystemThemeListener() {
@@ -28,6 +29,7 @@ export function SystemThemeListener() {
 }
 
 export function ThemeToggle() {
+  const english = useEnglish();
   const [mode, setMode] = useState<ThemeMode>(() => {
     const stored =
       typeof document === "undefined"
@@ -39,14 +41,20 @@ export function ThemeToggle() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" aria-label="Farbschema wählen">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={english ? "Choose theme" : "Farbschema wählen"}
+        >
           <Monitor aria-hidden="true" className="theme-icon-system" />
           <Sun aria-hidden="true" className="theme-icon-light" />
           <Moon aria-hidden="true" className="theme-icon-dark" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Farbschema</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {english ? "Theme" : "Farbschema"}
+        </DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={mode}
           onValueChange={(value) => {
@@ -60,8 +68,12 @@ export function ThemeToggle() {
           }}
         >
           <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="light">Hell</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark">Dunkel</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="light">
+            {english ? "Light" : "Hell"}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="dark">
+            {english ? "Dark" : "Dunkel"}
+          </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

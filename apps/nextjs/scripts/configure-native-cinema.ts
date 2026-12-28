@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { db } from "@waslaeuftin/db/client";
 import {
   fetchNativeCinema,
+  isUkProvider,
   nativeCinemaSourceKey,
   nativeProviderNames,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
@@ -22,7 +23,7 @@ if (
   ((provider === "Yorck" || provider === "UCI") && !slug)
 ) {
   throw new Error(
-    "Usage: configure-native-cinema.ts <Yorck|Cinetixx|Cineprog|UCI|DieselKino|StarMovie|Megaplex> <existing-cinema-id> <native-id|base-url|location-slug> [slug] [--apply]",
+    `Usage: configure-native-cinema.ts <${nativeProviderNames.join("|")}> <existing-cinema-id> <native-id|base-url|location-slug> [slug] [--apply]`,
   );
 }
 
@@ -32,7 +33,14 @@ try {
     include: { city: true },
   });
   const austrian = ["DieselKino", "StarMovie", "Megaplex"].includes(provider);
-  if (cinema.country !== (austrian ? "AUSTRIA" : "GERMANY"))
+  if (
+    cinema.country !==
+    (isUkProvider(provider)
+      ? "UNITED_KINGDOM"
+      : austrian
+        ? "AUSTRIA"
+        : "GERMANY")
+  )
     throw new Error("Native provider does not match this cinema's country");
   if (
     cinema.cinemaxxVueCinemasMetadataId ||
@@ -58,6 +66,11 @@ try {
     dieselKinoSlug: provider === "DieselKino" ? nativeId : null,
     starMovieSlug: provider === "StarMovie" ? nativeId : null,
     megaplexSlug: provider === "Megaplex" ? nativeId : null,
+    myVueCinemaId: provider === "MyVue" ? nativeId : null,
+    everymanCinemaId: provider === "Everyman" ? nativeId : null,
+    showcaseCinemaId: provider === "Showcase" ? nativeId : null,
+    picturehouseCinemaId: provider === "Picturehouse" ? nativeId : null,
+    theLightSlug: provider === "TheLight" ? nativeId : null,
   };
   const catalog = await fetchNativeCinema(provider, { ...cinema, ...mapping });
   catalog.fetchedCinemaIds = [cinema.id];

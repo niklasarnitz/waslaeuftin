@@ -153,6 +153,6 @@ export const devicesRouter = createTRPCRouter({
   getUpcomingMovies: publicProcedure
     .input(UpcomingMoviesInputSchema)
     .query(async ({ input }) => {
-      return fetchUpcomingMovies(input.region ?? "DE");
+      return fetchUpcomingMovies(input.region ?? "DE", input.language);
     }),
 });

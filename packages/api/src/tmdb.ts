@@ -43,6 +43,7 @@ const getPosterUrl = (posterPath: string | null): string | null => {
 
 const fetchUpcomingPage = async (
   region: string,
+  language: string,
   page: number,
 ): Promise<TmdbUpcomingResponse> => {
   const apiKey = process.env.TMDB_API_KEY;
@@ -52,7 +53,7 @@ const fetchUpcomingPage = async (
 
   const url = new URL(`${TMDB_API_BASE}/movie/upcoming`);
   url.searchParams.set("api_key", apiKey);
-  url.searchParams.set("language", "de-DE");
+  url.searchParams.set("language", language === "en" ? "en-GB" : "de-DE");
   url.searchParams.set("region", region);
   url.searchParams.set("page", String(page));
 
@@ -72,23 +73,28 @@ const loading = new Map<string, Promise<UpcomingMovie[]>>();
 
 export const fetchUpcomingMovies = async (
   region: string,
+  language: "de" | "en" = region === "GB" ? "en" : "de",
 ): Promise<UpcomingMovie[]> => {
-  const cached = cache.get(region);
+  const key = `${region}:${language}`;
+  const cached = cache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
-  const current = loading.get(region);
+  const current = loading.get(key);
   if (current) return current;
-  const request = loadUpcomingMovies(region).finally(() =>
-    loading.delete(region),
-  );
-  loading.set(region, request);
+  const request = loadUpcomingMovies(region, language)
+    .then((data) => {
+      cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+      return data;
+    })
+    .finally(() => loading.delete(key));
+  loading.set(key, request);
   return request;
 };
-const loadUpcomingMovies = async (region: string) => {
+const loadUpcomingMovies = async (region: string, language: string) => {
   const pages = await Promise.all(
     Array.from({ length: PAGES_TO_FETCH }, (_, index) =>
-      fetchUpcomingPage(region, index + 1),
+      fetchUpcomingPage(region, language, index + 1),
     ),
   );
 
@@ -114,6 +120,5 @@ const loadUpcomingMovies = async (region: string) => {
   // Surface the most anticipated titles first.
   movies.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
 
-  cache.set(region, { data: movies, expiresAt: Date.now() + CACHE_TTL_MS });
   return movies;
 };

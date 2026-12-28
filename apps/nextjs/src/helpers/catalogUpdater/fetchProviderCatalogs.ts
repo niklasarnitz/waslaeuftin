@@ -7,6 +7,7 @@ import type {
 import type { NativeProviderName } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
 import {
   createCinemaxxVueClient,
+  createMyVueClient,
   getCineplexMovies,
   getCineplexxATMovies,
   getCineStarMovies,
@@ -23,6 +24,7 @@ import {
 } from "@waslaeuftin/helpers/catalogUpdater/fetchHelpers";
 import {
   fetchNativeCinema,
+  isUkProvider,
   nativeProviderWhere,
   noNativeCinemaProvider,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
@@ -75,7 +77,14 @@ const fetchVenues = async (
     completeCinemaPrograms: [],
   };
   await progress?.onCinemasSelected(cinemas.length);
+  let rateLimited = false;
   for (const chunk of chunkArray(cinemas, 4)) {
+    // Defer the rest of a throttled chain until its next scheduled run.
+    if (rateLimited) {
+      catalog.failedCinemaIds!.push(...chunk.map((cinema) => cinema.id));
+      await progress?.onChunkProcessed(chunk.length, chunk.length);
+      continue;
+    }
     const results = await Promise.allSettled(
       chunk.map(async (cinema) => {
         const from = new Date();
@@ -115,6 +124,12 @@ const fetchVenues = async (
     for (const [index, result] of results.entries()) {
       const cinema = chunk[index]!;
       if (result.status === "rejected") {
+        if (
+          isUkProvider(provider) &&
+          result.reason instanceof Error &&
+          /(?:HTTP |status code )429\b/.test(result.reason.message)
+        )
+          rateLimited = true;
         const reason =
           result.reason instanceof InvalidProgramme
             ? result.reason.message
@@ -152,15 +167,16 @@ export const fetchNativeCatalog = (
   provider: NativeProviderName,
   progress?: FetchProgressReporter,
   options?: ProviderFetchOptions,
-) =>
-  fetchVenues(
+) => {
+  const vue = provider === "MyVue" ? createMyVueClient() : undefined;
+  return fetchVenues(
     provider,
     nativeProviderWhere[provider],
-    (cinema: Cinema) => fetchNativeCinema(provider, cinema),
+    (cinema: Cinema) => fetchNativeCinema(provider, cinema, vue),
     progress,
     options,
-    true,
   );
+};
 export const fetchCinemaxxVueCatalog = (
   progress?: FetchProgressReporter,
   options?: ProviderFetchOptions,

@@ -10,9 +10,10 @@ import { CinemaShowingsCard } from "@waslaeuftin/components/movie-listing/Cinema
 import { NearbyScreenings } from "@waslaeuftin/components/movie-listing/NearbyScreenings";
 import { MovieCover } from "@waslaeuftin/components/MovieCover";
 import { WatchlistButton } from "@waslaeuftin/components/WatchlistButton";
-import { displayMetadata } from "@waslaeuftin/core";
+import { displayMetadata, formatShowingTime } from "@waslaeuftin/core";
 import { cinemaPreferenceScore } from "@waslaeuftin/helpers/programmePreferences";
 import { movieLabel, movieWeekPath } from "@waslaeuftin/helpers/seo";
+import { useEnglish } from "@waslaeuftin/lib/language";
 
 type MovieCardProps = {
   alternative?: ListingMovieCard;
@@ -31,9 +32,12 @@ export const MovieCard = ({
   eagerCover = false,
   preferences,
 }: MovieCardProps) => {
+  const english = useEnglish();
   const detailsId = useId();
   const [expanded, setExpanded] = useState(false);
   const cinemaEntries = movie.cinemaEntries ?? movie.cinemas;
+  const ukProgramme =
+    cinemaEntries[0]?.showings[0]?.timeZone === "Europe/London";
   // A collapsed card shows only the first cinema: the best match for the
   // preferences, then the nearest, or without a location the one that plays
   // the film next.
@@ -89,7 +93,9 @@ export const MovieCard = ({
     tmdbMovieUrl,
   );
   const expandLabel = otherCinemas.length
-    ? `${otherCinemas.length} ${otherCinemas.length === 1 ? "weiteres Kino" : "weitere Kinos"}${hasDetails ? " und Details" : ""}`
+    ? english
+      ? `${otherCinemas.length} ${otherCinemas.length === 1 ? "more cinema" : "more cinemas"}${hasDetails ? " and details" : ""}`
+      : `${otherCinemas.length} ${otherCinemas.length === 1 ? "weiteres Kino" : "weitere Kinos"}${hasDetails ? " und Details" : ""}`
     : "Details";
 
   return (
@@ -123,24 +129,58 @@ export const MovieCard = ({
             )}
           </div>
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-            {meta?.certification && <span>Freigabe: {meta.certification}</span>}
-            {meta?.runtime ? <span>{meta.runtime} Min.</span> : null}
+            {meta?.certification && (
+              <span>
+                {movie.tmdbMetadata && !ukProgramme
+                  ? `FSK ${meta.certification}`
+                  : meta.certification}
+              </span>
+            )}
+            {meta?.runtime ? (
+              <span>
+                {meta.runtime} {english ? "min" : "Min."}
+              </span>
+            ) : null}
             {meta?.voteAverage ? (
               <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400">
                 <Star
                   aria-hidden="true"
                   className="h-3 w-3 fill-amber-400 text-amber-400"
                 />
-                <span className="sr-only">Bewertung</span>
+                <span className="sr-only">
+                  {english ? "Rating" : "Bewertung"}
+                </span>
                 {meta.voteAverage.toFixed(1)}
               </span>
             ) : null}
             <span>
               {movie.showingsCount}{" "}
-              {movie.showingsCount === 1 ? "Vorstellung" : "Vorstellungen"} in{" "}
-              {cinemaEntries.length}{" "}
-              {cinemaEntries.length === 1 ? "Kino" : "Kinos"}
+              {english
+                ? movie.showingsCount === 1
+                  ? "showing"
+                  : "showings"
+                : movie.showingsCount === 1
+                  ? "Vorstellung"
+                  : "Vorstellungen"}{" "}
+              in {cinemaEntries.length}{" "}
+              {english
+                ? cinemaEntries.length === 1
+                  ? "cinema"
+                  : "cinemas"
+                : cinemaEntries.length === 1
+                  ? "Kino"
+                  : "Kinos"}
             </span>
+            {movie.nextShowing && (
+              <span>
+                {english ? "Next at" : "Nächste um"}{" "}
+                {formatShowingTime(
+                  movie.nextShowing.dateTime,
+                  movie.nextShowing.timeZone,
+                  english,
+                )}
+              </span>
+            )}
             {movie.movieId && (
               <Link
                 prefetch={false}
@@ -154,7 +194,7 @@ export const MovieCard = ({
                   date,
                 )}
               >
-                7 Tage vergleichen
+                {english ? "Compare 7 days" : "7 Tage vergleichen"}
                 <span className="sr-only">: {movie.name}</span>
               </Link>
             )}
@@ -187,8 +227,15 @@ export const MovieCard = ({
                 onClick={() => setExpanded((value) => !value)}
                 className="text-primary focus-visible:ring-ring mb-0 flex min-h-9 items-center gap-1.5 rounded-md text-xs font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
               >
-                {expanded ? "Weniger anzeigen" : expandLabel}
-                <span className="sr-only"> zu {movie.name}</span>
+                {expanded
+                  ? english
+                    ? "Show less"
+                    : "Weniger anzeigen"
+                  : expandLabel}
+                <span className="sr-only">
+                  {" "}
+                  {english ? "for" : "zu"} {movie.name}
+                </span>
                 <ChevronDown
                   aria-hidden="true"
                   className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`}
@@ -213,7 +260,7 @@ export const MovieCard = ({
                     {directors.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1">
                         <span className="text-muted-foreground font-semibold">
-                          Regie:
+                          {english ? "Director:" : "Regie:"}
                         </span>
                         {directors.map((director) => (
                           <a
@@ -232,7 +279,7 @@ export const MovieCard = ({
                     {cast.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1">
                         <span className="text-muted-foreground font-semibold">
-                          Besetzung:
+                          {english ? "Cast:" : "Besetzung:"}
                         </span>
                         {cast.map((actor) => (
                           <a

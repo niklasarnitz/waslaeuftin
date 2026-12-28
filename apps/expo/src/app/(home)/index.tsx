@@ -25,6 +25,7 @@ import {
   groupMoviesByTitle,
   isShowingMatchingFilters,
 } from "@waslaeuftin/core";
+import { getScheduleTimeZone } from "@waslaeuftin/core/date";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { DatePickerBar } from "@waslaeuftin/expo/components/date-picker-bar";
 import { MovieCard } from "@waslaeuftin/expo/components/movie-card";
@@ -42,7 +43,7 @@ import {
   scheduleDateKey,
   useScheduleSelection,
 } from "@waslaeuftin/expo/utils/schedule";
-import { useSettingsStore } from "@waslaeuftin/expo/utils/settings";
+import { useEnglish, useSettingsStore } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 const POPULAR_CITIES = [
@@ -59,7 +60,13 @@ export default function HomeIndex() {
   const primaryColor = usePrimaryColor();
   const { refreshing, onRefresh } = useRefresh();
   useTrackMobileScreen("home");
-  const [selectedDate, setSelectedDate] = useScheduleSelection();
+  const [country, setCountry] = useState("GERMANY");
+  const timeZone = getScheduleTimeZone(country);
+  const english = useEnglish();
+  const [selectedDate, setSelectedDate] = useScheduleSelection(
+    undefined,
+    country,
+  );
   const [filters, setFilters] = useState<ShowingFilterOptions>({
     selectedTags: [],
     timeWindow: "all",
@@ -185,13 +192,29 @@ export default function HomeIndex() {
     ? (favoriteMoviesQuery.data ?? [])
     : groupMoviesByTitle(nearbyMoviesQuery.data ?? []);
 
+  const hasCountryContext = isFavoritesMode
+    ? !!favoriteMoviesQuery.data?.[0]?.cinemas[0]?.showings[0]
+    : !!nearbyMoviesQuery.data?.[0];
+  const programmeCountry = isFavoritesMode
+    ? favoriteMoviesQuery.data?.[0]?.cinemas[0]?.showings[0]?.timeZone ===
+      "Europe/London"
+      ? "UNITED_KINGDOM"
+      : "GERMANY"
+    : nearbyMoviesQuery.data?.[0]?.country === "UNITED_KINGDOM"
+      ? "UNITED_KINGDOM"
+      : nearbyMoviesQuery.data?.[0]?.country === "AUSTRIA"
+        ? "AUSTRIA"
+        : "GERMANY";
+  if (hasCountryContext && programmeCountry !== country)
+    setCountry(programmeCountry);
+
   // Prefetch tomorrow and the day after in the background once coords are ready.
   // We defer with setTimeout so the current-day query gets priority.
   useEffect(() => {
     if (!coords || viewMode !== "nearby") return;
     const timer = setTimeout(() => {
-      const tomorrow = createScheduleDate(1);
-      const dayAfterTomorrow = createScheduleDate(2);
+      const tomorrow = createScheduleDate(1, selectedDate, timeZone);
+      const dayAfterTomorrow = createScheduleDate(2, selectedDate, timeZone);
 
       const prefetchOptions = (date: Date) =>
         trpc.cinemas.getNearbyCinemas.queryOptions({
@@ -207,7 +230,7 @@ export default function HomeIndex() {
         .catch(() => undefined);
     }, 0);
     return () => clearTimeout(timer);
-  }, [coords, searchRadiusKm, viewMode]);
+  }, [coords, searchRadiusKm, viewMode, selectedDate, timeZone]);
 
   const filterMovies = (movies: GroupedMovie[]): GroupedMovie[] => {
     if (filters.selectedTags.length === 0 && filters.timeWindow === "all") {
@@ -260,7 +283,7 @@ export default function HomeIndex() {
   const handleCityPress = (citySlug: string) => {
     router.push({
       pathname: "/city/[citySlug]",
-      params: { citySlug, date: scheduleDateKey(selectedDate) },
+      params: { citySlug, date: scheduleDateKey(selectedDate, timeZone) },
     });
   };
 
@@ -292,17 +315,19 @@ export default function HomeIndex() {
           <>
             {/* Date Picker Bar */}
             <DatePickerBar
+              country={country}
               selectedDate={selectedDate}
               onChange={setSelectedDate}
             />
             <Text className="text-muted-foreground px-4 py-2 text-xs">
-              Für die Umkreissuche wird dein ungefährer Standort auf diesem
-              Gerät gespeichert und an unseren Server gesendet. Erinnerungen
-              verwenden die Kinoauswahl, nicht deine Koordinaten.
+              {english
+                ? "For nearby searches, your approximate location is saved on this device and sent to our server. Reminders use your cinema selection, not your coordinates."
+                : "Für die Umkreissuche wird dein ungefährer Standort auf diesem Gerät gespeichert und an unseren Server gesendet. Erinnerungen verwenden die Kinoauswahl, nicht deine Koordinaten."}
             </Text>
 
             {/* Format & Time Filter Bar */}
             <ShowingFilterBar
+              english={english}
               filters={filters}
               onChangeFilters={setFilters}
               sortBy={sortBy}
@@ -317,16 +342,16 @@ export default function HomeIndex() {
                 style={{ marginHorizontal: 16, marginTop: 4 }}
               >
                 <Picker
-                  label="Kinoauswahl"
+                  label={english ? "Cinema selection" : "Kinoauswahl"}
                   selection={viewMode}
                   onSelectionChange={setViewMode}
                   modifiers={[pickerStyle("segmented")]}
                 >
                   <NativeText modifiers={[tag("nearby")]}>
-                    In deiner Nähe
+                    {english ? "Nearby" : "In deiner Nähe"}
                   </NativeText>
                   <NativeText modifiers={[tag("favorites")]}>
-                    {`Favoriten (${favoriteCinemaIds.length})`}
+                    {`${english ? "Favourites" : "Favoriten"} (${favoriteCinemaIds.length})`}
                   </NativeText>
                 </Picker>
               </Host>
@@ -353,7 +378,7 @@ export default function HomeIndex() {
                         : "text-muted-foreground"
                     }`}
                   >
-                    In deiner Nähe
+                    {english ? "Nearby" : "In deiner Nähe"}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -374,7 +399,8 @@ export default function HomeIndex() {
                         : "text-muted-foreground"
                     }`}
                   >
-                    Favoriten ({favoriteCinemaIds.length})
+                    {english ? "Favourites" : "Favoriten"} (
+                    {favoriteCinemaIds.length})
                   </Text>
                 </Pressable>
               </View>
@@ -395,28 +421,34 @@ export default function HomeIndex() {
                       className="text-foreground min-w-0 flex-1 text-xl font-bold tracking-tight"
                     >
                       {isFavoritesMode
-                        ? "In deinen Lieblingskinos"
-                        : "Filme in deiner Nähe"}
+                        ? english
+                          ? "At your favourite cinemas"
+                          : "In deinen Lieblingskinos"
+                        : english
+                          ? "Films near you"
+                          : "Filme in deiner Nähe"}
                     </Text>
                   </View>
-                  {!isFavoritesMode && (
-                    <Pressable
-                      onPress={() => setSettingsVisible(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Suchradius: ${searchRadiusKm} Kilometer. Einstellungen öffnen`}
-                      style={{ minHeight: 44 }}
-                      className="flex-row items-center gap-1 px-1"
-                    >
-                      <AppIcon
-                        name="slider.horizontal.3"
-                        tintColor={primaryColor}
-                        size={14}
-                      />
-                      <Text className="text-primary text-xs font-bold tabular-nums">
-                        {searchRadiusKm} km
-                      </Text>
-                    </Pressable>
-                  )}
+                  <Pressable
+                    onPress={() => setSettingsVisible(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      english
+                        ? `Search radius: ${searchRadiusKm} kilometres. Open settings`
+                        : `Suchradius: ${searchRadiusKm} Kilometer. Einstellungen öffnen`
+                    }
+                    style={{ minHeight: 44 }}
+                    className="flex-row items-center gap-1 px-1"
+                  >
+                    <AppIcon
+                      name="slider.horizontal.3"
+                      tintColor={primaryColor}
+                      size={14}
+                    />
+                    <Text className="text-primary text-xs font-bold tabular-nums">
+                      {searchRadiusKm} km
+                    </Text>
+                  </Pressable>
                 </View>
 
                 {currentQuery.isError ? (
@@ -426,7 +458,9 @@ export default function HomeIndex() {
                     className="p-4"
                   >
                     <Text className="text-foreground">
-                      Spielplan konnte nicht geladen werden. Erneut versuchen.
+                      {english
+                        ? "Could not load the programme. Try again."
+                        : "Spielplan konnte nicht geladen werden. Erneut versuchen."}
                     </Text>
                   </Pressable>
                 ) : isFavoritesMode ? (
@@ -437,18 +471,23 @@ export default function HomeIndex() {
                     >
                       <AppIcon name="star" tintColor={primaryColor} size={28} />
                       <Text className="text-foreground mt-2 text-sm font-semibold">
-                        Keine Favoriten gespeichert
+                        {english
+                          ? "No favourites saved"
+                          : "Keine Favoriten gespeichert"}
                       </Text>
                       <Text className="text-muted-foreground mt-1 max-w-[260px] text-center text-xs leading-relaxed">
-                        Suche nach Städten oder Kinos und tippe auf das
-                        Stern-Symbol, um Favoriten festzulegen.
+                        {english
+                          ? "Search for cities or cinemas and tap the star to save favourites."
+                          : "Suche nach Städten oder Kinos und tippe auf das Stern-Symbol, um Favoriten festzulegen."}
                       </Text>
                     </View>
                   ) : favoriteMoviesQuery.isLoading ? (
                     <View className="items-center justify-center py-8">
                       <ActivityIndicator color={primaryColor} size="small" />
                       <Text className="text-muted-foreground mt-2 text-xs font-medium">
-                        Lade Lieblingskinos...
+                        {english
+                          ? "Loading favourite cinemas…"
+                          : "Lade Lieblingskinos…"}
                       </Text>
                     </View>
                   ) : displayedGroupedMovies.length > 0 ? null : (
@@ -457,8 +496,9 @@ export default function HomeIndex() {
                       style={{ borderCurve: "continuous" }}
                     >
                       <Text className="text-muted-foreground text-center text-xs italic">
-                        Keine Vorstellungen für dieses Datum / Filter in deinen
-                        Lieblingskinos gefunden.
+                        {english
+                          ? "No showings match this date / filter at your favourite cinemas."
+                          : "Keine Vorstellungen für dieses Datum / Filter in deinen Lieblingskinos gefunden."}
                       </Text>
                     </View>
                   )
@@ -467,17 +507,22 @@ export default function HomeIndex() {
                   <View className="items-center justify-center py-8">
                     <ActivityIndicator color={primaryColor} size="small" />
                     <Text className="text-muted-foreground mt-2 text-xs font-medium">
-                      Bestimme Standort...
+                      {english
+                        ? "Finding your location…"
+                        : "Bestimme Standort…"}
                     </Text>
                   </View>
                 ) : locationError || !coords ? (
                   <View className="bg-muted border-border/40 rounded-xl border p-4">
                     <Text className="text-foreground mb-1 text-sm font-semibold">
-                      Standortfreigabe inaktiv
+                      {english
+                        ? "Location access disabled"
+                        : "Standortfreigabe inaktiv"}
                     </Text>
                     <Text className="text-muted-foreground mb-3 text-xs leading-relaxed">
-                      Aktiviere den Standortzugriff, um Kinos in deiner direkten
-                      Umgebung zu finden.
+                      {english
+                        ? "Enable location access to find cinemas near you."
+                        : "Aktiviere den Standortzugriff, um Kinos in deiner direkten Umgebung zu finden."}
                     </Text>
                     <Pressable
                       onPress={requestLocation}
@@ -486,7 +531,7 @@ export default function HomeIndex() {
                       className="bg-action justify-center self-start rounded-full px-4 py-2"
                     >
                       <Text className="text-xs font-bold text-white">
-                        Standort freigeben
+                        {english ? "Enable location" : "Standort freigeben"}
                       </Text>
                     </Pressable>
                   </View>
@@ -494,14 +539,17 @@ export default function HomeIndex() {
                   <View className="items-center justify-center py-8">
                     <ActivityIndicator color={primaryColor} size="small" />
                     <Text className="text-muted-foreground mt-2 text-xs font-medium">
-                      Suche Kinos in der Umgebung...
+                      {english
+                        ? "Finding nearby cinemas…"
+                        : "Suche Kinos in der Umgebung…"}
                     </Text>
                   </View>
                 ) : displayedGroupedMovies.length > 0 ? null : (
                   <View className="bg-muted border-border/40 items-center justify-center rounded-xl border p-4">
                     <Text className="text-muted-foreground text-xs italic">
-                      Keine Filme oder Kinos im Umkreis von {searchRadiusKm} km
-                      gefunden.
+                      {english
+                        ? `No films or cinemas found within ${searchRadiusKm} km.`
+                        : `Keine Filme oder Kinos im Umkreis von ${searchRadiusKm} km gefunden.`}
                     </Text>
                   </View>
                 )}
@@ -514,7 +562,9 @@ export default function HomeIndex() {
             {/* Browse Cities Section */}
             <View className="border-border/20 border-t pt-5">
               <Text className="text-foreground mb-3 text-lg font-bold tracking-tight">
-                Beliebte Städte durchsuchen
+                {english
+                  ? "Browse popular cities"
+                  : "Beliebte Städte durchsuchen"}
               </Text>
               <View className="flex-row flex-wrap gap-2.5">
                 {POPULAR_CITIES.map((city) => (
@@ -537,7 +587,7 @@ export default function HomeIndex() {
                   style={{ borderCurve: "continuous", minHeight: 44 }}
                 >
                   <Text className="text-primary text-sm font-semibold">
-                    Alle Städte...
+                    {english ? "All cities…" : "Alle Städte…"}
                   </Text>
                 </Pressable>
               </View>

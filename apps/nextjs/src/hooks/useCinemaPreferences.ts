@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import type { ProgrammePreferences } from "@waslaeuftin/helpers/programmePreferences";
 import { LANGUAGES } from "@waslaeuftin/helpers/accountPreferences";
+import { PREFERENCE_VALUE_KEYS } from "@waslaeuftin/helpers/preferenceStorageKeys";
 import { FORMATS } from "@waslaeuftin/helpers/programmePreferences";
 import {
   readPreference,
@@ -86,11 +87,11 @@ export const toggleExclusion = (cinema: CinemaChoice) =>
  */
 export function useCinemaPreferences() {
   const [format, setFormat] = useStoredPreference(
-    "waslaeuftin_format",
+    PREFERENCE_VALUE_KEYS.format,
     FORMATS,
   );
   const [language, setLanguage] = useStoredPreference(
-    "waslaeuftin_language",
+    PREFERENCE_VALUE_KEYS.language,
     LANGUAGES,
   );
   const rawPins = useSyncExternalStore(

@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -19,7 +19,7 @@ import { trpc } from "@waslaeuftin/expo/utils/api";
 import { useFavoritesStore } from "@waslaeuftin/expo/utils/favorites";
 import { useRefresh } from "@waslaeuftin/expo/utils/refresh";
 import { useScheduleSelection } from "@waslaeuftin/expo/utils/schedule";
-import { useSettingsStore } from "@waslaeuftin/expo/utils/settings";
+import { useEnglish, useSettingsStore } from "@waslaeuftin/expo/utils/settings";
 import { usePrimaryColor } from "@waslaeuftin/expo/utils/theme";
 
 export default function CinemaScreen() {
@@ -37,7 +37,9 @@ export default function CinemaScreen() {
   const favoriteCinemaIds = useFavoritesStore((s) => s.favoriteCinemaIds);
   const toggleFavoriteCinema = useFavoritesStore((s) => s.toggleFavoriteCinema);
 
-  const [selectedDate, setSelectedDate] = useScheduleSelection(date);
+  const [country, setCountry] = useState("GERMANY");
+  const english = useEnglish();
+  const [selectedDate, setSelectedDate] = useScheduleSelection(date, country);
 
   const cinemaQuery = useQuery(
     trpc.cinemas.getCinemaBySlug.queryOptions({
@@ -51,6 +53,13 @@ export default function CinemaScreen() {
   );
 
   const cinema = cinemaQuery.data;
+  const programmeCountry =
+    cinema?.country === "UNITED_KINGDOM"
+      ? "UNITED_KINGDOM"
+      : cinema?.country === "AUSTRIA"
+        ? "AUSTRIA"
+        : "GERMANY";
+  if (cinema && programmeCountry !== country) setCountry(programmeCountry);
   const isFavorite = cinema ? favoriteCinemaIds.includes(cinema.id) : false;
 
   // Set title: immediately from name / slug, then from real data, and add favorite button
@@ -71,8 +80,12 @@ export default function CinemaScreen() {
               accessibilityRole="button"
               accessibilityLabel={
                 isFavorite
-                  ? "Kino aus Favoriten entfernen"
-                  : "Kino zu Favoriten hinzufügen"
+                  ? english
+                    ? "Remove cinema from favourites"
+                    : "Kino aus Favoriten entfernen"
+                  : english
+                    ? "Add cinema to favourites"
+                    : "Kino zu Favoriten hinzufügen"
               }
               accessibilityState={{ selected: isFavorite }}
               hitSlop={12}
@@ -95,6 +108,7 @@ export default function CinemaScreen() {
     isFavorite,
     toggleFavoriteCinema,
     primaryColor,
+    english,
   ]);
 
   const sortBy = useSettingsStore((s) => s.sortBy);
@@ -109,7 +123,11 @@ export default function CinemaScreen() {
 
   return (
     <View className="bg-background flex-1">
-      <DatePickerBar selectedDate={selectedDate} onChange={setSelectedDate} />
+      <DatePickerBar
+        country={country}
+        selectedDate={selectedDate}
+        onChange={setSelectedDate}
+      />
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
@@ -139,7 +157,9 @@ export default function CinemaScreen() {
           ) : (
             <View className="items-center justify-center py-8">
               <Text className="text-muted-foreground text-sm italic">
-                Keine Vorstellungen für dieses Datum gefunden.
+                {english
+                  ? "No showings found for this date."
+                  : "Keine Vorstellungen für dieses Datum gefunden."}
               </Text>
             </View>
           )}
@@ -147,11 +167,12 @@ export default function CinemaScreen() {
       ) : (
         <View className="flex-1 items-center justify-center p-6">
           <Text className="text-foreground text-base font-semibold">
-            Kino nicht gefunden
+            {english ? "Cinema not found" : "Kino nicht gefunden"}
           </Text>
           <Text className="text-muted-foreground mt-1 text-center text-xs">
-            Das angeforderte Kino oder der Spielplan konnte nicht geladen
-            werden.
+            {english
+              ? "The requested cinema or programme could not be loaded."
+              : "Das angeforderte Kino oder der Spielplan konnte nicht geladen werden."}
           </Text>
         </View>
       )}

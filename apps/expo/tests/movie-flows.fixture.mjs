@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const calls = [];
 const alerts = [];
 const mutations = [];
+let english = false;
 let params = { movieName: "Film", tmdbMovieId: "123" };
 let programme = [];
 const profile = {
@@ -100,6 +101,9 @@ mock.module("@waslaeuftin/expo/utils/analytics", () => ({
 }));
 mock.module("@waslaeuftin/expo/utils/refresh", () => ({
   useRefresh: () => ({ refreshing: false, onRefresh() {} }),
+}));
+mock.module("@waslaeuftin/expo/utils/settings", () => ({
+  useEnglish: () => english,
 }));
 mock.module("@waslaeuftin/expo/utils/theme", () => ({
   usePrimaryColor: () => "#000",
@@ -218,6 +222,26 @@ alerts
   ?.onPress();
 assert.equal(mutations.length, 1);
 assert.equal(mutations[0].operation, "add");
+programme[0].tmdbMetadata.certification = "12A";
+for (const timeZone of ["Europe/London"]) {
+  programme[0].cinemas[0].showings[0].timeZone = timeZone;
+  html = renderToStaticMarkup(React.createElement(MovieDetail));
+  assert.ok(html.includes("12A"));
+  assert.ok(
+    !html.includes("FSK"),
+    "A British rating stays local even when all showings are past",
+  );
+}
+english = true;
+html = renderToStaticMarkup(React.createElement(MovieDetail));
+assert.ok(html.includes("No upcoming showings for this programme day."));
+assert.ok(!html.includes("Keine kommenden Vorstellungen"));
+profile.syncError = true;
+renderToStaticMarkup(React.createElement(ReminderHarness));
+controls.toggle(movie);
+assert.equal(alerts.at(-1)[0], "Cinema selection not ready");
+assert.ok(alerts.at(-1)[1].includes("Could not save your cinema selection"));
+assert.equal(mutations.length, 1);
 process.stdout.write(
   "Movie profile context, legacy refresh and root-only profile writer checks passed.\n",
 );

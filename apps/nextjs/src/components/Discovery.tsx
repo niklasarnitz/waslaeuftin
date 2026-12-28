@@ -12,13 +12,18 @@ import { MovieCover } from "@waslaeuftin/components/MovieCover";
 import { SavedAreaPicker } from "@waslaeuftin/components/SavedAreaPicker";
 import { TrackerrControls } from "@waslaeuftin/components/Trackerr";
 import { WatchlistButton } from "@waslaeuftin/components/WatchlistButton";
-import { SCHEDULE_TIME_ZONE, scheduleDateKey } from "@waslaeuftin/core/date";
+import { scheduleDateKey } from "@waslaeuftin/core/date";
 import {
   categories,
   discoveryPicks,
+  discoveryTimeZone,
   filmGenres,
   recommendations,
 } from "@waslaeuftin/helpers/discovery";
+import {
+  discoveryGenres,
+  discoveryLabel,
+} from "@waslaeuftin/helpers/discoveryLanguage";
 import { movieLabel, movieWeekPath } from "@waslaeuftin/helpers/seo";
 import { useCinemaPreferences } from "@waslaeuftin/hooks/useCinemaPreferences";
 import { useRecommendationPreferences } from "@waslaeuftin/hooks/useRecommendationPreferences";
@@ -29,16 +34,18 @@ import {
   useSavedAreas,
 } from "@waslaeuftin/hooks/useSavedAreas";
 import { savedKey, useWatchlist } from "@waslaeuftin/hooks/useWatchlist";
+import { useEnglish } from "@waslaeuftin/lib/language";
 import { api } from "@waslaeuftin/trpc/react";
 
-const dateLabel = new Intl.DateTimeFormat("de-DE", {
-  weekday: "short",
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: SCHEDULE_TIME_ZONE,
-});
+const dateLabel = (english: boolean, region: string) =>
+  new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: discoveryTimeZone(region),
+  });
 type Pick = ReturnType<typeof discoveryPicks>[number];
 const tones = [
   "from-indigo-950 via-indigo-800 to-sky-500",
@@ -56,13 +63,16 @@ function FilmTile({
   pick?: Pick & { reason?: string };
   localOnly?: boolean;
 }) {
+  const english = useEnglish();
   if (movie.movieId === null)
     return (
       <article className="bg-card flex items-start justify-between gap-3 rounded-2xl border p-4 shadow-sm">
         <div className="space-y-2">
           <h3 className="font-bold wrap-anywhere">{movie.name}</h3>
           <p className="text-muted-foreground text-sm">
-            Noch nicht im Kinokatalog
+            {english
+              ? "Not in the cinema catalogue yet"
+              : "Noch nicht im Kinokatalog"}
           </p>
         </div>
         <WatchlistButton movie={movie} />
@@ -72,15 +82,18 @@ function FilmTile({
   const href = movieWeekPath(
     movie.movieId,
     pick?.cities ?? [],
-    best && scheduleDateKey(best.dateTime),
+    best && scheduleDateKey(best.dateTime, discoveryTimeZone(best.region)),
   );
-  const title = movieLabel({ name: movie.name, tmdbMetadata: pick?.movie });
+  const title = movieLabel({
+    name: best && "title" in best ? best.title : movie.name,
+    tmdbMetadata: pick?.movie,
+  });
   return (
     <article className="bg-card flex min-w-0 gap-3 rounded-2xl border p-3 shadow-sm">
       <Link
         href={href}
         prefetch={false}
-        aria-label={`${title} · Spielzeiten`}
+        aria-label={`${title} · ${english ? "Showtimes" : "Spielzeiten"}`}
         className="w-[28%] max-w-32 shrink-0 self-start"
       >
         {movie.coverUrl ? (
@@ -109,7 +122,9 @@ function FilmTile({
         </div>
         {localOnly && (
           <p className="text-muted-foreground text-xs">
-            Nur in diesem Browser · keine TMDB-ID
+            {english
+              ? "Only in this browser · no TMDB ID"
+              : "Nur in diesem Browser · keine TMDB-ID"}
           </p>
         )}
         {pick && best && (
@@ -121,8 +136,10 @@ function FilmTile({
             )}
             <p className="text-muted-foreground text-xs">
               {[
-                pick.movie.genres,
-                pick.movie.runtime ? `${pick.movie.runtime} Min.` : null,
+                discoveryGenres(pick.movie.genres, english),
+                pick.movie.runtime
+                  ? `${pick.movie.runtime} ${english ? "min" : "Min."}`
+                  : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -130,11 +147,15 @@ function FilmTile({
             <div className="text-primary flex flex-wrap gap-1 text-[11px] font-semibold">
               {[
                 best.debut
-                  ? `Kinostart ${best.region} · ${best.debut.slice(8)}.${best.debut.slice(5, 7)}.`
+                  ? english
+                    ? `Release ${best.region} · ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${best.debut}T12:00:00Z`))}`
+                    : `Kinostart ${best.region} · ${best.debut.slice(8)}.${best.debut.slice(5, 7)}.`
                   : null,
-                pick.recent ? "Neu vor Ort" : null,
+                pick.recent ? discoveryLabel("Neu vor Ort", english) : null,
                 best.event ? "Event" : null,
-                ...best.reasons,
+                ...best.reasons.map((reason) =>
+                  discoveryLabel(reason ?? "", english),
+                ),
               ].map(
                 (label) =>
                   label && (
@@ -148,9 +169,14 @@ function FilmTile({
               )}
             </div>
             <p className="text-xs leading-relaxed">
-              <strong>{dateLabel.format(best.dateTime)}</strong>
+              <strong>
+                {dateLabel(english, best.region).format(best.dateTime)}
+              </strong>
               {best.soldOut && (
-                <span className="text-destructive"> · Ausverkauft</span>
+                <span className="text-destructive">
+                  {" "}
+                  · {english ? "Sold out" : "Ausverkauft"}
+                </span>
               )}
               <br />
               {best.cinemaName} · {best.city}
@@ -162,7 +188,13 @@ function FilmTile({
           className="text-primary mt-auto inline-flex min-h-8 items-center gap-1 text-xs font-semibold hover:underline"
           href={href}
         >
-          {pick ? "7 Tage vergleichen" : "Spielzeiten suchen"}{" "}
+          {pick
+            ? english
+              ? "Compare 7 days"
+              : "7 Tage vergleichen"
+            : english
+              ? "Find showtimes"
+              : "Spielzeiten suchen"}{" "}
           <ArrowRight aria-hidden className="size-3.5" />
         </Link>
       </div>
@@ -182,6 +214,7 @@ export function Discovery({
   accounts?: boolean;
   example?: { name: string; latitude: number | null; longitude: number | null };
 }) {
+  const english = useEnglish();
   const { movies } = useWatchlist();
   const { areas, activeArea } = useSavedAreas();
   const { preferences, exclusions } = useCinemaPreferences();
@@ -222,7 +255,13 @@ export function Discovery({
     );
   }, [movies, watchlist, query.data, preferences, exclusions, category]);
   const picks = personal
-    ? recommendations(selection, movies, favorites, source === "include")
+    ? recommendations(
+        selection,
+        movies,
+        favorites,
+        source === "include",
+        english,
+      )
     : selection;
   const genres = personal
     ? [
@@ -230,7 +269,12 @@ export function Discovery({
           ...favorites,
           ...selection.flatMap((p) => filmGenres(p.movie.genres)),
         ]),
-      ].sort((a, b) => a.localeCompare(b, "de"))
+      ].sort((a, b) =>
+        discoveryLabel(a, english).localeCompare(
+          discoveryLabel(b, english),
+          english ? "en" : "de",
+        ),
+      )
     : [];
   const ready = enabled && query.isSuccess;
   const matched = new Set(ready ? picks.map((p) => p.movie.movieId) : []);
@@ -253,16 +297,22 @@ export function Discovery({
       {empty ? (
         <section className="bg-muted/40 space-y-3 rounded-2xl border px-5 py-12 text-center">
           <Bookmark aria-hidden className="text-primary mx-auto size-8" />
-          <h2 className="text-xl font-bold">Welche Filme möchtest du sehen?</h2>
+          <h2 className="text-xl font-bold">
+            {english
+              ? "Which films would you like to see?"
+              : "Welche Filme möchtest du sehen?"}
+          </h2>
           <p className="text-muted-foreground text-sm">
-            Tippe beim Film auf das Lesezeichen. Hier siehst du dann passende
-            Termine in deinem Gebiet.
+            {english
+              ? "Tap the bookmark on a film. Matching screenings in your area will appear here."
+              : "Tippe beim Film auf das Lesezeichen. Hier siehst du dann passende Termine in deinem Gebiet."}
           </p>
           <Link
             className="bg-primary text-primary-foreground inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold"
             href="/entdecken"
           >
-            Filme entdecken <ArrowRight className="size-4" />
+            {english ? "Discover films" : "Filme entdecken"}{" "}
+            <ArrowRight className="size-4" />
           </Link>
         </section>
       ) : (
@@ -270,15 +320,21 @@ export function Discovery({
           <section>
             <h2 className="mb-2 text-xl font-bold tracking-tight">
               {center
-                ? `7 Tage rund um ${activeArea?.cityName ?? center.name}`
-                : "Wo möchtest du ins Kino?"}
+                ? `${english ? "7 days around" : "7 Tage rund um"} ${activeArea?.cityName ?? center.name}`
+                : english
+                  ? "Where would you like to go to the cinema?"
+                  : "Wo möchtest du ins Kino?"}
             </h2>
             <p className="text-muted-foreground mb-3 text-sm">
               {activeArea
-                ? `${radius} km · Angeheftete Kinos, bevorzugte Sprachen und Formate zuerst.`
+                ? `${radius} km · ${english ? "Pinned cinemas, preferred languages and formats first." : "Angeheftete Kinos, bevorzugte Sprachen und Formate zuerst."}`
                 : example
-                  ? `Beispielgebiet · ${radius} km. Speichere ein Gebiet für deine eigenen Vorschläge.`
-                  : "Speichere ein Gebiet, um lokale Spielzeiten zu sehen."}
+                  ? english
+                    ? `Example area · ${radius} km. Save an area for your own suggestions.`
+                    : `Beispielgebiet · ${radius} km. Speichere ein Gebiet für deine eigenen Vorschläge.`
+                  : english
+                    ? "Save an area to see local showtimes."
+                    : "Speichere ein Gebiet, um lokale Spielzeiten zu sehen."}
             </p>
             <SavedAreaPicker
               areas={areas}
@@ -299,7 +355,7 @@ export function Discovery({
                     });
                 }}
               >
-                {example.name} übernehmen
+                {english ? `Use ${example.name}` : `${example.name} übernehmen`}
               </button>
             )}
           </section>
@@ -307,7 +363,7 @@ export function Discovery({
             <div
               className="flex flex-wrap gap-1 sm:gap-2"
               role="group"
-              aria-label="Auswahl"
+              aria-label={english ? "Selection" : "Auswahl"}
             >
               {categories.map((item) => (
                 <button
@@ -319,22 +375,26 @@ export function Discovery({
                   }}
                   className={`min-h-9 rounded-full border px-2 text-xs font-semibold sm:px-3 ${category === item ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"}`}
                 >
-                  {item}
+                  {discoveryLabel(item, english)}
                 </button>
               ))}
             </div>
           )}
           {enabled && query.isPending && (
-            <p role="status">Spielzeiten werden geladen…</p>
+            <p role="status">
+              {english ? "Loading showtimes…" : "Spielzeiten werden geladen…"}
+            </p>
           )}
           {enabled && query.isError && (
             <p role="alert">
-              Spielzeiten konnten nicht geladen werden.{" "}
+              {english
+                ? "Showtimes could not be loaded."
+                : "Spielzeiten konnten nicht geladen werden."}{" "}
               <button
                 className="text-primary underline"
                 onClick={() => void query.refetch()}
               >
-                Erneut versuchen
+                {english ? "Try again" : "Erneut versuchen"}
               </button>
             </p>
           )}
@@ -343,13 +403,15 @@ export function Discovery({
               {personal && (
                 <div className="bg-card space-y-2 rounded-2xl border p-3 text-sm sm:p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-bold">Lieblingsgenres</h2>
+                    <h2 className="font-bold">
+                      {english ? "Favourite genres" : "Lieblingsgenres"}
+                    </h2>
                     {!!favorites.length && (
                       <button
                         className="text-primary min-h-8 text-xs font-semibold hover:underline"
                         onClick={() => choose([])}
                       >
-                        Zurücksetzen
+                        {english ? "Reset" : "Zurücksetzen"}
                       </button>
                     )}
                   </div>
@@ -357,7 +419,9 @@ export function Discovery({
                     <div
                       className="flex flex-wrap gap-1.5"
                       role="group"
-                      aria-label="Lieblingsgenres"
+                      aria-label={
+                        english ? "Favourite genres" : "Lieblingsgenres"
+                      }
                     >
                       {genres.map((genre) => {
                         const active = favorites.includes(genre);
@@ -374,7 +438,7 @@ export function Discovery({
                               )
                             }
                           >
-                            {genre}
+                            {discoveryLabel(genre, english)}
                           </button>
                         );
                       })}
@@ -389,47 +453,71 @@ export function Discovery({
                         setSource(e.target.checked ? "include" : "ignore")
                       }
                     />
-                    Genres aus der Merkliste einbeziehen
+                    {english
+                      ? "Include genres from your watchlist"
+                      : "Genres aus der Merkliste einbeziehen"}
                   </label>
                   <p className="text-muted-foreground text-xs leading-relaxed">
                     {genres.length
-                      ? "Lieblingsgenres zuerst, danach "
-                      : "Keine Genreangaben. Wir nutzen "}
+                      ? english
+                        ? "Favourite genres first, then "
+                        : "Lieblingsgenres zuerst, danach "
+                      : english
+                        ? "No genre information. We use "
+                        : "Keine Genreangaben. Wir nutzen "}
                     {source === "include" &&
                       genres.length > 0 &&
-                      "ähnliche Filme aus dem aktuellen Programm und "}
-                    deine Kinovorlieben. Der Vergleich erfolgt in diesem
-                    Browser.
+                      (english
+                        ? "similar films from the current programme and "
+                        : "ähnliche Filme aus dem aktuellen Programm und ")}
+                    {english
+                      ? "your cinema preferences. Comparisons are made in this browser."
+                      : "deine Kinovorlieben. Der Vergleich erfolgt in diesem Browser."}
                   </p>
                   {temporary && (
                     <p role="status">
-                      Die Genre-Auswahl gilt nur für diesen Besuch.
+                      {english
+                        ? "Your genre selection only applies to this visit."
+                        : "Die Genre-Auswahl gilt nur für diesen Besuch."}
                     </p>
                   )}
                 </div>
               )}
               <h2 className="font-bold" aria-live="polite">
-                {watchlist ? "Im Programm" : category} · {picks.length}
+                {watchlist
+                  ? english
+                    ? "Now showing"
+                    : "Im Programm"
+                  : discoveryLabel(category, english)}{" "}
+                · {picks.length}
               </h2>
               {category === "Neu vor Ort" && (
                 <p className="text-muted-foreground text-sm">
-                  Seit letzter Woche neu gelistet, ohne frühere Vorstellung in
-                  diesem Zeitraum. Auch Wiederaufführungen zählen.
+                  {english
+                    ? "Newly listed since last week, with no earlier screening in this period. Re-releases count too."
+                    : "Seit letzter Woche neu gelistet, ohne frühere Vorstellung in diesem Zeitraum. Auch Wiederaufführungen zählen."}
                 </p>
               )}
               {category === "Kinostarts" && (
                 <p className="text-muted-foreground text-sm">
-                  Kinostart im Land des Kinos in den letzten oder nächsten sechs
-                  Tagen, einschließlich heute.
+                  {english
+                    ? "Released in the cinema’s country within the past or next six days, including today."
+                    : "Kinostart im Land des Kinos in den letzten oder nächsten sechs Tagen, einschließlich heute."}
                 </p>
               )}
               {!picks.length && (
                 <p className="text-muted-foreground text-sm">
                   {personal
-                    ? "Noch keine Vorschläge. Wir zeigen nur passende Filme, die du noch nicht gemerkt hast und die nicht als ausverkauft gemeldet sind."
-                    : "Keine passenden Vorstellungen in dieser Auswahl."}
+                    ? english
+                      ? "No suggestions yet. We only show matching films you have not saved and that are not reported as sold out."
+                      : "Noch keine Vorschläge. Wir zeigen nur passende Filme, die du noch nicht gemerkt hast und die nicht als ausverkauft gemeldet sind."
+                    : english
+                      ? "No matching screenings in this selection."
+                      : "Keine passenden Vorstellungen in dieser Auswahl."}
                   {exclusions.length > 0 &&
-                    " Ausgeblendete Kinos werden nicht berücksichtigt."}
+                    (english
+                      ? " Hidden cinemas are not included."
+                      : " Ausgeblendete Kinos werden nicht berücksichtigt.")}
                 </p>
               )}
               <div className={grid}>
@@ -447,7 +535,7 @@ export function Discovery({
                   className="text-primary rounded-xl border px-4 py-2 text-sm font-semibold"
                   onClick={() => setLimit(limit + 18)}
                 >
-                  Mehr anzeigen
+                  {english ? "Show more" : "Mehr anzeigen"}
                 </button>
               )}
             </section>
@@ -455,7 +543,13 @@ export function Discovery({
           {watchlist && missing.length > 0 && (
             <section className="space-y-3">
               <h2 className="font-bold">
-                {ready ? "Ohne gelisteten Termin im Gebiet" : "Gemerkte Filme"}{" "}
+                {ready
+                  ? english
+                    ? "No listed screening in this area"
+                    : "Ohne gelisteten Termin im Gebiet"
+                  : english
+                    ? "Saved films"
+                    : "Gemerkte Filme"}{" "}
                 · {missing.length}
               </h2>
               <div className={grid}>
