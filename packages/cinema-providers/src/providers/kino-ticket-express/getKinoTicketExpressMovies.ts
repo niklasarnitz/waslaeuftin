@@ -194,7 +194,14 @@ export const getKinoTicketsExpressMovies = async (
 
   const $ = load(data);
 
-  // Updated selector for the new HTML structure
+  // Cheerio's load(container) reparents nodes. Capture the full inventory
+  // before parsing so even links in skipped containers count against coverage.
+  const links = $("a[href*='/booking/']")
+    .toArray()
+    .map(
+      (anchor) =>
+        new URL($(anchor).attr("href")!, "https://kinotickets.express").href,
+    );
   const movieContainers = $("main ul > li.bg-white");
   const breakfastFilmTitles = new Map<string, string>();
 
@@ -425,12 +432,6 @@ export const getKinoTicketsExpressMovies = async (
   );
 
   const parsedLinks = new Set(showings.map((showing) => showing.bookingUrl));
-  const links = $("a[href*='/booking/']")
-    .toArray()
-    .map(
-      (anchor) =>
-        new URL($(anchor).attr("href")!, "https://kinotickets.express").href,
-    );
   const complete =
     rawData.length === movieContainers.length &&
     movieContainers.length > 0 &&

@@ -61,16 +61,74 @@ export const persistProviderShowings = async (
   const modern = catalogs.some(
     (catalog) => catalog.cinemaSourceKeys || catalog.completeCinemaPrograms,
   );
-  const ids = [
-    ...new Set(
-      catalogs.flatMap((catalog) => [
-        ...(catalog.fetchedCinemaIds ?? []),
-        ...catalog.showings.map((row) => row.cinemaId),
-      ]),
-    ),
-  ];
-  if (!ids.length) return { createdCount: 0, heldShowings: 0 };
-  return db.$transaction(
+  const cinemaIds = new Set(
+    catalogs.flatMap((catalog) => [
+      ...(catalog.fetchedCinemaIds ?? []),
+      ...catalog.showings.map((row) => row.cinemaId),
+    ]),
+  );
+  for (const catalog of catalogs) {
+    if (
+      catalog.completeCinemaPrograms?.some(
+        (window) => !cinemaIds.has(window.cinemaId),
+      )
+    )
+      throw new Error("Invalid complete cinema programme window");
+  }
+  const ids = [...cinemaIds];
+  // Keep each cinema's withdrawals, replacement and freshness atomic. A large
+  // provider must not spend one transaction's entire deadline on other venues.
+  const counts = new Map<number, number>();
+  for (const row of showings) {
+    if (!cinemaIds.has(row.cinemaId))
+      throw new Error("Showing outside provider catalogue");
+    counts.set(row.cinemaId, (counts.get(row.cinemaId) ?? 0) + 1);
+  }
+  const total = { createdCount: 0, heldShowings: 0 };
+  let offset = 0;
+  while (offset < ids.length) {
+    const batch = new Set<number>();
+    let size = 0;
+    while (offset < ids.length && batch.size < 50) {
+      const id = ids[offset]!;
+      const count = counts.get(id) ?? 0;
+      if (batch.size && size + count > 4000) break;
+      batch.add(id);
+      size += count;
+      offset++;
+    }
+    const result = await persistCinemaBatch(
+      [...batch],
+      modern,
+      catalogs.map((catalog) => ({
+        ...catalog,
+        fetchedCinemaIds: catalog.fetchedCinemaIds?.filter((id) =>
+          batch.has(id),
+        ),
+        completeCinemaPrograms: catalog.completeCinemaPrograms?.filter(
+          (window) => batch.has(window.cinemaId),
+        ),
+        showings: catalog.showings.filter((row) => batch.has(row.cinemaId)),
+      })),
+      showings.filter((row) => batch.has(row.cinemaId)),
+      assertOwner,
+      promotions,
+    );
+    total.createdCount += result.createdCount;
+    total.heldShowings += result.heldShowings;
+  }
+  return total;
+};
+
+const persistCinemaBatch = (
+  ids: number[],
+  modern: boolean,
+  catalogs: ProviderCatalog[],
+  showings: Prisma.ShowingCreateManyInput[],
+  assertOwner?: (tx: Prisma.TransactionClient) => Promise<void>,
+  promotions?: Promotions,
+) =>
+  db.$transaction(
     async (tx) => {
       await assertOwner?.(tx);
       await tx.$queryRaw`SELECT "id" FROM "Cinema" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`;
@@ -132,7 +190,6 @@ export const persistProviderShowings = async (
     },
     { timeout: 30_000 },
   );
-};
 
 // All adapters have already locked the cinemas and checked their source mapping.
 export const reconcileProgramme = async (
@@ -142,6 +199,7 @@ export const reconcileProgramme = async (
   promotions: Promotions = new Map(),
   scope: "provider" | "venue" | "activation" = "provider",
 ) => {
+  const now = Date.now();
   const windows = catalogs.flatMap((catalog) =>
     (catalog.completeCinemaPrograms ?? []).map((window) => {
       if (
@@ -156,7 +214,7 @@ export const reconcileProgramme = async (
       return {
         ...window,
         provider: catalog.provider,
-        from: new Date(Math.max(window.from.getTime(), Date.now())),
+        from: new Date(Math.max(window.from.getTime(), now)),
       };
     }),
   );
@@ -167,6 +225,7 @@ export const reconcileProgramme = async (
     movieId: true,
     dateTime: true,
     providerSessionId: true,
+    bookingUrl: true,
     isListed: true,
     rawMovieName: true,
     sourceProvider: true,
@@ -287,9 +346,26 @@ export const reconcileProgramme = async (
               (!session || !covered)
             );
           if (!sameSession && !sameFilm(old)) return false;
+          // Before session IDs were stored, these adapters already put the
+          // ticket identifier in the booking URL. Require a unique pairing.
+          const legacySession =
+            !old.providerSessionId &&
+            !!session &&
+            !!row.providerFilmId &&
+            old.sourceProvider === row.sourceProvider &&
+            old.rawMovieName === row.rawMovieName &&
+            !!row.bookingUrl &&
+            old.bookingUrl === row.bookingUrl &&
+            ((row.sourceProvider === "KinoTicketsExpress" &&
+              row.bookingUrl === session) ||
+              (row.sourceProvider === "Cinfinity" &&
+                row.bookingUrl.endsWith(`/${session}`))) &&
+            group.filter((s) => s.bookingUrl === row.bookingUrl).length === 1 &&
+            previous.filter((s) => s.bookingUrl === row.bookingUrl).length ===
+              1;
           return !(
             covered &&
-            sameSession &&
+            (sameSession || legacySession) &&
             old.providerFilmId === row.providerFilmId &&
             promotions.get(row) === old.movieId
           );
@@ -312,6 +388,20 @@ export const reconcileProgramme = async (
       }
       if (scope === "activation")
         throw new Error("Ambiguous programme during provider activation");
+      // An elapsed identity can no longer be replaced, so leave the whole slot
+      // untouched. It must not make a programme that is complete from now stale.
+      if (
+        timestamp < now &&
+        group.every((row) =>
+          coverage.some(
+            (w) =>
+              w.provider === row.sourceProvider &&
+              w.from.getTime() === now &&
+              (!w.to || w.to.getTime() > now),
+          ),
+        )
+      )
+        continue;
       protectedTimes.push(time);
       heldShowings += group.length;
     }

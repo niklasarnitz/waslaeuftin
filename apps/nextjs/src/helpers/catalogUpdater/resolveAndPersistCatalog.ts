@@ -961,7 +961,7 @@ export const resolveAndPersistCatalog = async (
       );
 
   console.info(
-    `[Resolver] Created ${createdCount} new showings (${showingData.length - createdCount - heldShowings} duplicates skipped, ${heldShowings} identity changes held for review)`,
+    `[Resolver] Created ${createdCount} new showings (${showingData.length - createdCount - heldShowings} refreshed or skipped, ${heldShowings} identity changes held for review)`,
   );
 
   return {

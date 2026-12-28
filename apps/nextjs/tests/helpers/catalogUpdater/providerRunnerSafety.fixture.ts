@@ -168,6 +168,8 @@ let fetchError: unknown;
 let fetchProgress: FetchProgressReporter | undefined;
 let persistProgress: ResolveProgressReporter | undefined;
 let includeCatalog = false;
+let heldShowings = 0;
+let failedCinemaIds: number[] = [];
 let persistCalls = 0;
 let catalogueWrites = 0;
 let persistGate = Promise.resolve();
@@ -184,6 +186,7 @@ mock.module("@waslaeuftin/helpers/catalogUpdater/providerFetchers", () => ({
         movies: [],
         showings: [],
         fetchedCinemaIds: includeCatalog ? [1] : [],
+        failedCinemaIds,
       };
     },
   })),
@@ -217,6 +220,7 @@ mock.module(
       >[0]);
       catalogueWrites++;
       return {
+        heldShowings,
         totalShowings: 0,
         canonicalMovies: 0,
         tmdbMatched: 0,
@@ -469,8 +473,20 @@ assert.equal(catalogueWrites, 1);
 clock.mockRestore();
 deadlineSpy.mockRestore();
 boundedHeartbeatSpy.mockRestore();
-includeCatalog = false;
 persistGate = Promise.resolve();
+
+includeCatalog = true;
+heldShowings = 7;
+failedCinemaIds = [2, 3];
+const partial = await runner.runProviderUpdates({ providers: ["One"] });
+assert.deepEqual(partial.failedProviders, ["One"]);
+assert.equal(
+  rows.at(-1)?.error,
+  "Error; 2 failed cinemas; 7 screenings held for identity review",
+);
+includeCatalog = false;
+heldShowings = 0;
+failedCinemaIds = [];
 
 const secretError = new Error(
   "secret URL https://user:password@example.invalid/?token=secret",

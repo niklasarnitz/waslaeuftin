@@ -176,7 +176,12 @@ remapped; distinct established provider film IDs can still share a title/time.
 An ambiguous start time keeps its existing sessions without blocking the rest of
 the schedule. The venue remains due for refresh. `--retry-unmatched` can promote
 a source-local fallback to a verified TMDB match only for the same session and
-source evidence in a complete future window. It cannot replace a confirmed film.
+source evidence in a complete future window. For legacy Cinfinity and
+KinoTicketsExpress screenings without session IDs, the same ticket identifier
+must be present in an unchanged booking URL unique within that slot, with the
+same provider, film ID and raw title. It cannot replace a confirmed film.
+Elapsed conflicts stay untouched and do not block freshness when the provider
+certifies complete coverage starting now.
 
 **Apply the nullable showing-provenance migration before deploying this resolver.**
 The Docker entrypoint does not run migrations. Existing ambiguous rows require
@@ -188,11 +193,17 @@ Run these read-only diagnostics from `apps/nextjs` with the root `.env` configur
 bun run with-env -- bun scripts/diagnose-recurring-unmatched-movies.ts --limit 50
 bun run with-env -- bun scripts/update-movies/evaluate-labelled-titles.ts tests/fixtures/heldOutMovieLabels.json ../../.amp/in/artifacts/held-out-matcher-results.json
 bun run with-env -- bun scripts/update-movies/plan-showing-repairs.ts ../../.amp/in/artifacts/catalog-review-queue.json ../../.amp/in/artifacts/showing-repair-dry-run.json 400
+bun run with-env -- bun scripts/update-movies/report-screening-conflicts.ts ../../.amp/in/artifacts/screening-conflicts.json 60 200
 ```
 
 The recurring-title report ranks unmatched titles with at least two listed
 future showings. It groups trimmed names case-insensitively across movie IDs
 for investigation only. It includes the IDs, cinema counts and stored reasons.
+
+The screening conflict report scans upcoming listings by cinema for 60 days
+and includes up to 200 examples per category. Check `truncatedCinemaIds` for
+venues exceeding 5,000 rows. Categories overlap; parallel sessions are not
+necessarily duplicates. The report never applies repairs.
 
 The repair planner accepts an audit queue shaped as
 `{ "reviews": [{ "movieId": 123, "flags": ["ambiguous-stored-title"] }] }`.

@@ -21,6 +21,8 @@ test("identity evidence: kino tickets express extracts labeled production years 
   );
   try {
     const catalog = await getKinoTicketsExpressMovies(42, "test");
+    expect(catalog.completeCinemaPrograms).toMatchObject([{ cinemaId: 42 }]);
+    expect(catalog.completeCinemaPrograms?.[0]?.from).toBeInstanceOf(Date);
     expect(catalog.movies).toMatchObject([
       {
         provider: "KinoTicketsExpress",
@@ -45,6 +47,23 @@ test("identity evidence: kino tickets express extracts labeled production years 
         evidence: { productionYear: 1993, runtimeMinutes: 125 },
       },
     ]);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+test("an unparsed booking link prevents withdrawing missing screenings", async () => {
+  const request = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(`<main><ul><li class="bg-white" id="movie-1">
+      <h2 class="text-xl sm:text-3xl font-bold text-primary">Film</h2>
+      <a href="/test/booking/1">Do 05.11.[19:00]</a>
+      <a href="/test/booking/2">Time pending</a>
+    </li></ul></main>`),
+  );
+  try {
+    const catalog = await getKinoTicketsExpressMovies(42, "test");
+    expect(catalog.showings).toHaveLength(1);
+    expect(catalog.completeCinemaPrograms).toEqual([]);
   } finally {
     request.mockRestore();
   }

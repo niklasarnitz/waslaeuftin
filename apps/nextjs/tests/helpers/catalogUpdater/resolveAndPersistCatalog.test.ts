@@ -1728,6 +1728,170 @@ describe("resolveAndPersistCatalog", () => {
     },
   );
 
+  const legacySlot = (dateTime: Date) => {
+    const catalog = standardCatalog();
+    catalog.completeCinemaPrograms = [
+      { cinemaId: 10, from: new Date(Date.now() - 60_000) },
+    ];
+    const row = {
+      cinemaId: 10,
+      movieId: 4,
+      rawMovieName: "Film",
+      sourceProvider: "CineStar",
+      providerFilmId: "film-a",
+      dateTime,
+      bookingUrl: "https://example.test/new",
+      showingAdditionalData: [],
+    };
+    const parallel = {
+      ...row,
+      movieId: 6,
+      rawMovieName: "Other film",
+      providerFilmId: "film-b",
+      providerSessionId: "session-c",
+    };
+    storedShowings = [
+      {
+        ...row,
+        id: 1,
+        providerSessionId: "",
+        bookingUrl: "old",
+        isListed: true,
+      },
+      { ...parallel, id: 2, bookingUrl: "old", isListed: true },
+    ];
+    return {
+      catalog,
+      row,
+      incoming: [
+        { ...row, providerSessionId: "session-a" },
+        { ...row, providerSessionId: "session-b" },
+        parallel,
+      ],
+    };
+  };
+  const freshnessWrites = () =>
+    replacementTransaction.cinema.updateMany.mock.calls.length;
+
+  test.each(["same movie", "changed movie"])(
+    "an elapsed legacy conflict (%s) keeps history without blocking a complete future programme",
+    async (scenario) => {
+      const { persistProviderShowings } =
+        await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+      const { catalog, row, incoming } = legacySlot(
+        new Date(Date.now() - 60 * 60 * 1000),
+      );
+      if (scenario === "changed movie")
+        for (const session of incoming.slice(0, 2)) session.movieId = 5;
+      const history = structuredClone(storedShowings);
+      const withdrawn = {
+        ...row,
+        id: 3,
+        providerSessionId: "gone",
+        dateTime: new Date("2099-12-01T18:00:00Z"),
+        isListed: true,
+      };
+      storedShowings.push(withdrawn);
+      const later = {
+        ...row,
+        providerSessionId: "later",
+        dateTime: new Date("2099-12-01T20:00:00Z"),
+      };
+      const writes = freshnessWrites();
+      for (const createdCount of [1, 0]) {
+        expect(
+          await persistProviderShowings([catalog], [...incoming, later]),
+        ).toEqual({ heldShowings: 0, createdCount });
+        expect(storedShowings).toHaveLength(4);
+        expect(storedShowings.slice(0, 2)).toEqual(history);
+        expect(storedShowings[2]!.isListed).toBe(false);
+        expect(storedShowings[3]).toMatchObject({
+          providerSessionId: "later",
+          isListed: true,
+        });
+      }
+      expect(freshnessWrites()).toBe(writes + 2);
+    },
+  );
+
+  test.each(["no", "only later", "another provider's"])(
+    "an elapsed legacy conflict stays held with %s complete coverage",
+    async (coverage) => {
+      const { persistProviderShowings } =
+        await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+      const { catalog, incoming } = legacySlot(
+        new Date(Date.now() - 60 * 60 * 1000),
+      );
+      if (coverage === "no") catalog.completeCinemaPrograms = [];
+      else if (coverage === "only later")
+        catalog.completeCinemaPrograms![0]!.from = new Date("2099-12-01");
+      else for (const row of incoming) row.sourceProvider = "KinoHeld";
+      const history = structuredClone(storedShowings);
+      const writes = freshnessWrites();
+      expect(await persistProviderShowings([catalog], incoming)).toEqual({
+        heldShowings: 3,
+        createdCount: 0,
+      });
+      expect(storedShowings).toEqual(history);
+      expect(freshnessWrites()).toBe(writes);
+    },
+  );
+
+  test("activation still rejects an elapsed legacy conflict", async () => {
+    const { reconcileProgramme } =
+      await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+    const { catalog, incoming } = legacySlot(
+      new Date(Date.now() - 60 * 60 * 1000),
+    );
+    const history = structuredClone(storedShowings);
+    await expect(
+      reconcileProgramme(
+        replacementTransaction as unknown as Prisma.TransactionClient,
+        [catalog],
+        incoming,
+        undefined,
+        "activation",
+      ),
+    ).rejects.toThrow("Ambiguous programme during provider activation");
+    expect(storedShowings).toEqual(history);
+  });
+
+  test.each(["complete", "partial"])(
+    "future same-movie legacy rows migrate to parallel sessions only with complete coverage: %s feed",
+    async (feed) => {
+      const complete = feed === "complete";
+      const { persistProviderShowings } =
+        await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+      const { catalog, incoming } = legacySlot(
+        new Date("2099-12-01T18:00:00Z"),
+      );
+      if (!complete) catalog.completeCinemaPrograms = [];
+      const before = structuredClone(storedShowings);
+      const writes = freshnessWrites();
+      for (const createdCount of complete ? [2, 0] : [0, 0])
+        expect(await persistProviderShowings([catalog], incoming)).toEqual({
+          heldShowings: complete ? 0 : 3,
+          createdCount,
+        });
+      expect(freshnessWrites()).toBe(writes + (complete ? 2 : 0));
+      if (!complete) {
+        expect(storedShowings).toEqual(before);
+        return;
+      }
+      expect(storedShowings).toHaveLength(4);
+      expect(storedShowings[0]).toEqual({ ...before[0]!, isListed: false });
+      expect(
+        storedShowings
+          .filter((row) => row.isListed)
+          .map((row) => [row.movieId, row.providerSessionId]),
+      ).toEqual([
+        [6, "session-c"],
+        [4, "session-a"],
+        [4, "session-b"],
+      ]);
+    },
+  );
+
   test("a new session cannot authorize a fallback change on the next regular import", async () => {
     const { resolveAndPersistCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
@@ -1757,6 +1921,79 @@ describe("resolveAndPersistCatalog", () => {
       expect(storedShowings[1]!.movieId).not.toBe(fallback);
     }
   });
+
+  test.each(["Cinfinity", "KinoTicketsExpress"])(
+    "%s retry can identify a legacy fallback only by a unique unchanged ticket link",
+    async (provider) => {
+      const { resolveAndPersistCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+      const catalog = standardCatalog();
+      catalog.provider = provider;
+      catalog.cinemaSourceKeys = {
+        10: providerSourceKey(provider, providerCinemas[0]!),
+      };
+      const showing = catalog.showings[0]!;
+      catalog.showings = [showing];
+      showing.provider = provider;
+      const ticket = "https://example.test/booking/123";
+      showing.bookingUrl = ticket;
+      showing.providerSessionId = "";
+      await resolveAndPersistCatalog([catalog]);
+      const legacy = storedShowings[0]!;
+      legacy.matchEvaluatedAt = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      acceptedCandidate = {
+        tmdbMovieId: 670,
+        title: "Film",
+        posterPath: null,
+        confidence: 0.99,
+      };
+      storedTmdbMetadataIds.add(670);
+      const retry = {
+        retryUnmatched: true,
+        onPhase: () => {},
+        onProgress: () => {},
+      };
+      showing.providerSessionId = provider === "Cinfinity" ? "123" : ticket;
+      expect((await resolveAndPersistCatalog([catalog])).heldShowings).toBe(1);
+      legacy.bookingUrl = "https://example.test/booking/other";
+      expect(
+        (await resolveAndPersistCatalog([catalog], retry)).heldShowings,
+      ).toBe(1);
+      legacy.bookingUrl = ticket;
+      const parallel = {
+        ...legacy,
+        id: 999,
+        movieId: 999,
+        providerFilmId: "other-film",
+        rawMovieName: "Other film",
+        providerSessionId: "parallel",
+      };
+      storedShowings.push(parallel);
+      expect(
+        (await resolveAndPersistCatalog([catalog], retry)).heldShowings,
+      ).toBe(1);
+      expect(storedShowings.pop()).toBe(parallel);
+      expect(
+        (
+          await resolveAndPersistCatalog(
+            [{ ...catalog, completeCinemaPrograms: [] }],
+            retry,
+          )
+        ).heldShowings,
+      ).toBe(1);
+      expect(legacy.isListed).toBe(true);
+      expect(
+        (await resolveAndPersistCatalog([catalog], retry)).heldShowings,
+      ).toBe(0);
+      expect(legacy.isListed).toBe(false);
+      const listed = storedShowings.filter((row) => row.isListed);
+      expect(listed).toHaveLength(1);
+      expect(
+        existingMovies.find((movie) => movie.id === listed[0]!.movieId)
+          ?.tmdbMovieId,
+      ).toBe(670);
+    },
+  );
 
   test("explicit retry promotes only a verified source fallback inside complete coverage", async () => {
     const { resolveAndPersistCatalog } =
@@ -2130,6 +2367,49 @@ describe("resolveAndPersistCatalog", () => {
     },
   );
 
+  test("losing ownership between batches preserves completed cinemas and leaves later programmes untouched", async () => {
+    const { persistProviderShowings } =
+      await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+    const catalog = standardCatalog();
+    providerCinemas = Array.from(
+      { length: 51 },
+      (_, index) =>
+        ({ id: 1000 + index, cineStarCinemaId: 101 + index }) as Cinema,
+    );
+    catalog.fetchedCinemaIds = providerCinemas.map((cinema) => cinema.id);
+    catalog.cinemaSourceKeys = Object.fromEntries(
+      providerCinemas.map((cinema) => [
+        cinema.id,
+        providerSourceKey("CineStar", cinema),
+      ]),
+    );
+    catalog.completeCinemaPrograms = providerCinemas.map(({ id }) => ({
+      cinemaId: id,
+      from: new Date("2099-12-01T00:00:00Z"),
+    }));
+    catalog.showings = [];
+    storedShowings = providerCinemas.map(({ id }) => ({
+      id,
+      cinemaId: id,
+      movieId: 4,
+      sourceProvider: "CineStar",
+      rawMovieName: "Old film",
+      dateTime: new Date("2099-12-01T18:00:00Z"),
+      isListed: true,
+    }));
+    let owned = true;
+    await expect(
+      persistProviderShowings([catalog], [], async () => {
+        if (!owned) throw new Error("Lease lost");
+        owned = false;
+      }),
+    ).rejects.toThrow("Lease lost");
+    expect(storedShowings[0]!.isListed).toBe(false);
+    expect(storedShowings.at(-1)!.isListed).toBe(true);
+    await persistProviderShowings([catalog], []);
+    expect(storedShowings.some((row) => row.isListed)).toBe(false);
+  });
+
   test("slot checks use a narrow projection in batches of at most 500 timestamps", async () => {
     const { persistProviderShowings } =
       await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
@@ -2172,9 +2452,11 @@ describe("resolveAndPersistCatalog", () => {
       providerCinemas = [
         { id: 10, lastFetchedAt: null, cineStarCinemaId: 101 },
         { id: 11, lastFetchedAt: null, cineStarCinemaId: 102 },
+        { id: 12, lastFetchedAt: null, cineStarCinemaId: 103 },
       ] as Cinema[];
       const fetch = async (cinemaId: number) => {
         if (cinemaId === 11) throw new Error("fixture outage");
+        if (cinemaId === 12) return { movies: [], showings: [] };
         return {
           movies: [],
           showings: [
@@ -2196,6 +2478,7 @@ describe("resolveAndPersistCatalog", () => {
           : spyOn(natives, "fetchNativeCinema").mockImplementation(
               (_, cinema) => fetch(cinema.id),
             );
+      const warnings = spyOn(console, "warn").mockImplementation(() => {});
       const chunks: number[][] = [];
       const progress = {
         onCinemasSelected: () => undefined,
@@ -2209,10 +2492,15 @@ describe("resolveAndPersistCatalog", () => {
             ? await fetchCineStarCatalog(progress)
             : await fetchNativeCatalog("Yorck", progress);
         expect(catalog.fetchedCinemaIds).toEqual([10]);
-        expect(catalog.failedCinemaIds).toEqual([11]);
+        expect(catalog.failedCinemaIds).toEqual([11, 12]);
         expect(catalog.showings).toHaveLength(1);
-        expect(chunks).toEqual([[2, 1]]);
+        expect(chunks).toEqual([[3, 2]]);
+        const logs = JSON.stringify(warnings.mock.calls);
+        expect(logs).toContain("cinema 11: Provider request or parsing failed");
+        expect(logs).toContain("cinema 12: Unconfirmed empty cinema programme");
+        expect(logs).not.toContain("fixture outage");
       } finally {
+        warnings.mockRestore();
         spy.mockRestore();
       }
     },

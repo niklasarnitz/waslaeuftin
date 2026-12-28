@@ -145,6 +145,7 @@ const executeRun = async (
 
   let cinemasProcessed = 0;
   let cinemasFailed = 0;
+  let heldShowings = 0;
 
   try {
     if (!isActive()) return false;
@@ -228,17 +229,14 @@ const executeRun = async (
         tmdbMatched: result.tmdbMatched,
         tmdbUnmatched: result.tmdbUnmatched,
       });
-      if (result.heldShowings) throw new Error("Programme held for review");
+      heldShowings = result.heldShowings;
     }
 
     cinemasFailed = Math.max(
       cinemasFailed,
       catalog.failedCinemaIds?.length ?? 0,
     );
-    if (cinemasFailed > 0) {
-      await updateRun({ cinemasFailed });
-      throw new Error("Incomplete provider fetch");
-    }
+    if (cinemasFailed || heldShowings) throw new Error("Incomplete programme");
     await updateRun({
       status: "SUCCEEDED",
       phase: "DONE",
@@ -248,13 +246,21 @@ const executeRun = async (
     return true;
   } catch (error) {
     if (!isActive()) return false;
-    const errorOutput = errorToString(error);
+    // Report only counters we own, never provider or database error messages.
+    const errorOutput = [
+      errorToString(error),
+      ...(cinemasFailed ? [`${cinemasFailed} failed cinemas`] : []),
+      ...(heldShowings
+        ? [`${heldShowings} screenings held for identity review`]
+        : []),
+    ].join("; ");
     console.error(
       `[ProviderUpdate] ${fetcher.name}, run ${run.id}: ${errorOutput}`,
     );
 
     await updateRun({
       status: "FAILED",
+      cinemasFailed,
       error: errorOutput,
       finishedAt: new Date(),
     });

@@ -42,6 +42,9 @@ type ConfiguredCinema = Prisma.CinemaGetPayload<{
   };
 }>;
 
+// Only these local validation messages are safe to log. Adapter errors can contain credentials.
+class InvalidProgramme extends Error {}
+
 // This only orchestrates bounded per-venue I/O. Provider parsers still own their
 // validation, pagination, session rules and coverage; there is no shared parser.
 const fetchVenues = async (
@@ -87,31 +90,38 @@ const fetchVenues = async (
               !Number.isFinite(showing.dateTime.getTime()),
           )
         )
-          throw new Error("Invalid cinema programme");
+          throw new InvalidProgramme("Invalid cinema programme");
         if (
           result.movies.some(
             (movie) => movie.cinemaId !== cinema.id || !movie.name?.trim(),
           )
         )
-          throw new Error("Invalid cinema film identity");
+          throw new InvalidProgramme("Invalid cinema film identity");
         const sessions = new Map<string, string>();
         for (const showing of showings) {
           if (!showing.providerSessionId) continue;
           const fingerprint = JSON.stringify(showing);
           const previous = sessions.get(showing.providerSessionId);
           if (previous && previous !== fingerprint)
-            throw new Error("Conflicting cinema session identity");
+            throw new InvalidProgramme("Conflicting cinema session identity");
           sessions.set(showing.providerSessionId, fingerprint);
         }
         // Only structured complete APIs explicitly support a valid empty response.
         if (!showings.length && !result.completeCinemaPrograms?.length)
-          throw new Error("Unconfirmed empty cinema programme");
+          throw new InvalidProgramme("Unconfirmed empty cinema programme");
         return { ...result, showings, from };
       }),
     );
     for (const [index, result] of results.entries()) {
       const cinema = chunk[index]!;
       if (result.status === "rejected") {
+        const reason =
+          result.reason instanceof InvalidProgramme
+            ? result.reason.message
+            : "Provider request or parsing failed";
+        console.warn(
+          `[ProviderUpdate] ${provider}, cinema ${cinema.id}: ${reason}`,
+        );
         catalog.failedCinemaIds!.push(cinema.id);
         continue;
       }
