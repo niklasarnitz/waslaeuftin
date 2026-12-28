@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useForm } from "react-hook-form";
 
@@ -7,10 +8,13 @@ import { InputFormField } from "@waslaeuftin/components/input-form-field";
 import { CinemaFilterBar } from "@waslaeuftin/components/movie-listing/CinemaFilterBar";
 import { CinemaShowingsCard } from "@waslaeuftin/components/movie-listing/CinemaShowingsCard";
 import { MovieCard } from "@waslaeuftin/components/movie-listing/MovieCard";
+import { MovieWeek } from "@waslaeuftin/components/movie-listing/MovieWeek";
+import { ScreeningTimeline } from "@waslaeuftin/components/movie-listing/ScreeningTimeline";
 import { ShowingTimePill } from "@waslaeuftin/components/movie-listing/ShowingTimePill";
 import { MoviesByCinemaList } from "@waslaeuftin/components/MoviesByCinemaList";
 import { ShowingFilterBar } from "@waslaeuftin/components/ShowingFilterBar";
 import { Form } from "@waslaeuftin/components/ui/form";
+import { useProgramme } from "@waslaeuftin/hooks/useProgramme";
 
 const showing: ListingShowing = {
   id: 1,
@@ -81,8 +85,52 @@ test("missing booking URLs are not links and ticket names identify date, cinema 
     );
     expect(unavailable).not.toContain("<a ");
     expect(unavailable).not.toContain('href="#"');
-    expect(unavailable).toContain("Onlinebuchung nicht verfügbar");
+    expect(unavailable).toContain("Kein Buchungslink");
   }
+});
+
+test("a link is not availability; sold-out screenings still link to the cinema", () => {
+  for (const compact of [true, false]) {
+    const render = (showingAdditionalData: string[]) =>
+      renderToStaticMarkup(
+        <ShowingTimePill
+          compact={compact}
+          showing={{ ...showing, showingAdditionalData }}
+          movieName="Dune"
+          cinemaName="Mitte"
+        />,
+      );
+    expect(render([])).toContain("Verfügbarkeit unbekannt");
+    expect(render([])).toContain("Preis: keine Angabe");
+    const html = render([
+      "Online buchbar",
+      "Ausverkauft",
+      "Ticketpreis: ab 9,49 €",
+    ]);
+    expect(html).toContain('href="https://tickets.example/1"');
+    expect(html).toContain(">Ausverkauft</span>");
+    expect(html).not.toContain("Online buchbar");
+    expect(html).toContain(">ab 9,49 €</span>");
+  }
+});
+
+test("screening details distinguish app information from confirmed assistance", () => {
+  const details = (showingAdditionalData: string[]) =>
+    renderToStaticMarkup(
+      <ShowingTimePill
+        showing={{ ...showing, showingAdditionalData, bookingUrl: null }}
+        movieName="Dune"
+        cinemaName="Kino Mitte"
+      />,
+    );
+  const known = details(["Kino 02 iSense", "GRETA APP", "Freie Platzwahl"]);
+  expect(known).toContain(">Kino 02 iSense<");
+  expect(known).toContain(">iSense</span>");
+  expect(known).toContain("Barrierefreiheit: GRETA");
+  expect(known).not.toContain("Audiodeskription");
+  expect(known).toContain("Freie Platzwahl");
+  expect(details([])).toContain("Saal: keine Angabe");
+  expect(details([])).toContain("keine bestätigten Angaben");
 });
 
 test("movie cards preserve date and use singular showing counts", () => {
@@ -100,7 +148,47 @@ test("movie cards preserve date and use singular showing counts", () => {
   );
   expect(html).toContain("1 Vorstellung");
   expect(html).not.toContain("1 Vorstellungen");
+  expect(html).toContain('href="/movie/1?date=2099-12-27&amp;city=berlin"');
   expect(html).toContain('href="/cinema/mitte/42?date=2099-12-27"');
+});
+
+test("the weekly agenda assigns late bookings to the cinema's day across New Year", () => {
+  const days = [
+    "2099-12-27",
+    "2099-12-28",
+    "2099-12-29",
+    "2099-12-30",
+    "2099-12-31",
+    "2100-01-01",
+    "2100-01-02",
+  ];
+  const html = renderToStaticMarkup(
+    <MovieWeek
+      movieName="Dune"
+      days={days}
+      entries={[
+        {
+          cinema: entry.cinema,
+          showings: [
+            { ...showing, dateTime: "2099-12-31T23:15:00Z" },
+            {
+              ...showing,
+              id: 2,
+              dateTime: "2100-01-02T22:59:00Z",
+              bookingUrl: null,
+            },
+          ],
+        },
+      ]}
+    />,
+  );
+  const sections = html.split("<section").slice(1);
+  expect(sections).toHaveLength(7);
+  expect(sections[4]).toContain("Keine Vorstellungen gelistet");
+  expect(sections[5]).toContain('href="https://tickets.example/1"');
+  expect(sections[5]).toContain("00:15");
+  expect(sections[6]).toContain("23:59");
+  expect(sections[6]).not.toContain("tickets.example");
 });
 
 test("city counts distinguish directory cinemas from those with programme and resolve metadata by ID", () => {
@@ -120,19 +208,21 @@ test("city counts distinguish directory cinemas from those with programme and re
     ],
   };
   const html = renderToStaticMarkup(
-    <MoviesByCinemaList
-      date="2099-12-27"
-      city={{
-        name: "Berlin",
-        slug: "berlin",
-        movieMetadata: { 7: { overview: "Metadaten zur Film-ID sieben" } },
-        cinemas: [
-          { id: 1, name: "Kino Eins", slug: "eins", movies: [movie] },
-          { id: 2, name: "Kino Zwei", slug: "zwei", movies: [movie] },
-          { id: 3, name: "Kino Leer", slug: "leer", movies: [] },
-        ],
-      }}
-    />,
+    <NuqsTestingAdapter>
+      <MoviesByCinemaList
+        date="2099-12-27"
+        city={{
+          name: "Berlin",
+          slug: "berlin",
+          movieMetadata: { 7: { overview: "Metadaten zur Film-ID sieben" } },
+          cinemas: [
+            { id: 1, name: "Kino Eins", slug: "eins", movies: [movie] },
+            { id: 2, name: "Kino Zwei", slug: "zwei", movies: [movie] },
+            { id: 3, name: "Kino Leer", slug: "leer", movies: [] },
+          ],
+        }}
+      />
+    </NuqsTestingAdapter>,
   );
   expect(html).toContain("3 Kinos im Verzeichnis, 2 mit Programm");
   expect(html).toContain("1 Film");
@@ -142,15 +232,21 @@ test("city counts distinguish directory cinemas from those with programme and re
 });
 
 test("filter selection is exposed and sorting is a labelled select", () => {
-  const html = renderToStaticMarkup(
+  const Filters = () => (
     <ShowingFilterBar
-      filters={{ selectedTags: ["OV"], timeWindow: "all" }}
-      onChangeFilters={() => {}}
-      sortBy="name"
-      onChangeSortBy={() => {}}
-    />,
+      programme={{
+        ...useProgramme([]),
+        filters: { selectedTags: ["OV"], timeWindow: "all" },
+        sortBy: "name",
+      }}
+    />
   );
-  expect(html).toContain('aria-pressed="true"');
+  const html = renderToStaticMarkup(
+    <NuqsTestingAdapter>
+      <Filters />
+    </NuqsTestingAdapter>,
+  );
+  expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>OV</);
   expect(html).toContain('aria-label="Filme sortieren"');
   expect(html).toContain('<option value="name" selected="">');
 });
@@ -206,3 +302,91 @@ test("input errors use their FormField context and link label, input and message
   );
   expect(html).toContain("Bitte gib ein Kino ein.");
 });
+
+test("the timeline orders every screening by start across films and groups by cinema-local hour", () => {
+  const at = (id: number, dateTime: string) => ({
+    ...showing,
+    id,
+    dateTime,
+    bookingUrl: `https://tickets.example/${id}`,
+  });
+  const other = { ...entry.cinema, id: 43, slug: "rastatt", name: "Forum" };
+  const html = renderToStaticMarkup(
+    <ScreeningTimeline
+      date="2099-12-27"
+      movies={[
+        {
+          movieId: 1,
+          name: "Zebra",
+          coverUrl: null,
+          showingsCount: 3,
+          cinemas: [
+            {
+              cinema: entry.cinema,
+              showings: [
+                at(1, "2099-12-27T18:59:00Z"),
+                at(4, "2099-12-27T21:00:00Z"),
+              ],
+            },
+            { cinema: other, showings: [at(3, "2099-12-27T19:30:00Z")] },
+          ],
+        },
+        {
+          movieId: 2,
+          name: "Alpha",
+          coverUrl: null,
+          showingsCount: 1,
+          cinemas: [
+            { cinema: other, showings: [at(2, "2099-12-27T19:00:00Z")] },
+          ],
+        },
+      ]}
+    />,
+  );
+  expect(
+    [...html.matchAll(/tickets\.example\/(\d)|<h3[^>]*>([^<]+)/g)].map(
+      (match) => match[1] ?? match[2],
+    ),
+  ).toEqual(["19 Uhr", "1", "20 Uhr", "2", "3", "22 Uhr", "4"]);
+  expect(html).toContain('href="/cinema/rastatt/43?date=2099-12-27"');
+});
+
+test.each([
+  { distances: [null, null], first: 2, other: 1 },
+  { distances: [3, 12], first: 1, other: 2 },
+])(
+  "a collapsed film card shows the nearest, else the next cinema: %j",
+  ({ distances, first, other }) => {
+    const html = renderToStaticMarkup(
+      <MovieCard
+        movie={{
+          movieId: 1,
+          name: "Dune",
+          coverUrl: null,
+          showingsCount: 2,
+          cinemas: [
+            { hour: 21, id: 1 },
+            { hour: 18, id: 2 },
+          ].map(({ hour, id }, index) => {
+            const next = {
+              ...showing,
+              id,
+              dateTime: `2099-12-27T${hour}:00:00Z`,
+              bookingUrl: `https://tickets.example/${id}`,
+            };
+            return {
+              cinema: { ...entry.cinema, id, distanceKm: distances[index] },
+              showings: [next],
+              nextShowing: next,
+            };
+          }),
+        }}
+      />,
+    );
+    const [visible, hidden] = html.split(' hidden=""');
+    expect(visible).toContain(`https://tickets.example/${first}`);
+    expect(visible).not.toContain(`https://tickets.example/${other}`);
+    expect(visible).toContain("1 weiteres Kino");
+    expect(hidden).toContain(`https://tickets.example/${other}`);
+  },
+);

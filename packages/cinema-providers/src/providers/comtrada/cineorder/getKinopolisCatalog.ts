@@ -131,6 +131,11 @@ export const getKinopolisCatalog = async (
       );
       if (!day || !time || !date.isValid())
         throw new Error(`Invalid screening ${id} at ${filmUrl}`);
+      // The navigation shows a day minimum, not this performance's price.
+      const offer = showing.find(".buy__btn-in").first().text().trim();
+      const price = /^ab\s+(\d{1,3},\d{2})\s*€\s*Tickets kaufen$/i.exec(
+        offer,
+      )?.[1];
       catalog.showings.push({
         cinemaId,
         movieName: movie.name,
@@ -143,6 +148,7 @@ export const getKinopolisCatalog = async (
         bookingUrl: href ? new URL(href, filmUrl).href : filmUrl,
         showingAdditionalData: [
           showing.find(".prog2__hall-num").text().trim(),
+          ...(price ? [`Ticketpreis: ab ${price} €`] : []),
           ...showing
             .find(".prog2__tech .tech__icon")
             .toArray()

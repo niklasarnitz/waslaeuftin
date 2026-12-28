@@ -34,6 +34,18 @@ export async function registerNodeJobs() {
 
   const sender = createExpoPushSender();
 
+  cron.schedule("15 * * * *", async () => {
+    try {
+      await db.cinemaPoll.deleteMany({
+        where: { expiresAt: { lte: new Date() } },
+      });
+    } catch {
+      captureException(new Error("Cinema poll cleanup failed"));
+    }
+  });
+
+  await scheduleKinoAbos(cron);
+
   const runOnce = async () => {
     try {
       const result = await runReminderMatching(db, sender);
@@ -53,6 +65,34 @@ export async function registerNodeJobs() {
   console.log(`[reminder-cron] scheduled with "${CRON_SCHEDULE}".`);
 
   await scheduleMovieUpdates(cron);
+}
+
+async function scheduleKinoAbos(cron: (typeof import("node-cron"))["default"]) {
+  const { db } = await import("@waslaeuftin/db");
+  const { searchMatches } = await import("@waslaeuftin/helpers/kinoAbo");
+  const { runKinoAbos } =
+    await import("@waslaeuftin/helpers/notifications/kinoAboDelivery");
+  const { createWebPushSender } =
+    await import("@waslaeuftin/helpers/notifications/webPushSender");
+
+  // Without a sender the job still removes expired subscriptions.
+  const sender = createWebPushSender();
+  let running = false;
+  cron.schedule("*/10 * * * *", async () => {
+    if (running) return;
+    running = true;
+    try {
+      const { sent, errors } = await runKinoAbos(db, sender, searchMatches);
+      if (sent > 0) console.log(`[kino-abo-cron] sent ${sent} push(es).`);
+      if (errors > 0) throw new Error();
+    } catch {
+      // Database exceptions can include push endpoints and keys.
+      console.error("[kino-abo-cron] run failed");
+      captureException(new Error("Saved search push processing failed"));
+    } finally {
+      running = false;
+    }
+  });
 }
 
 async function scheduleMovieUpdates(

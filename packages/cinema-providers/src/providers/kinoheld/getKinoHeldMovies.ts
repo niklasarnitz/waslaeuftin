@@ -7,6 +7,7 @@ import type { KinoHeldCinemasMetadata } from "@waslaeuftin/db";
 import { getKinoHeldBookingUrl } from "@waslaeuftin/cinema-providers/internal/providers/kinoheld/getKinoHeldBookingUrl";
 import { FETCH_SHOW_GROUPS_FOR_CINEMA } from "@waslaeuftin/cinema-providers/internal/providers/kinoheld/kinoHeld_FETCH_SHOW_GROUPS_FOR_CINEMA";
 import { type ShowGroup } from "@waslaeuftin/cinema-providers/internal/providers/kinoheld/ShowGroup";
+import { ticketLabels } from "@waslaeuftin/cinema-providers/internal/ticketLabels";
 
 const httpLink = new HttpLink({
   uri: "https://next-live.kinoheld.de/graphql",
@@ -245,6 +246,7 @@ export async function getKinoHeldMovies(
             ? [`Untertitel: ${showing.subtitleLanguage.name.trim()}`]
             : []),
           ...(hasMultipleAuditoriums ? [showing?.auditorium?.name ?? ""] : []),
+          ...ticketLabels(showing.isBookable, showing.isReservable),
         ]),
       ).filter((item) => item !== "");
 

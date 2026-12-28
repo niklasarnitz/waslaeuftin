@@ -1,6 +1,11 @@
 import { cache } from "react";
 import moment from "moment-timezone";
 
+import { getNearbyCinemaDistances } from "@waslaeuftin/api/internal/router/cinema";
+import {
+  getScheduleDayShowingFilter,
+  withScheduleTimeZone,
+} from "@waslaeuftin/api/internal/scheduleDay";
 import { createScheduleDate, parseScheduleDate } from "@waslaeuftin/core/date";
 import { db } from "@waslaeuftin/db/client";
 import { buildHighlights } from "@waslaeuftin/helpers/programme";
@@ -70,11 +75,72 @@ export async function cityHighlights(
   return data;
 }
 
-export const cinemaAlternatives = cache((cityId: number, cinemaId: number) =>
-  db.cinema.findMany({
-    where: { cityId, id: { not: cinemaId } },
+export async function cinemaAlternatives(
+  cinema: NonNullable<Awaited<ReturnType<typeof cinemaProgramme>>>,
+  date?: string,
+) {
+  const { id, cityId, latitude, longitude } = cinema;
+  const directory = await db.cinema.findMany({
+    where: { cityId, id: { not: id } },
     orderBy: { name: "asc" },
     take: 6,
     select: { id: true, name: true, slug: true },
-  }),
-);
+  });
+  if (!cinema.movies.length) return { directory, nearby: [] };
+  const distances =
+    latitude != null && longitude != null
+      ? await getNearbyCinemaDistances(
+          { latitude, longitude, maxDistanceKm: 20 },
+          db,
+        )
+      : null;
+  const where = {
+    ...getScheduleDayShowingFilter(parseScheduleDate(date)),
+    dateTime: { gt: new Date() },
+    movieId: { in: cinema.movies.map((movie) => movie.movieId) },
+  };
+  const venues = await db.cinema.findMany({
+    where: {
+      ...(distances
+        ? { id: { in: distances.cinemaIds, not: id } }
+        : { cityId, id: { not: id } }),
+      showings: { some: where },
+    },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      country: true,
+      latitude: true,
+      longitude: true,
+      city: { select: { name: true, slug: true } },
+      showings: {
+        where,
+        select: {
+          id: true,
+          movieId: true,
+          dateTime: true,
+          bookingUrl: true,
+          rawMovieName: true,
+          showingAdditionalData: true,
+        },
+      },
+    },
+  });
+  const nearby = venues
+    .map(({ showings, country, latitude, longitude, ...venue }) => ({
+      ...venue,
+      // City-centre matches are useful, but not a measured venue distance.
+      distanceKm:
+        latitude == null || longitude == null
+          ? null
+          : (distances?.distanceById.get(venue.id) ?? null),
+      showings: withScheduleTimeZone(showings, country),
+    }))
+    .sort(
+      (a, b) =>
+        (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity) ||
+        a.name.localeCompare(b.name, "de"),
+    );
+  return { directory, nearby };
+}

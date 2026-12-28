@@ -100,6 +100,11 @@ jobs:
       - name: API tests
         run: bun run test:api
 
+      - name: PostgreSQL cinema poll regressions
+        env:
+          POLL_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: bun test packages/api/tests/polls.integration.test.ts
+
       # Keep the real Prisma module out of Bun's unit-test module mock registry.
       - name: PostgreSQL reminder delivery regressions (synthetic sender)
         env:
@@ -108,6 +113,17 @@ jobs:
 
       - name: Web tests
         run: bun run test:web
+
+      - name: PostgreSQL account sync regressions
+        env:
+          ACCOUNT_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+          PASSKEY_ORIGIN: http://localhost:3000
+        run: bun test apps/nextjs/tests/account.integration.test.ts
+
+      - name: PostgreSQL saved search push regressions (synthetic sender)
+        env:
+          KINO_ABO_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: bun test apps/nextjs/tests/kinoAbo.integration.test.ts
 
       - name: PostgreSQL audit queries
         env:

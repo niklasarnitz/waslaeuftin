@@ -81,3 +81,25 @@ test("legacy searches without location remain alphabetical", async () => {
   expect(result.cities.map((city) => city.id)).toEqual([1, 2, 3]);
   expect(result.cinemas.map((cinema) => cinema.id)).toEqual([1, 2, 3, 4]);
 });
+
+test("an exact or leading city name is not cut off by earlier partial matches", async () => {
+  const names = ["A-Hof", "B-Hof", "C-Hof", "D-Hof", "E-Hof", "Hof", "Hofheim"];
+  const rows = names.map((name, id) => ({ ...cities[0], id, name }));
+  const matches = {
+    city: {
+      findMany: ({ take }: { take?: number }) =>
+        Promise.resolve(rows.slice(0, take)),
+    },
+    cinema: { findMany: () => Promise.resolve([]) },
+  } as unknown as typeof prismaDb;
+  const result = await citiesRouter
+    .createCaller({ db: matches, headers: new Headers() })
+    .search({ query: "hof", includeMovies: false });
+  expect(result.cities.map((city) => city.name)).toEqual([
+    "Hof",
+    "Hofheim",
+    "A-Hof",
+    "B-Hof",
+    "C-Hof",
+  ]);
+});

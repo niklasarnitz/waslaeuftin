@@ -4,6 +4,7 @@ import xior from "xior";
 
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import { type PremiumKinoApiResponse } from "@waslaeuftin/cinema-providers/internal/providers/premiumkino/PremiumKinoTypes";
+import { ticketLabels } from "@waslaeuftin/cinema-providers/internal/ticketLabels";
 
 export const getPremiumKinoMovies = async (
   cinemaId: number,
@@ -169,6 +170,11 @@ export const getPremiumKinoMovies = async (
           ...(performance.isAssignedSeating === true
             ? ["Nummerierte Plätze"]
             : []),
+          ...ticketLabels(
+            performance.bookable,
+            performance.reservable,
+            performance.seatCountLow,
+          ),
         ].filter((v): v is string => typeof v === "string" && v.length > 0),
       };
     })

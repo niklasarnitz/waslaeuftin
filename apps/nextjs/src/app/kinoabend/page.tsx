@@ -1,0 +1,197 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { UsersRound, X } from "lucide-react";
+
+import {
+  clearShortlist,
+  MAX_SHORTLIST,
+  toggleShowing,
+  useShortlist,
+} from "@waslaeuftin/hooks/useShortlist";
+import { api } from "@waslaeuftin/trpc/react";
+
+import { field, primary, Screening, secondary } from "./Screening";
+
+export default function Planner() {
+  const ids = useShortlist();
+  const [title, setTitle] = useState("Unser Kinoabend");
+  const [last, setLast] = useState("");
+  const router = useRouter();
+  const mine = api.polls.mine.useQuery(undefined, {
+    gcTime: 0,
+    refetchInterval: 15000,
+  });
+  useEffect(() => {
+    try {
+      const link = localStorage.getItem("kinoabend:last");
+      if (link && /^\/kinoabend\/[a-f0-9-]{36}#[a-f0-9-]{36}$/.test(link))
+        setLast(link);
+    } catch {
+      /* Storage is optional. */
+    }
+  }, []);
+  const query = api.polls.preview.useQuery(ids, {
+    enabled: !!ids.length,
+    refetchInterval: 60000,
+  });
+  const create = api.polls.create.useMutation({
+    onSuccess: ({ id, owner }) => {
+      const link = `/kinoabend/${id}${owner ? `#${owner}` : ""}`;
+      try {
+        if (owner) localStorage.setItem("kinoabend:last", link);
+      } catch {
+        /* The organizer can copy the link instead. */
+      }
+      clearShortlist();
+      router.push(link);
+    },
+  });
+  return (
+    <>
+      <div className="space-y-2">
+        <h2 className="text-2xl font-bold tracking-tight">Zusammen ins Kino</h2>
+        <p className="text-muted-foreground text-sm">
+          Sammle bis zu {MAX_SHORTLIST} Vorstellungen im Programm. Teile dann
+          einen Link und stimme mit Freunden ab. Ohne Anmeldung.
+        </p>
+      </div>
+      {mine.data && (
+        <section className="space-y-2">
+          <h3 className="font-bold">Meine Kinoabende</h3>
+          <p className="text-muted-foreground text-sm">
+            Neue Abstimmungen und Stimmen werden mit deinem Konto verbunden.
+          </p>
+          {mine.data.map((poll) => (
+            <Link
+              key={poll.id}
+              href={`/kinoabend/${poll.id}`}
+              className="bg-card hover:bg-muted block rounded-xl border p-3"
+            >
+              <span className="block font-semibold wrap-anywhere">
+                {poll.title}
+              </span>
+              <span className="text-muted-foreground text-sm">
+                {poll.organizer ? "Verwalten" : "Teilgenommen"} ·{" "}
+                {poll.chosenId ? "Termin festgelegt" : "Offen"}
+              </span>
+            </Link>
+          ))}
+        </section>
+      )}
+      {mine.isError && (
+        <button className={secondary} onClick={() => void mine.refetch()}>
+          Meine Kinoabende erneut laden
+        </button>
+      )}
+      {last && (
+        <Link
+          className="text-primary inline-block text-sm font-semibold hover:underline"
+          href={last}
+        >
+          Letzte Abstimmung verwalten →
+        </Link>
+      )}
+      {!ids.length ? (
+        <section className="bg-muted/30 space-y-4 rounded-2xl border px-5 py-10 text-center">
+          <UsersRound className="text-primary mx-auto size-9" />
+          <h3 className="text-lg font-bold">Noch keine Termine ausgewählt</h3>
+          <p className="text-muted-foreground text-sm">
+            Tippe neben einer Uhrzeit auf „+“ oder „+ Kinoabend“.
+          </p>
+          <Link className={`${primary} inline-flex`} href="/">
+            Zum Programm
+          </Link>
+        </section>
+      ) : (
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate({ title, showingIds: ids });
+          }}
+        >
+          <label className="block space-y-2 text-sm font-semibold">
+            <span>Titel der Abstimmung</span>
+            <input
+              className={field}
+              value={title}
+              required
+              maxLength={80}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <h3 className="font-bold">
+            Deine Auswahl · {ids.length}/{MAX_SHORTLIST}
+          </h3>
+          {query.isPending && <p role="status">Lade Termine…</p>}
+          {query.isError && (
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => void query.refetch()}
+            >
+              Termine erneut laden
+            </button>
+          )}
+          {query.data &&
+            ids.map((id) => {
+              const s = query.data.find((row) => row.id === id);
+              return (
+                <article
+                  key={id}
+                  className="bg-card flex justify-between gap-2 rounded-2xl border p-4"
+                >
+                  {s ? (
+                    <Screening s={s} />
+                  ) : (
+                    <p>Vorstellung nicht mehr verfügbar</p>
+                  )}
+                  <button
+                    type="button"
+                    className="hover:bg-muted grid size-9 shrink-0 place-items-center rounded-full border"
+                    aria-label={`${s?.movie ?? "Termin"} entfernen`}
+                    onClick={() => toggleShowing(id)}
+                  >
+                    <X className="size-4" />
+                  </button>
+                </article>
+              );
+            })}
+          {query.data &&
+            (query.data.length !== ids.length ||
+              query.data.some((s) => s.status)) && (
+              <p role="alert">
+                Entferne nicht verfügbare Termine vor dem Teilen.
+              </p>
+            )}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              className={primary}
+              disabled={
+                !title.trim() ||
+                !query.isSuccess ||
+                query.data.length !== ids.length ||
+                query.data.some((s) => s.status) ||
+                create.isPending
+              }
+            >
+              Abstimmung erstellen
+            </button>
+            <Link href="/" className={secondary}>
+              Weitere Termine
+            </Link>
+          </div>
+          {create.isError && <p role="alert">{create.error.message}</p>}
+          <p className="text-muted-foreground text-sm">
+            Alle mit dem Einladungslink sehen Namen und Stimmen. Die Abstimmung
+            läuft 24 Stunden nach dem letzten oder festgelegten Termin ab und
+            wird anschließend gelöscht.
+          </p>
+        </form>
+      )}
+    </>
+  );
+}

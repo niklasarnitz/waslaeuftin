@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { captureException } from "@sentry/nextjs";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
@@ -14,7 +15,17 @@ import { env } from "@waslaeuftin/env";
  * handling a HTTP request (e.g. when you make requests from Client Components).
  */
 const createContext = async (req: NextRequest) => {
+  const origin = env.PASSKEY_ORIGIN;
+  const token =
+    origin && req.method === "POST" && req.headers.get("origin") === origin
+      ? req.cookies.get(
+          origin.startsWith("https:") ? "__Host-kino-session" : "kino-session",
+        )?.value
+      : undefined;
   return createTRPCContext({
+    cinemaSessionHash: token
+      ? createHash("sha256").update(token).digest("hex")
+      : undefined,
     headers: req.headers,
     ip: getClientIp(req.headers),
   });

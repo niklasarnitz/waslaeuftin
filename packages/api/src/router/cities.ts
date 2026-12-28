@@ -176,6 +176,17 @@ export const citiesRouter = createTRPCRouter({
           .map(({ row }) => row);
       };
 
+      // Rank before limiting, or a short name such as "Hof" could be cut off by
+      // alphabetically earlier cities that merely contain it.
+      const byNameMatch = <T extends { name: string }>(rows: T[]) => {
+        const needle = query.toLowerCase();
+        const rank = (row: T) => {
+          const name = row.name.toLowerCase();
+          return name === needle ? 0 : name.startsWith(needle) ? 1 : 2;
+        };
+        return [...rows].sort((a, b) => rank(a) - rank(b)).slice(0, 5);
+      };
+
       const cityWhere = query
         ? { name: { contains: query, mode: "insensitive" as const } }
         : undefined;
@@ -207,7 +218,7 @@ export const citiesRouter = createTRPCRouter({
             longitude: true,
           },
           orderBy: { name: "asc" },
-          take: sortByDistance ? undefined : 5,
+          take: query || sortByDistance ? undefined : 5,
         }),
         ctx.db.cinema.findMany({
           where: cinemaWhere,
@@ -239,7 +250,7 @@ export const citiesRouter = createTRPCRouter({
       ]);
 
       return {
-        cities: nearest(cities),
+        cities: query ? byNameMatch(cities) : nearest(cities),
         cinemas: nearest(
           cinemas.map((cinema) => ({
             ...cinema,

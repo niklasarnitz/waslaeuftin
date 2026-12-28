@@ -100,7 +100,7 @@ test("responsive movie cards keep tickets before optional details without duplic
     html.indexOf("Regie:"),
   );
   expect(html).toContain("Die Geschichte des Films.");
-  expect(html.match(/<h4\b/g)).toHaveLength(1);
+  expect(html.match(/<h3\b/g)).toHaveLength(1);
 
   const withoutDetails = renderToStaticMarkup(
     <MovieCard

@@ -163,6 +163,9 @@ test("provider catalogs preserve film IDs and observed identity evidence, not sc
           movieId,
           begin: "2026-12-01T18:00:00Z",
           slug: "oldboy",
+          bookable: index === 0,
+          reservable: false,
+          seatCountLow: true,
         })),
       };
     else if (url.includes("filters/dates")) body = ["2026-12-01"];
@@ -201,6 +204,18 @@ test("provider catalogs preserve film IDs and observed identity evidence, not sc
     const { getPremiumKinoMovies, getCineplexxATMovies, getCineStarMovies } =
       await import("@waslaeuftin/cinema-providers/server");
     const premium = await getPremiumKinoMovies(10, "fixture");
+    expect(premium.showings[0]?.showingAdditionalData).toContain(
+      "Online buchbar",
+    );
+    expect(premium.showings[0]?.showingAdditionalData).toContain(
+      "Wenige Plätze",
+    );
+    expect(premium.showings[1]?.showingAdditionalData).toContain(
+      "Online nicht buchbar",
+    );
+    expect(premium.showings[1]?.showingAdditionalData).not.toContain(
+      "Wenige Plätze",
+    );
     expect(
       premium.movies.map((movie) => [movie.providerFilmId, movie.evidence]),
     ).toEqual([

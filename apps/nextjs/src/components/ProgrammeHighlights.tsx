@@ -2,6 +2,7 @@ import Link from "next/link";
 import moment from "moment-timezone";
 
 import type { buildHighlights } from "@waslaeuftin/helpers/programme";
+import { ProgrammePicks } from "@waslaeuftin/components/ProgrammePicks";
 import { listingPath } from "@waslaeuftin/helpers/seo";
 
 export function ProgrammeHighlights({
@@ -38,34 +39,38 @@ export function ProgrammeHighlights({
           <section key={section.title} className="min-w-0">
             <h2 className="text-sm font-bold">{section.title}</h2>
             <p className="text-muted-foreground mt-1 text-xs">
-              {section.note} · {section.data.count} Vorstellungen
+              {section.note} · {section.data.count} Vorstellungen stadtweit
             </p>
-            <ul className="mt-3 space-y-3 text-sm">
-              {section.data.items.map((showing) => {
+            <ProgrammePicks
+              className="mt-3 space-y-3 text-sm"
+              items={section.data.items.map((showing) => {
                 const date = moment(showing.dateTime).tz("Europe/Berlin");
-                return (
-                  <li key={showing.movie.id ?? showing.movie.name}>
-                    <Link
-                      className="font-semibold hover:underline"
-                      href={listingPath(
-                        "cinema",
-                        showing.cinema.slug,
-                        date.format("YYYY-MM-DD"),
-                        showing.cinema.id,
-                      )}
-                    >
-                      {showing.movie.name}
-                    </Link>
-                    <p className="text-muted-foreground text-xs">
-                      {showing.cinema.name} ·{" "}
-                      <time dateTime={showing.dateTime.toISOString()}>
-                        {date.format("DD.MM. HH:mm")}
-                      </time>
-                    </p>
-                  </li>
-                );
+                return {
+                  cinemaId: showing.cinema.id,
+                  content: (
+                    <li key={showing.movie.id ?? showing.movie.name}>
+                      <Link
+                        className="font-semibold hover:underline"
+                        href={listingPath(
+                          "cinema",
+                          showing.cinema.slug,
+                          date.format("YYYY-MM-DD"),
+                          showing.cinema.id,
+                        )}
+                      >
+                        {showing.movie.name}
+                      </Link>
+                      <p className="text-muted-foreground text-xs">
+                        {showing.cinema.name} ·{" "}
+                        <time dateTime={showing.dateTime.toISOString()}>
+                          {date.format("DD.MM. HH:mm")}
+                        </time>
+                      </p>
+                    </li>
+                  ),
+                };
               })}
-            </ul>
+            />
             {section.data.count === 0 && (
               <p className="text-muted-foreground mt-3 text-xs">
                 Aktuell keine passenden Vorstellungen gemeldet.

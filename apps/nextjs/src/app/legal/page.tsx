@@ -32,7 +32,72 @@ export default function Legal() {
         Die verwendeten Begriffe sind nicht geschlechtsspezifisch.
         <br />
         <br />
-        Stand: 26. Dezember 2026
+        Stand: 28. Dezember 2026
+        <br />
+        <br />
+        Die Merkliste wird in Ihrem Browser gespeichert. Für ein optionales
+        Konto speichern wir eine zufällige Kennung, die Passkey-Kennung, den
+        öffentlichen Schlüssel und einen Sicherheitszähler. Biometrische Daten
+        erhalten wir nicht. Für die Anmeldung setzen wir ein kurzlebiges Cookie
+        (zwei Minuten) und ein Sitzungscookie (bis zu 30 Tage). Für einen
+        optionalen Einmalcode zur Wiederherstellung speichern wir nur dessen
+        Hashwert. Beim Einlösen ersetzen wir den Passkey und beenden alle
+        bisherigen Sitzungen. Erst nach Aktivierung des automatischen Abgleichs
+        speichern wir Filmnummern aus unserem Katalog im Konto. Änderungen an
+        Ihrer Merkliste werden dann auch auf andere verbundene Geräte
+        übertragen. Separat können Sie gespeicherte Gebiete mit Namen,
+        Koordinaten und Radius, Kinofavoriten und Ausschlüsse, Sprach-, Format-,
+        Genre- und Programmeinstellungen abgleichen. Der aktuelle Gerätestandort
+        wird nicht mit dem Konto abgeglichen. Wenn Sie Kinoabende für eine
+        Sitzung aktivieren, verknüpfen wir neue Abstimmungen und Stimmen mit
+        Ihrem Konto, bestehende nur auf Wunsch. Unter „Konto verwalten“ können
+        Sie das Konto samt Sitzungen, Vorlieben, Verknüpfungen und Filmnummern
+        löschen. Lokale Daten bleiben erhalten. Abstimmungen und Stimmen bleiben
+        bis zum Ablauf bestehen.
+        <br />
+        <br />
+        Nur wenn Sie die Verbindung in Trackerr freigeben, gleichen wir beide
+        Filmmerklisten über TMDB-Filmnummern ab. Trackerr übermittelt dazu
+        Filmnummern und Titel. Wir lesen weder Bewertungen noch
+        Tagebucheinträge. Filme ohne TMDB-Filmnummer bleiben lokal. Für die
+        Verbindung speichern wir eine Kennung und eine auf die Merkliste
+        beschränkte Zugriffsberechtigung für bis zu 90 Tage in Cookies. Sie
+        können die Verbindung jederzeit über die Merkliste oder in Trackerr
+        trennen. Beide Listen bleiben dabei erhalten. Die lokale Kopie lässt
+        sich über die Website-Daten Ihres Browsers löschen.
+        <br />
+        <br />
+        Empfehlungen unter „Für dich“ entstehen in Ihrem Browser aus Ihren
+        Vorlieben und dem aktuellen Kinoprogramm. Dort können Sie die lokal
+        gespeicherten Lieblingsgenres zurücksetzen und den Vergleich mit Genres
+        Ihrer Merkliste ausschalten. Wir nutzen keinen Wiedergabeverlauf.
+        <br />
+        <br />
+        Bei einem Kinoabend sehen alle mit dem Link Ihren gewählten Namen und
+        Ihre Antworten. Eine zufällige Kennung im Browser ermöglicht Änderungen.
+        Persönliche Hinweise berechnet Ihr Browser. Wenn Sie einen Favoriten
+        markieren, speichern wir zusätzlich den gewählten Termin auf unserem
+        Server. Andere sehen nur den gemeinsamen Vorschlag, sobald alle
+        mitmachen. Sie können den Stern entfernen und Ihre Stimme erneut
+        speichern. Bei Bearbeitung durch den Veranstalter oder Festlegung des
+        Termins löschen wir die Favoriten, nach Ablauf die gesamte Abstimmung.
+        <br />
+        <br />
+        Kino-Abos speichern Ihre Suche und bereits gesehene Treffer in diesem
+        Browser. Für die Suche senden wir Kinonummern, Filter und den optionalen
+        Filmtitel an unseren Server. Wenn Sie den Abgleich für Suchen
+        aktivieren, speichern wir diese Kriterien mit einer zufälligen
+        Suchkennung im Konto, bis Sie die Suche oder das Konto löschen. Gesehene
+        Treffer und Push-Einstellungen werden nicht ins Konto übernommen. Beim
+        Trennen bleiben beide Listen erhalten. Beim Löschen einer
+        synchronisierten Suche beenden andere verbundene Browser deren Push-Abo
+        beim nächsten Abgleich. Nur für aktivierte Push-Mitteilungen speichern
+        wir separat die Suchkriterien, den Rhythmus, bereits gemeldete Termine
+        und die Push-Adresse mit den zugehörigen Schlüsseln. Der Push-Dienst
+        Ihres Browsers übermittelt die verschlüsselten Nachrichten. Sie können
+        Push für jede Suche in der Merkliste ausschalten oder die Suche löschen.
+        Ohne Erneuerung löschen wir die Push-Daten nach 180 Tagen. Trackerr
+        erhält diese Daten nicht.
         <br />
         <br />
         Bei erteilter Standortfreigabe übermittelt die Website die vom Browser

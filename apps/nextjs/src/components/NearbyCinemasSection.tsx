@@ -2,26 +2,32 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Compass, Loader2, MapPin, Ticket } from "lucide-react";
+import { Compass, Loader2, MapPin, Ticket } from "lucide-react";
 
 import type { ListingCinema } from "@waslaeuftin/core";
 import { CommandSearch } from "@waslaeuftin/components/CommandSearch";
-import { CinemaFilterBar } from "@waslaeuftin/components/movie-listing/CinemaFilterBar";
-import { MovieCard } from "@waslaeuftin/components/movie-listing/MovieCard";
+import { ProgrammeResults } from "@waslaeuftin/components/movie-listing/ProgrammeResults";
+import { SavedAreaPicker } from "@waslaeuftin/components/SavedAreaPicker";
+import { ShowingFilterBar } from "@waslaeuftin/components/ShowingFilterBar";
 import { Button } from "@waslaeuftin/components/ui/button";
 import { UrlDatePicker } from "@waslaeuftin/components/UrlDatePicker";
 import {
   createScheduleDate,
   formatDistance,
   formatShowingTime,
-  groupMoviesByTitle,
-  TAG_OPTIONS,
-  TIME_OPTIONS,
-  useShowingFilters,
 } from "@waslaeuftin/core";
 import { listingPath } from "@waslaeuftin/helpers/seo";
-import { useCinemaSelection } from "@waslaeuftin/hooks/useCinemaSelection";
-import { useSortPreference } from "@waslaeuftin/hooks/useSortPreference";
+import { useProgramme } from "@waslaeuftin/hooks/useProgramme";
+import {
+  clampRadius,
+  DEFAULT_RADIUS_KM,
+  MAX_RADIUS_KM,
+  MIN_RADIUS_KM,
+  readSavedAreas,
+  selectArea,
+  setAreaRadius,
+  useSavedAreas,
+} from "@waslaeuftin/hooks/useSavedAreas";
 import { api } from "@waslaeuftin/trpc/react";
 
 type Coordinates = {
@@ -29,9 +35,6 @@ type Coordinates = {
   longitude: number;
 };
 
-const DEFAULT_RADIUS_KM = 20;
-const MIN_RADIUS_KM = 5;
-const MAX_RADIUS_KM = 100;
 const RADIUS_COOKIE_NAME = "nearby-radius";
 const RADIUS_COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 // Firefox never calls either callback when the permission prompt is dismissed
@@ -46,44 +49,59 @@ const getInitialRadius = () => {
   );
   const stored = Number(match?.[1]);
   return match && Number.isFinite(stored)
-    ? Math.min(MAX_RADIUS_KM, Math.max(MIN_RADIUS_KM, stored))
+    ? clampRadius(stored)
     : DEFAULT_RADIUS_KM;
 };
 
 export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
-  const filtersId = useId();
   const radiusId = useId();
-  const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
-  const { filters, toggleTag, selectTime, resetFilters } = useShowingFilters();
-  const [sortBy, setSortBy] = useSortPreference("popularity");
-  const [radiusKm, setRadiusKm] = useState(getInitialRadius);
-  const [appliedRadiusKm, setAppliedRadiusKm] = useState(getInitialRadius);
-  const hasRequestedLocation = useRef(false);
+  const { areas, activeArea } = useSavedAreas();
+  const activeId = activeArea?.id ?? null;
+  // A saved area has its own radius; this one belongs to the live location.
+  const [liveRadiusKm, setLiveRadiusKm] = useState(getInitialRadius);
+  // The slider position until it is applied, tied to the area it was moved for.
+  const [radiusDraft, setRadiusDraft] = useState<{
+    areaId: number | null;
+    radiusKm: number;
+  } | null>(null);
+  const center = activeArea ?? coordinates;
+  const appliedRadiusKm = activeArea?.radiusKm ?? liveRadiusKm;
+  const radiusKm =
+    radiusDraft?.areaId === activeId ? radiusDraft.radiusKm : appliedRadiusKm;
   const locationRequestId = useRef(0);
   const locationWatchdog = useRef<number | undefined>(undefined);
 
-  const applyRadius = (radius: number) => {
-    setAppliedRadiusKm(radius);
+  const applyRadius = (areaId: number | null, radius: number) => {
+    setRadiusDraft(null);
+    if (areaId !== null) {
+      setAreaRadius(areaId, radius);
+      return;
+    }
+    setLiveRadiusKm(radius);
     document.cookie = `${RADIUS_COOKIE_NAME}=${radius}; path=/; max-age=${RADIUS_COOKIE_MAX_AGE}; SameSite=Lax`;
   };
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => applyRadius(radiusKm), 250);
+    if (!radiusDraft) return;
+    const timeout = window.setTimeout(
+      () => applyRadius(radiusDraft.areaId, radiusDraft.radiusKm),
+      250,
+    );
     return () => window.clearTimeout(timeout);
-  }, [radiusKm]);
+  }, [radiusDraft]);
 
   const nearbyQuery = api.cinemas.getNearbyCinemas.useQuery(
     {
-      latitude: coordinates?.latitude ?? 0,
-      longitude: coordinates?.longitude ?? 0,
+      latitude: center?.latitude ?? 0,
+      longitude: center?.longitude ?? 0,
       maxDistanceKm: appliedRadiusKm,
       date: date ? createScheduleDate(0, new Date(date)) : undefined,
     },
     {
-      enabled: Boolean(coordinates),
+      enabled: Boolean(center),
       refetchOnWindowFocus: false,
     },
   );
@@ -107,18 +125,16 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
     }));
   }, [nearbyCinemas, date]);
 
-  const { selectedIds, filteredCinemas, toggleCinema, clearSelection } =
-    useCinemaSelection(normalizedCinemas);
-  const isCinemaFilterActive = selectedIds.length > 0;
-  const drawerFilterCount =
-    selectedIds.length +
-    filters.selectedTags.length +
-    (appliedRadiusKm !== DEFAULT_RADIUS_KM ? 1 : 0);
+  const programme = useProgramme(normalizedCinemas);
+  const { filteredCinemas, visibleCinemas, movies, showingsCount } = programme;
 
-  const nearbyMovies = useMemo(
-    () => groupMoviesByTitle(filteredCinemas, { sortBy, filters }),
-    [filteredCinemas, sortBy, filters],
-  );
+  // A location that arrives later must not replace an area chosen meanwhile.
+  const cancelLocationRequest = () => {
+    locationRequestId.current++;
+    window.clearTimeout(locationWatchdog.current);
+    setIsLocating(false);
+    setLocationError(null);
+  };
 
   const requestLocation = () => {
     if (!("geolocation" in navigator)) {
@@ -149,6 +165,7 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         });
+        if (readSavedAreas().activeId !== null) selectArea(null);
         setLocationError(null);
         setIsLocating(false);
       },
@@ -174,143 +191,115 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
     );
   };
 
+  // Locate on load only for visitors who already granted access and have no
+  // active saved area. Everyone else sees the programme first and decides for
+  // themselves.
   useEffect(() => {
-    if (hasRequestedLocation.current) {
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => {
-      hasRequestedLocation.current = true;
-      requestLocation();
-    }, 0);
+    let cancelled = false;
+    void navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then(({ state }) => {
+        if (
+          !cancelled &&
+          state === "granted" &&
+          !locationRequestId.current &&
+          readSavedAreas().activeId === null
+        )
+          requestLocation();
+      })
+      .catch(() => undefined);
 
     return () => {
-      window.clearTimeout(timeoutId);
+      cancelled = true;
     };
   }, []);
 
   const noNearbyCinemas =
-    Boolean(coordinates) && nearbyQuery.isSuccess && nearbyCinemas.length === 0;
-  const showSearch =
-    nearbyCinemas.length === 0 &&
-    (Boolean(locationError) || noNearbyCinemas || nearbyQuery.isError);
+    Boolean(center) && nearbyQuery.isSuccess && nearbyCinemas.length === 0;
+  const showSearch = nearbyCinemas.length === 0 && !nearbyQuery.isLoading;
 
   return (
     <section className="sm:border-border/70 sm:via-background sm:rounded-[2rem] sm:border sm:bg-gradient-to-br sm:from-slate-50/90 sm:to-cyan-50/70 sm:p-5 sm:shadow-sm md:p-8 dark:sm:from-slate-950/60 dark:sm:to-slate-900/40">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1 sm:flex-none">
-          <h2 className="text-lg font-bold tracking-tight sm:text-xl">
-            {showSearch
-              ? noNearbyCinemas
-                ? "Keine Kinos gefunden"
-                : "Finde dein Kino"
-              : "Filme in deiner Nähe"}
-          </h2>
-          {nearbyCinemas.length > 0 && (
-            <p className="text-muted-foreground mt-1 text-sm">
-              {nearbyMovies.length}{" "}
-              {nearbyMovies.length === 1 ? "Film" : "Filme"}
-              {" · "}
-              {filteredCinemas.length}{" "}
-              {filteredCinemas.length === 1 ? "Kino" : "Kinos"}
-              {" · "}
-              {appliedRadiusKm} km
-            </p>
-          )}
-        </div>
-        <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-          <UrlDatePicker compact />
-          {nearbyCinemas.length > 0 && (
-            <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:contents">
-              <select
-                aria-label="Vorstellungsbeginn"
-                value={filters.timeWindow}
-                onChange={(event) =>
-                  selectTime(event.target.value as typeof filters.timeWindow)
-                }
-                className={`border-border bg-background focus-visible:ring-ring h-10 min-w-0 rounded-lg border px-2 text-xs focus-visible:ring-2 focus-visible:outline-none sm:min-w-32 sm:text-sm ${filters.timeWindow !== "all" ? "border-primary text-primary" : ""}`}
-              >
-                {TIME_OPTIONS.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+      <h2 className="text-lg font-bold tracking-tight sm:text-xl">
+        {showSearch
+          ? noNearbyCinemas
+            ? "Keine Kinos gefunden"
+            : "Finde dein Kino"
+          : activeArea
+            ? `Filme für „${activeArea.name}“`
+            : "Filme in deiner Nähe"}
+      </h2>
+      <p role="status" className="text-muted-foreground mt-1 mb-3 text-sm">
+        {nearbyCinemas.length > 0 && (
+          <>
+            {movies.length} {movies.length === 1 ? "Film" : "Filme"}
+            {" · "}
+            {showingsCount}{" "}
+            {showingsCount === 1 ? "Vorstellung" : "Vorstellungen"}
+            {" · "}
+            {filteredCinemas.length}{" "}
+            {filteredCinemas.length === 1 ? "Kino" : "Kinos"}
+            {" · "}
+            {activeArea
+              ? `${appliedRadiusKm} km um ${activeArea.cityName}`
+              : `${appliedRadiusKm} km Umkreis`}
+          </>
+        )}
+      </p>
+      <SavedAreaPicker
+        areas={areas}
+        activeId={activeId}
+        live={!activeArea && Boolean(coordinates)}
+        isLocating={isLocating}
+        onSelect={(id) => {
+          cancelLocationRequest();
+          selectArea(id);
+        }}
+        onUseLocation={requestLocation}
+        onSaved={cancelLocationRequest}
+      />
+      {center ? (
+        <ShowingFilterBar programme={programme}>
+          <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <label htmlFor={radiusId} className="font-medium">
+              Umkreis: {radiusKm} km
+            </label>
+            <input
+              id={radiusId}
+              type="range"
+              min={MIN_RADIUS_KM}
+              max={MAX_RADIUS_KM}
+              step={5}
+              value={radiusKm}
+              onChange={(event) =>
+                setRadiusDraft({
+                  areaId: activeId,
+                  radiusKm: Number(event.target.value),
+                })
+              }
+              className="accent-primary focus-visible:ring-ring h-8 w-36 focus-visible:ring-2 focus-visible:outline-none"
+            />
+            {!activeArea && (
               <button
                 type="button"
-                aria-expanded={isFiltersExpanded}
-                aria-controls={filtersId}
-                onClick={() => setIsFiltersExpanded((expanded) => !expanded)}
-                className="border-border bg-background focus-visible:ring-ring inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none sm:text-sm"
+                onClick={requestLocation}
+                disabled={isLocating}
+                className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-8 items-center gap-1.5 rounded-md focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
               >
-                Filter
-                {drawerFilterCount > 0 && (
-                  <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
-                    {drawerFilterCount}
-                  </span>
-                )}
-                <ChevronDown
-                  aria-hidden="true"
-                  className={`h-4 w-4 transition-transform ${isFiltersExpanded ? "rotate-180" : ""}`}
-                />
+                <Compass aria-hidden="true" className="h-3.5 w-3.5" />
+                Standort aktualisieren
               </button>
-              <select
-                aria-label="Filme sortieren"
-                value={sortBy}
-                onChange={(event) =>
-                  setSortBy(
-                    event.target.value === "name" ? "name" : "popularity",
-                  )
-                }
-                className="border-border bg-background focus-visible:ring-ring h-10 min-w-0 rounded-lg border px-2 text-xs focus-visible:ring-2 focus-visible:outline-none sm:min-w-32 sm:text-sm"
-              >
-                <option value="popularity">Beliebtheit</option>
-                <option value="name">Name A–Z</option>
-              </select>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {coordinates && (
-        <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-3 text-xs">
-          <label htmlFor={radiusId} className="font-semibold">
-            Umkreis: {radiusKm} km
-          </label>
-          <input
-            id={radiusId}
-            type="range"
-            min={MIN_RADIUS_KM}
-            max={MAX_RADIUS_KM}
-            step={5}
-            value={radiusKm}
-            onChange={(event) => setRadiusKm(Number(event.target.value))}
-            className="accent-primary focus-visible:ring-ring h-8 w-36 focus-visible:ring-2 focus-visible:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setRadiusKm(DEFAULT_RADIUS_KM);
-              applyRadius(DEFAULT_RADIUS_KM);
-            }}
-            className="text-primary min-h-8 rounded-md px-2 hover:underline focus-visible:ring-2"
-          >
-            Umkreis zurücksetzen
-          </button>
-        </div>
+            )}
+          </div>
+        </ShowingFilterBar>
+      ) : (
+        <UrlDatePicker compact />
       )}
 
       {locationError && !showSearch && (
         <p className="border-border text-muted-foreground mt-4 rounded-xl border border-dashed px-3 py-2 text-sm">
           {locationError}
         </p>
-      )}
-
-      {isLocating && !coordinates && !locationError && (
-        <div className="text-muted-foreground mt-6 flex items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Standort wird ermittelt...
-        </div>
       )}
 
       {nearbyQuery.isLoading && (
@@ -327,108 +316,56 @@ export const NearbyCinemasSection = ({ date }: { date?: string | null }) => {
               {noNearbyCinemas
                 ? `Im Umkreis von ${appliedRadiusKm} km wurden keine Kinos mit Vorstellungen gefunden. Suche nach einer Stadt oder einem Kino.`
                 : nearbyQuery.isError
-                  ? "Kinos in deiner Nähe konnten nicht geladen werden. Suche stattdessen nach einer Stadt oder einem Kino."
-                  : "Dein Standort ist nicht verfügbar. Suche nach einer Stadt oder einem Kino, um das Programm zu sehen."}
+                  ? "Die Kinos konnten nicht geladen werden. Suche stattdessen nach einer Stadt oder einem Kino."
+                  : "Suche nach einer Stadt, einem Kino oder einem Film. Mit deinem Standort zeigen wir dir das Programm in deiner Nähe."}
             </p>
           </div>
+          {noNearbyCinemas && appliedRadiusKm < MAX_RADIUS_KM && (
+            <Button
+              variant="outline"
+              onClick={() =>
+                applyRadius(activeId, clampRadius(appliedRadiusKm * 2))
+              }
+            >
+              Umkreis auf {clampRadius(appliedRadiusKm * 2)} km vergrößern
+            </Button>
+          )}
           <CommandSearch inline />
-          <Link
-            href="/request-cinema"
-            className="text-primary inline-block text-sm hover:underline"
-          >
-            Dein Kino fehlt? Kino wünschen
-          </Link>
-          <Button
-            variant="ghost"
-            onClick={requestLocation}
-            disabled={isLocating}
-          >
-            <Compass aria-hidden="true" />
-            Standort erneut versuchen
-          </Button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button
+              variant="outline"
+              onClick={requestLocation}
+              disabled={isLocating}
+            >
+              {isLocating ? (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              ) : (
+                <Compass aria-hidden="true" />
+              )}
+              {isLocating
+                ? "Standort wird ermittelt…"
+                : locationError || (coordinates && !activeArea)
+                  ? "Standort erneut versuchen"
+                  : "Kinos in meiner Nähe"}
+            </Button>
+            <Link
+              href="/request-cinema"
+              className="text-primary text-sm hover:underline"
+            >
+              Dein Kino fehlt? Kino wünschen
+            </Link>
+          </div>
+          <p role="status" className="text-muted-foreground text-sm">
+            {locationError}
+          </p>
         </div>
       )}
 
-      {nearbyCinemas.length > 0 && (
+      {/* If all cinemas are excluded, the filter bar says so and restores them. */}
+      {visibleCinemas.length > 0 && (
         <>
-          <div
-            id={filtersId}
-            className={`${isFiltersExpanded ? "block" : "hidden"} border-border mt-3 space-y-3 rounded-xl border p-3 sm:p-4`}
-          >
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <button
-                type="button"
-                onClick={requestLocation}
-                disabled={isLocating}
-                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-8 items-center gap-1.5 rounded-md text-xs focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
-              >
-                <Compass aria-hidden="true" className="h-3.5 w-3.5" />
-                Standort aktualisieren
-              </button>
-            </div>
-            <CinemaFilterBar
-              options={nearbyCinemas.map(({ id, slug, name }) => ({
-                id,
-                slug,
-                name,
-              }))}
-              selectedIds={selectedIds}
-              onToggle={toggleCinema}
-              onClear={clearSelection}
-            />
-            <fieldset>
-              <legend className="text-muted-foreground mb-2 text-xs font-medium">
-                Sprache & Format
-              </legend>
-              <div className="flex flex-wrap gap-1.5">
-                {TAG_OPTIONS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={filters.selectedTags.includes(option.id)}
-                    onClick={() => toggleTag(option.id)}
-                    className={`focus-visible:ring-ring min-h-8 rounded-full border px-3 text-xs font-semibold focus-visible:ring-2 focus-visible:outline-none ${filters.selectedTags.includes(option.id) ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-muted"}`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            {(drawerFilterCount > 0 || filters.timeWindow !== "all") && (
-              <button
-                type="button"
-                onClick={() => {
-                  clearSelection();
-                  resetFilters();
-                  setRadiusKm(DEFAULT_RADIUS_KM);
-                  applyRadius(DEFAULT_RADIUS_KM);
-                }}
-                className="text-primary focus-visible:ring-ring min-h-8 rounded-md text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
-              >
-                Alle Filter zurücksetzen
-              </button>
-            )}
-          </div>
-
           <div className="mt-4">
-            <div className="space-y-3">
-              {nearbyMovies.map((movie, index) => (
-                <MovieCard
-                  key={movie.movieId}
-                  movie={movie}
-                  date={date}
-                  eagerCover={index === 0}
-                />
-              ))}
-            </div>
-
-            {nearbyMovies.length === 0 && (
-              <p className="border-border text-muted-foreground rounded-xl border border-dashed px-3 py-2 text-sm">
-                {filters.timeWindow !== "all" || filters.selectedTags.length > 0
-                  ? "Keine Vorstellungen für diese Filter. Wähle eine andere Uhrzeit oder setze die Filter zurück."
-                  : `In den ${isCinemaFilterActive ? "ausgewählten" : "gefundenen"} Kinos sind aktuell keine Filme mit restlichen Vorstellungen verfügbar.`}
-              </p>
-            )}
+            <ProgrammeResults programme={programme} date={date} />
           </div>
 
           <div className="mt-6">

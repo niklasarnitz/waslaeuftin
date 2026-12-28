@@ -14,6 +14,29 @@ export const env = createEnv({
       .enum(["development", "test", "production"])
       .default("development"),
     GITHUB_TOKEN: z.string().optional(),
+    PASSKEY_ORIGIN: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value);
+        return (
+          url.origin === value &&
+          (url.protocol === "https:" ||
+            (url.protocol === "http:" && url.hostname === "localhost"))
+        );
+      })
+      .optional(),
+    TRACKERR_ORIGIN: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value);
+        return (
+          url.origin === value &&
+          (url.protocol === "https:" ||
+            (url.protocol === "http:" &&
+              ["localhost", "127.0.0.1"].includes(url.hostname)))
+        );
+      })
+      .optional(),
     TMDB_API_KEY: z.string().min(1),
     TMDB_IMAGE_BASE_URL: z.url().default("https://image.tmdb.org/t/p"),
     TMDB_POSTER_SIZE: z.string().min(2).default("w780"),
@@ -39,6 +62,16 @@ export const env = createEnv({
     AUTHENTIK_ISSUER: z.url().optional(),
     AUTHENTIK_CLIENT_ID: z.string().min(1).optional(),
     AUTHENTIK_CLIENT_SECRET: z.string().min(1).optional(),
+    // Browser push for saved searches. Disabled unless all three are set.
+    WEB_PUSH_PUBLIC_KEY: z
+      .string()
+      .regex(/^[\w-]{87}$/)
+      .optional(),
+    WEB_PUSH_PRIVATE_KEY: z
+      .string()
+      .regex(/^[\w-]{43}$/)
+      .optional(),
+    WEB_PUSH_SUBJECT: z.url({ protocol: /^(https|mailto)$/ }).optional(),
     // Cron expression (Europe/Berlin) for the nightly movie updates, or "off".
     MOVIE_UPDATE_CRON: z.string().min(1).default("0 3 * * *"),
   },
@@ -47,6 +80,8 @@ export const env = createEnv({
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
     GITHUB_TOKEN: process.env.GITHUB_TOKEN,
+    PASSKEY_ORIGIN: process.env.PASSKEY_ORIGIN,
+    TRACKERR_ORIGIN: process.env.TRACKERR_ORIGIN,
     TMDB_API_KEY: process.env.TMDB_API_KEY,
     TMDB_IMAGE_BASE_URL: process.env.TMDB_IMAGE_BASE_URL,
     TMDB_POSTER_SIZE: process.env.TMDB_POSTER_SIZE,
@@ -67,6 +102,9 @@ export const env = createEnv({
     AUTHENTIK_ISSUER: process.env.AUTHENTIK_ISSUER,
     AUTHENTIK_CLIENT_ID: process.env.AUTHENTIK_CLIENT_ID,
     AUTHENTIK_CLIENT_SECRET: process.env.AUTHENTIK_CLIENT_SECRET,
+    WEB_PUSH_PUBLIC_KEY: process.env.WEB_PUSH_PUBLIC_KEY,
+    WEB_PUSH_PRIVATE_KEY: process.env.WEB_PUSH_PRIVATE_KEY,
+    WEB_PUSH_SUBJECT: process.env.WEB_PUSH_SUBJECT,
     MOVIE_UPDATE_CRON: process.env.MOVIE_UPDATE_CRON,
   },
   skipValidation: !!process.env.SKIP_ENV_VALIDATION,

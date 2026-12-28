@@ -6,6 +6,91 @@ datasource db {
   provider = "postgresql"
 }
 
+model CinemaAccount {
+  id           String          @id @default(uuid())
+  credentialId String          @unique
+  recoveryHash String?         @unique
+  publicKey    Bytes
+  counter      BigInt
+  movieIds     Int[]
+  preferences  Json?
+  searches     Json?
+  polls        CinemaPoll[]
+  ballots      CinemaBallot[]
+  sessions     CinemaSession[]
+}
+
+model CinemaSession {
+  tokenHash String        @id
+  pollSync  Boolean       @default(false)
+  expiresAt DateTime
+  accountId String
+  account   CinemaAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model PasskeyChallenge {
+  tokenHash String   @id
+  challenge String
+  purpose   String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model CinemaPoll {
+  id         String   @id @default(uuid())
+  ownerHash  String
+  accountId  String?
+  account    CinemaAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  title      String
+  showingIds Int[]
+  chosenId   Int?
+  expiresAt  DateTime
+  version    Int      @default(0)
+  ballots    CinemaBallot[]
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model CinemaBallot {
+  pollId    String
+  voterHash String
+  accountId String?
+  account   CinemaAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  name      String
+  favoriteId Int?
+  yes       Int[]
+  maybe     Int[]
+  no        Int[]
+  poll      CinemaPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, voterHash])
+  @@unique([accountId, pollId])
+}
+
+/// One browser's Web Push subscription and its saved searches. Endpoint and
+/// keys are credentials: never log them or return them from an API.
+/// `searches` holds search baselines and browser-wide delivery history.
+model KinoAbo {
+  endpointHash String    @id
+  endpoint     String
+  p256dh       String
+  auth         String
+  searches     Json
+  version      Int       @default(0)
+  failures     Int       @default(0)
+  retryAt      DateTime?
+  expiresAt    DateTime?
+  refreshedAt  DateTime
+
+  @@index([expiresAt])
+  @@index([refreshedAt])
+}
+
 model Showing {
   id                    Int      @id @default(autoincrement())
   dateTime              DateTime

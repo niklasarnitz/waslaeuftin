@@ -1,0 +1,94 @@
+import type { db as prismaDb } from "@waslaeuftin/db";
+import { getScheduleDayRange } from "@waslaeuftin/api/internal/scheduleDay";
+import { createScheduleDate, SCHEDULE_TIME_ZONE } from "@waslaeuftin/core/date";
+import { Prisma } from "@waslaeuftin/db";
+
+// The browser can apply private saves, pins and exclusions to one public area
+// programme. Keep just the next start of each distinct screening variant.
+export async function discoveryProgramme(
+  db: typeof prismaDb,
+  cinemaIds: number[],
+  now = new Date(),
+) {
+  if (!cinemaIds.length) return [];
+  const start = (offset: number) =>
+    getScheduleDayRange(createScheduleDate(offset, now), SCHEDULE_TIME_ZONE)
+      .gte;
+  const since = start(-7);
+  const until = start(7);
+  const slots = await db.$queryRaw<
+    {
+      movieId: number;
+      cinemaId: number;
+      cinemaName: string;
+      city: string;
+      slug: string;
+      region: string;
+      dateTime: Date;
+      rawMovieName: string;
+      labels: string[] | null;
+      recent: boolean;
+    }[]
+  >`
+    WITH variants AS (
+      SELECT s."movieId", s."cinemaId", s."rawMovieName", s."showingAdditionalData" AS labels,
+        min(s."dateTime") AS "dateTime", min(s."createdAt") >= ${since}::timestamp AS recent
+      FROM "Showing" s
+      WHERE s."cinemaId" IN (${Prisma.join(cinemaIds)}) AND s."isListed"
+        AND s."dateTime" > ${now}::timestamp AND s."dateTime" < ${until}::timestamp
+      GROUP BY s."movieId", s."cinemaId", s."rawMovieName", s."showingAdditionalData"
+    )
+    SELECT v.*, c.name AS "cinemaName", city.name AS city, city.slug,
+      CASE c.country WHEN 'GERMANY' THEN 'DE' WHEN 'AUSTRIA' THEN 'AT' END AS region
+    FROM variants v JOIN "Cinema" c ON c.id=v."cinemaId" JOIN "City" city ON city.id=c."cityId"
+    ORDER BY v."dateTime", v."cinemaId", v."movieId"`;
+  if (!slots.length) return [];
+  const byFilm = new Map<number, typeof slots>();
+  for (const slot of slots) {
+    const group = byFilm.get(slot.movieId);
+    if (group) group.push(slot);
+    else byFilm.set(slot.movieId, [slot]);
+  }
+  const [previous, films] = await Promise.all([
+    db.showing.groupBy({
+      by: ["movieId", "cinemaId"],
+      where: {
+        cinemaId: { in: cinemaIds },
+        isListed: true,
+        dateTime: { gte: since, lte: now },
+      },
+    }),
+    // Only theatrical releases in the cinema's region qualify. The generic
+    // movie release date can be a festival premiere in another country.
+    db.$queryRaw<
+      {
+        movieId: number;
+        name: string;
+        coverUrl: string | null;
+        tmdbId: number | null;
+        genres: string | null;
+        runtime: number | null;
+        releaseDate: string | null;
+        releases: { region: string; day: string }[] | null;
+      }[]
+    >`
+      SELECT m.id AS "movieId", m.name, m."coverUrl", m."tmdbMovieId" AS "tmdbId", t.genres, t.runtime, t."releaseDate",
+        (SELECT jsonb_agg(jsonb_build_object('region', country->>'iso_3166_1', 'day', left(release->>'release_date',10)))
+         FROM jsonb_path_query(t."rawDetails", '$.release_dates.results[*]') country,
+              jsonb_path_query(country, '$.release_dates[*] ? (@.type == 3 || @.type == 2)') release
+         WHERE country->>'iso_3166_1' IN ('DE','AT','CH') AND release->>'release_date' IS NOT NULL) AS releases
+      FROM "Movie" m LEFT JOIN "TmdbMetadata" t ON t."tmdbId"=m."tmdbMovieId"
+      WHERE m.id IN (${Prisma.join([...byFilm.keys()])})`,
+  ]);
+  const prior = new Map<number, number[]>();
+  for (const { movieId, cinemaId } of previous) {
+    const ids = prior.get(movieId) ?? [];
+    ids.push(cinemaId);
+    prior.set(movieId, ids);
+  }
+  return films.map((film) => ({
+    ...film,
+    prior: prior.get(film.movieId) ?? [],
+    slots: byFilm.get(film.movieId) ?? [],
+  }));
+}

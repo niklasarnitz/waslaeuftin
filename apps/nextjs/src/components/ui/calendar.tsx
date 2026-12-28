@@ -4,6 +4,7 @@ import type { DayButton } from "react-day-picker";
 import * as React from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { DayPicker, getDefaultClassNames } from "react-day-picker";
+import { de } from "react-day-picker/locale/de";
 
 import { Button, buttonVariants } from "@waslaeuftin/components/ui/button";
 import { cn } from "@waslaeuftin/lib/utils";
@@ -21,6 +22,7 @@ function Calendar({
 
   return (
     <DayPicker
+      locale={de}
       showOutsideDays={showOutsideDays}
       className={cn("bg-background p-3", className)}
       classNames={{

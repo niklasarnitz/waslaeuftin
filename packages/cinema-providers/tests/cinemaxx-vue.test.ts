@@ -191,6 +191,23 @@ test("direct sessions use zoned time, booking URL, and distinct attributes", () 
   });
 });
 
+test("visible session prices are independent of sales, sold out takes priority", () => {
+  const films = fixture();
+  const session = films[0]!.showingGroups[0]!.sessions[0]!;
+  const labels = () =>
+    parseCinemaxxVueFilms(1490, 1931, films).showings[0]?.showingAdditionalData;
+  session.isBookingAvailable = true;
+  session.formattedPrice = "11,99 €";
+  session.isPriceVisible = false;
+  expect(labels()).toContain("Online buchbar");
+  expect(labels()).not.toContain("Ticketpreis: 11,99 €");
+  session.isSoldOut = true;
+  session.isPriceVisible = true;
+  expect(labels()).toContain("Ausverkauft");
+  expect(labels()).not.toContain("Online buchbar");
+  expect(labels()).toContain("Ticketpreis: 11,99 €");
+});
+
 test("retains distinct provider films sharing the same display title", () => {
   const films = [...fixture(), ...fixture()];
   films[1]!.originalTitle = "Another Film";

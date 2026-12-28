@@ -51,8 +51,9 @@ test("Kinopolis imports all film dates, including presales, with stable film IDs
     <div class="movie__specs-el"><span class="movie__specs-title">Produktionsjahr:</span>2003</div>
     <div class="movie__specs-el"><span class="movie__specs-title">Start:</span> 02.09.2004 | 1.&nbsp;Spielwoche</div>
     <div class="movie__specs-el"><span class="movie__specs-title">Dauer:</span>120 Minuten</div>
-    <div data-performance-ids=[${id}]><div class="prog-nav__day">${label}</div></div>
+    <div data-performance-ids=[${id}]><div class="prog-nav__day">${label}</div><div class="prog-nav__price">ab 5,99 €</div></div>
     <div data-performance-id="${id}"><a class="prog2__time" href="/vi/programm/vorstellung/${id}">${time}</a>
+      ${id === "s2" ? '<div class="buy__btn-in">ab <b>9,49</b> €<br>Tickets kaufen</div>' : ""}
       <div class="prog2__hall-num">Kino 7</div><div class="prog2__tech"><span class="tech__icon tech__3d">3D</span><a class="tech__icon tech__atmos"></a><a class="tech__icon tech__dbox"></a></div>
     </div></body>`;
   const listing = (id: string) =>
@@ -109,6 +110,9 @@ test("Kinopolis imports all film dates, including presales, with stable film IDs
           `${base}/programm/vorstellung/s2`,
         ],
       ]);
+      expect(result.showings[1]?.showingAdditionalData).toContain(
+        "Ticketpreis: ab 9,49 €",
+      );
       expect(result.showings[0]?.showingAdditionalData).toEqual([
         "Kino 7",
         "3D",

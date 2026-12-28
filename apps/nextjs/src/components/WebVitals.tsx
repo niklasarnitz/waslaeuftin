@@ -8,7 +8,7 @@ import { trackEvent } from "@waslaeuftin/helpers/analytics";
 export function WebVitals() {
   useReportWebVitals(
     useCallback((metric: { name: string; value: number; rating: string }) => {
-      // Use the existing analytics integration; no new endpoint or identifiers.
+      if (window.location.pathname.startsWith("/kinoabend/")) return;
       trackEvent("web-vital", {
         metric: metric.name,
         value: Math.round(metric.value * 1000) / 1000,

@@ -6,6 +6,7 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import { ticketLabels } from "@waslaeuftin/cinema-providers/internal/ticketLabels";
 
 const ORIGIN = "https://www.cinemaxx.de";
 const API = `${ORIGIN}/api/microservice`;
@@ -45,11 +46,11 @@ export interface CinemaxxVueFilm {
       sessionId: string;
       showTimeWithTimeZone: string;
       bookingUrl: string;
-      screenName: string;
-      formattedPrice?: string;
+      formattedPrice?: string | null;
       isPriceVisible?: boolean;
-      isSoldOut?: boolean;
       isBookingAvailable?: boolean;
+      isSoldOut?: boolean;
+      screenName: string;
       endTime?: string;
       attributes: Attribute[];
     }[];
@@ -308,6 +309,14 @@ export const parseCinemaxxVueFilms = (
                 session.screenName,
                 ...session.attributes.map((attribute) => attribute.name),
                 ...film.filmAttributes.map((attribute) => attribute.name),
+                ...(session.isSoldOut === true
+                  ? ["Ausverkauft"]
+                  : ticketLabels(session.isBookingAvailable)),
+                ...(session.isPriceVisible === true &&
+                typeof session.formattedPrice === "string" &&
+                /^\d{1,3},\d{2}\s*€$/.test(session.formattedPrice.trim())
+                  ? [`Ticketpreis: ${session.formattedPrice.trim()}`]
+                  : []),
               ]
                 .map((value) => value.trim())
                 .filter(Boolean),

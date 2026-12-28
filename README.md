@@ -38,6 +38,42 @@ Start the Expo client separately:
 bun --filter @waslaeuftin/expo dev
 ```
 
+## Optional Trackerr watchlist sync
+
+Leave `TRACKERR_ORIGIN` empty for browser-only saves. Deploy Trackerr's
+`/connect/waslaeuftin` consent page and `/api/waslaeuftin` routes first.
+Set `WASLAEUFTIN_ORIGIN` on Trackerr to the canonical web origin and
+`TRACKERR_ORIGIN` here to Trackerr's HTTPS origin, without trailing slashes.
+For local testing use separate loopback hosts, for example `http://localhost:3000`
+and `http://127.0.0.1:3001`. Cookies are shared across ports on the same host.
+Keep callback query strings out of access logs and bypass caches for `/api/trackerr/*`.
+
+Connect from `/merkliste`. The browser merges both lists on first approval,
+then sends explicit changes and refreshes while the site is visible. Missing
+browser data never requests remote deletions. Only movie TMDB IDs are shared
+for edits. Films without IDs stay local. Disconnect revokes this browser's
+grant without clearing either list. No shared database or admin login is needed.
+
+## Optional browser push for saved searches
+
+Set `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` and `WEB_PUSH_SUBJECT` (a
+`mailto:` address or `https:` URL) to enable it. Generate the key pair once with
+`bunx web-push generate-vapid-keys` from `apps/nextjs`. Replacing the keys
+invalidates every existing subscription. Without all three, or with
+`BACKGROUND_JOBS_ENABLED=false`, `/api/kino-abo` returns no public key and
+rejects new subscriptions; browsers can still delete theirs.
+
+Apply `20261228200000_kino_abos` before deploying. A job in the web server checks
+every ten minutes from 08:00 to 21:50: instant searches each time, daily searches once from 08:00 and
+weekly programmes on Mondays from 08:00 (Europe/Berlin). It needs outbound HTTPS
+to `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com`
+and `*.notify.windows.com`; other endpoints are refused.
+
+The database keeps the push endpoint, its keys, the filters and the showing IDs
+already reported. Rows are deleted when the browser unsubscribes, saves no active
+search, the push service reports the endpoint gone, or the browser has not saved
+its searches for 180 days. Sends with an unknown outcome are not retried.
+
 ## CinemaxX / Vue
 
 CinemaxX uses its direct guest API, including HOLI Hamburg. The `CinemaxxVue`

@@ -24,7 +24,7 @@ export const Constants = {
     },
   },
   ["whats-showing-in-date"]: {
-    movie: (name: string, date: string) => `Wo läuft ${name} ${date}?`,
+    movie: (name: string) => `Wo läuft ${name}?`,
     cinema: (cinema: string, date: string) => `Was läuft ${date} im ${cinema}?`,
     city: (city: string, date: string) => `Was läuft ${date} in ${city}?`,
     home: (date: string) => `Was läuft ${date} in deiner Nähe?`,

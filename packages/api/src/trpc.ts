@@ -17,7 +17,11 @@ export const getClientIp = (headers: Headers): string | undefined => {
   return undefined;
 };
 
-export const createTRPCContext = (opts: { headers: Headers; ip?: string }) => ({
+export const createTRPCContext = (opts: {
+  headers: Headers;
+  ip?: string;
+  cinemaSessionHash?: string;
+}) => ({
   db,
   ...opts,
 });

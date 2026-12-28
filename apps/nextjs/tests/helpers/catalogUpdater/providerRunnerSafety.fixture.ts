@@ -557,6 +557,9 @@ mock.module(
 mock.module("@waslaeuftin/helpers/notifications/expoPushSender", () => ({
   createExpoPushSender: () => ({}),
 }));
+mock.module("@waslaeuftin/helpers/notifications/webPushSender", () => ({
+  createWebPushSender: () => null,
+}));
 const beforeRegistration = rawCalls.length;
 const { registerNodeJobs } = await import("@waslaeuftin/instrumentation-node");
 await registerNodeJobs();

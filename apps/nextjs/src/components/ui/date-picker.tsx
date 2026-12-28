@@ -66,7 +66,8 @@ export function DatePicker({
           variant={"outline"}
           className={cn(
             "border-border/80 bg-background h-10 w-full justify-start rounded-lg text-left font-medium shadow-sm sm:w-[220px]",
-            compact && "w-auto shrink-0 gap-1.5 px-2.5 text-xs sm:w-auto",
+            compact &&
+              "w-auto shrink-0 gap-1.5 px-2.5 text-xs sm:w-auto sm:text-sm",
             !value && "text-muted-foreground",
           )}
           aria-label={`Datum wählen: ${compact && quickLabel ? quickLabel : formattedDate}`}

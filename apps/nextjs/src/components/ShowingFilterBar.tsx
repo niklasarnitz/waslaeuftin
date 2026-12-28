@@ -1,130 +1,346 @@
 "use client";
 
-import React from "react";
-import { ArrowUpDown, Clock, Filter } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { useId, useState } from "react";
+import {
+  ArrowDownAZ,
+  ArrowDownWideNarrow,
+  ChevronDown,
+  Clock3,
+  EyeOff,
+  Film,
+  Star,
+} from "lucide-react";
 
-import type { ShowingFilterOptions as WebShowingFilterOptions } from "@waslaeuftin/core";
-import type { SortByOption } from "@waslaeuftin/hooks/useSortPreference";
-import { TAG_OPTIONS, TIME_OPTIONS } from "@waslaeuftin/core";
+import type { CinemaChoice } from "@waslaeuftin/hooks/useCinemaPreferences";
+import type { Programme } from "@waslaeuftin/hooks/useProgramme";
+import { CinemaFilterBar } from "@waslaeuftin/components/movie-listing/CinemaFilterBar";
+import { ScreeningFilters } from "@waslaeuftin/components/movie-listing/ScreeningFilters";
+import { SaveSearch } from "@waslaeuftin/components/SaveSearch";
+import { UrlDatePicker } from "@waslaeuftin/components/UrlDatePicker";
+import { TIME_OPTIONS } from "@waslaeuftin/core";
+import { FORMATS } from "@waslaeuftin/helpers/programmePreferences";
 
-export type { WebShowingFilterOptions };
+const VIEWS = [
+  { id: "films", label: "Filme", icon: Film },
+  { id: "times", label: "Uhrzeit", icon: Clock3 },
+] as const;
+
+const controlClass =
+  "border-border bg-background focus-visible:ring-ring h-10 min-w-0 rounded-lg border px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none sm:text-sm";
+
+const versions = [
+  ["any", "Keine Präferenz"],
+  ["de", "Deutsch"],
+  ["en", "Englisch"],
+  ["ov", "Originalversion (OV)"],
+  ["omu", "Original mit Untertiteln (OmU)"],
+] as const;
+
+/** Toggles for the listed cinemas. Chosen cinemas are always shown, even when
+ * they are not part of the current listing.
+ */
+export function CinemaChoices({
+  legend,
+  icon: Icon,
+  cinemas,
+  chosen,
+  onToggle,
+}: {
+  legend: string;
+  icon: LucideIcon;
+  cinemas: CinemaChoice[];
+  chosen: CinemaChoice[];
+  onToggle: (cinema: CinemaChoice) => void;
+}) {
+  const [allCinemas, setAllCinemas] = useState(false);
+  const isChosen = (id: number) => chosen.some((cinema) => cinema.id === id);
+
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-semibold">{legend}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {[
+          ...cinemas.filter(
+            (cinema, index) => allCinemas || index < 5 || isChosen(cinema.id),
+          ),
+          ...chosen.filter(({ id }) => !cinemas.some((c) => c.id === id)),
+        ].map((cinema) => {
+          const pressed = isChosen(cinema.id);
+          return (
+            <button
+              key={cinema.id}
+              type="button"
+              aria-pressed={pressed}
+              onClick={() => onToggle(cinema)}
+              className={`focus-visible:ring-ring inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-left text-xs font-medium focus-visible:ring-2 ${pressed ? "border-primary/40 bg-primary/10 text-primary" : "border-border hover:bg-muted"}`}
+            >
+              <Icon
+                aria-hidden="true"
+                className={`size-3.5 shrink-0 ${pressed && Icon === Star ? "fill-current" : ""}`}
+              />
+              {cinema.name}
+            </button>
+          );
+        })}
+        {cinemas.length > 5 && (
+          <button
+            type="button"
+            aria-expanded={allCinemas}
+            onClick={() => setAllCinemas(!allCinemas)}
+            className="text-primary min-h-9 px-2 text-xs font-medium hover:underline"
+          >
+            {allCinemas
+              ? "Weniger anzeigen"
+              : `Alle ${cinemas.length} Kinos anzeigen`}
+          </button>
+        )}
+      </div>
+    </fieldset>
+  );
+}
 
 interface ShowingFilterBarProps {
-  filters: WebShowingFilterOptions;
-  onChangeFilters: (filters: WebShowingFilterOptions) => void;
-  sortBy?: SortByOption;
-  onChangeSortBy?: (sortBy: SortByOption) => void;
+  programme: Programme;
+  /** Area controls, shown first in the filter panel. */
+  children?: ReactNode;
 }
 
 export function ShowingFilterBar({
-  filters,
-  onChangeFilters,
-  sortBy,
-  onChangeSortBy,
+  programme,
+  children,
 }: ShowingFilterBarProps) {
-  const toggleTag = (tagId: string) => {
-    const exists = filters.selectedTags.includes(tagId);
-    const newTags = exists
-      ? filters.selectedTags.filter((t) => t !== tagId)
-      : [...filters.selectedTags, tagId];
-    onChangeFilters({ ...filters, selectedTags: newTags });
-  };
-
-  const selectTime = (timeId: WebShowingFilterOptions["timeWindow"]) => {
-    onChangeFilters({ ...filters, timeWindow: timeId });
-  };
-
-  const activeCount =
-    filters.selectedTags.length + (filters.timeWindow !== "all" ? 1 : 0);
-
-  const resetFilters = () => {
-    onChangeFilters({ selectedTags: [], timeWindow: "all" });
-  };
+  const panelId = useId();
+  const preferencesId = useId();
+  const [panel, setPanel] = useState<"filters" | "preferences" | null>(null);
+  const expanded = panel === "filters";
+  const { filters, selectedIds, sortBy, view, preferences, pins, exclusions } =
+    programme;
+  const hiddenCount =
+    programme.cinemas.length - programme.visibleCinemas.length;
+  const panelFilterCount = selectedIds.length + filters.selectedTags.length;
+  const hasPreferences =
+    pins.length > 0 ||
+    exclusions.length > 0 ||
+    preferences.language !== "any" ||
+    preferences.format !== "any";
+  const SortIcon = sortBy === "name" ? ArrowDownAZ : ArrowDownWideNarrow;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 py-2">
-      <div className="text-muted-foreground mr-1 flex items-center gap-1.5 text-xs font-semibold">
-        <Filter className="h-3.5 w-3.5" />
-        <span>Filter:</span>
-      </div>
-
-      {/* Active count & Reset */}
-      {activeCount > 0 && (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <UrlDatePicker compact />
+        <div
+          role="group"
+          aria-label="Ansicht"
+          className="border-border bg-muted/60 flex h-10 gap-0.5 rounded-lg border p-0.5"
+        >
+          {VIEWS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              onClick={() => programme.setView(id)}
+              className={`focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold focus-visible:ring-2 focus-visible:outline-none sm:text-sm ${
+                view === id
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-background hover:text-foreground"
+              }`}
+            >
+              <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+        <select
+          aria-label="Vorstellungsbeginn"
+          value={filters.timeWindow}
+          onChange={(event) =>
+            programme.selectTime(
+              event.target.value as typeof filters.timeWindow,
+            )
+          }
+          className={`${controlClass} ${filters.timeWindow !== "all" ? "border-primary text-primary" : ""}`}
+        >
+          {TIME_OPTIONS.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
-          onClick={resetFilters}
-          className="bg-primary/20 text-primary border-primary/30 hover:bg-primary/30 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition-colors"
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          onClick={() => setPanel(expanded ? null : "filters")}
+          className={`${controlClass} inline-flex items-center gap-1.5`}
         >
-          <span>✕ Zurücksetzen ({activeCount})</span>
+          Filter
+          {panelFilterCount > 0 && (
+            <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
+              {panelFilterCount}
+              <span className="sr-only"> aktiv</span>
+            </span>
+          )}
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+          />
         </button>
-      )}
-
-      {/* Format Tags */}
-      {TAG_OPTIONS.map((opt) => {
-        const isSelected = filters.selectedTags.includes(opt.id);
-        return (
-          <button
-            key={`web-filter-tag-${opt.id}`}
-            type="button"
-            aria-pressed={isSelected}
-            onClick={() => toggleTag(opt.id)}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
-              isSelected
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                : "bg-muted/60 text-foreground border-border/60 hover:bg-muted"
-            }`}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-
-      <div className="bg-border/60 mx-1 hidden h-4 w-[1px] sm:block" />
-
-      {/* Time Windows */}
-      {TIME_OPTIONS.filter((t) => t.id !== "all").map((timeOpt) => {
-        const isSelected = filters.timeWindow === timeOpt.id;
-        return (
-          <button
-            key={`web-filter-time-${timeOpt.id}`}
-            type="button"
-            aria-pressed={isSelected}
-            onClick={() => selectTime(isSelected ? "all" : timeOpt.id)}
-            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
-              isSelected
-                ? "border-amber-600 bg-amber-600 text-white shadow-sm dark:border-amber-500 dark:bg-amber-500 dark:text-amber-950"
-                : "bg-muted/60 text-foreground border-border/60 hover:bg-muted"
-            }`}
-          >
-            <Clock className="h-3 w-3" />
-            <span>{timeOpt.label}</span>
-          </button>
-        );
-      })}
-
-      {/* Sort Options */}
-      {sortBy && onChangeSortBy && (
-        <>
-          <div className="bg-border/60 mx-1 hidden h-4 w-[1px] sm:block" />
-          <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold sm:ml-auto">
-            <ArrowUpDown className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Sortierung:</span>
+        <button
+          type="button"
+          aria-expanded={panel === "preferences"}
+          aria-controls={preferencesId}
+          onClick={() =>
+            setPanel(panel === "preferences" ? null : "preferences")
+          }
+          className={`${controlClass} inline-flex items-center gap-1.5 ${hasPreferences ? "border-primary/50 text-primary" : ""}`}
+        >
+          <Star
+            aria-hidden="true"
+            className={`size-4 ${hasPreferences ? "fill-current" : ""}`}
+          />
+          Vorlieben
+        </button>
+        {/* The timeline is always sorted by time. */}
+        {view === "films" && (
+          <div className="relative ml-auto">
+            <SortIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute top-3 left-3 size-4 sm:hidden"
+            />
             <select
               aria-label="Filme sortieren"
               value={sortBy}
               onChange={(event) =>
-                onChangeSortBy(
+                programme.setSortBy(
                   event.target.value === "name" ? "name" : "popularity",
                 )
               }
-              className="bg-background border-border focus-visible:ring-ring min-h-9 rounded-lg border px-2 text-xs focus-visible:ring-2 focus-visible:outline-none"
+              className={`${controlClass} sm:text-foreground [&>option]:text-foreground w-10 appearance-none text-transparent sm:w-auto sm:appearance-auto`}
             >
               <option value="popularity">Beliebtheit</option>
               <option value="name">Name A–Z</option>
             </select>
           </div>
-        </>
+        )}
+      </div>
+
+      {hiddenCount > 0 && (
+        <p className="text-muted-foreground mt-2 text-xs">
+          {hiddenCount === programme.cinemas.length
+            ? "Alle Kinos dieser Auswahl sind ausgeblendet."
+            : `${hiddenCount} ${hiddenCount === 1 ? "Kino" : "Kinos"} ausgeblendet.`}{" "}
+          <button
+            type="button"
+            aria-expanded={panel === "preferences"}
+            aria-controls={preferencesId}
+            onClick={() => setPanel("preferences")}
+            className="text-primary focus-visible:ring-ring min-h-8 rounded-md font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          >
+            Ausgeblendete Kinos verwalten
+          </button>
+        </p>
       )}
+
+      <div
+        id={preferencesId}
+        hidden={panel !== "preferences"}
+        className="border-border bg-background/80 mt-2 space-y-3 rounded-xl border p-3 sm:p-4"
+      >
+        {panel === "preferences" && (
+          <>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              Bevorzugte Kinos, Fassungen und Formate erscheinen in der
+              Filmansicht zuerst. Ausgeblendete Kinos fehlen in den Listen, bis
+              du sie hier wieder einblendest; ihre eigene Seite bleibt
+              erreichbar. Lokal und auf Wunsch im Konto gespeichert.
+            </p>
+            <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+              Bevorzugte Fassung
+              <select
+                value={preferences.language}
+                className={`${controlClass} max-w-full`}
+                onChange={(event) => {
+                  const version = versions.find(
+                    ([key]) => key === event.target.value,
+                  );
+                  if (version) programme.setLanguage(version[0]);
+                }}
+              >
+                {versions.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+              Bevorzugtes Format
+              <select
+                className={`${controlClass} max-w-full`}
+                value={preferences.format ?? "any"}
+                onChange={(event) => {
+                  const format = FORMATS.find(
+                    (tag) => tag === event.target.value,
+                  );
+                  if (format) programme.setFormat(format);
+                }}
+              >
+                {FORMATS.map((format) => (
+                  <option key={format} value={format}>
+                    {format === "any" ? "Keine Präferenz" : format}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <CinemaChoices
+              legend="Kinos anheften"
+              icon={Star}
+              cinemas={programme.cinemas}
+              chosen={pins}
+              onToggle={programme.togglePin}
+            />
+            <CinemaChoices
+              legend="Kinos ausblenden"
+              icon={EyeOff}
+              cinemas={programme.cinemas}
+              chosen={exclusions}
+              onToggle={programme.toggleExclusion}
+            />
+          </>
+        )}
+      </div>
+      <div
+        id={panelId}
+        hidden={!expanded}
+        className="border-border bg-background/60 mt-2 space-y-3 rounded-xl border p-3 sm:p-4"
+      >
+        {children}
+        {programme.visibleCinemas.length > 1 && (
+          <CinemaFilterBar
+            options={programme.visibleCinemas}
+            selectedIds={selectedIds}
+            onToggle={programme.toggleCinema}
+            onClear={programme.clearSelection}
+          />
+        )}
+        <ScreeningFilters
+          selected={filters.selectedTags}
+          toggle={programme.toggleTag}
+        />
+        {programme.hasFilters && (
+          <button
+            type="button"
+            onClick={programme.reset}
+            className="text-primary focus-visible:ring-ring min-h-8 rounded-md text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          >
+            Alle Filter zurücksetzen
+          </button>
+        )}
+        {expanded && <SaveSearch programme={programme} />}
+      </div>
     </div>
   );
 }

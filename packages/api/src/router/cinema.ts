@@ -1,6 +1,7 @@
 import type { z } from "zod";
 
 import type { db as prismaDb } from "@waslaeuftin/db";
+import { discoveryProgramme } from "@waslaeuftin/api/internal/discovery";
 import {
   groupProgramme,
   publicShowingSelect,
@@ -23,6 +24,7 @@ import { Prisma } from "@waslaeuftin/db";
 import {
   CinemaBySlugInputSchema,
   FavoriteMoviesInputSchema,
+  LocationInputSchema,
   NearbyCinemasForMovieInputSchema,
   NearbyCinemasInputSchema,
 } from "@waslaeuftin/validators";
@@ -31,7 +33,7 @@ type NearbyCinemasInput = z.infer<typeof NearbyCinemasInputSchema>;
 type DbClient = typeof prismaDb;
 
 // Rank nearby cinemas in SQL, with a bounding-box prefilter and city fallback.
-const getNearbyCinemaDistances = async (
+export const getNearbyCinemaDistances = async (
   input: Pick<NearbyCinemasInput, "latitude" | "longitude" | "maxDistanceKm">,
   db: DbClient,
 ) => {
@@ -231,6 +233,18 @@ const getNearbyMovieByTmdbId = async (
 };
 
 export const cinemaRouter = createTRPCRouter({
+  getDiscovery: publicProcedure
+    .input(
+      LocationInputSchema.extend({
+        maxDistanceKm: LocationInputSchema.shape.maxDistanceKm
+          .unwrap()
+          .max(100),
+      }),
+    )
+    .query(async ({ input, ctx }) => {
+      const { cinemaIds } = await getNearbyCinemaDistances(input, ctx.db);
+      return discoveryProgramme(ctx.db, cinemaIds);
+    }),
   getCinemaBySlug: publicProcedure
     .input(CinemaBySlugInputSchema)
     .query(async ({ input, ctx }) => {

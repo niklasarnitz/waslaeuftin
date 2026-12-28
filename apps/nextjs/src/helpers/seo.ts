@@ -20,6 +20,17 @@ export const listingPath = (
 ) =>
   `/${kind}/${encodeURIComponent(slug)}${kind === "cinema" && id ? `/${id}` : ""}${date ? `?date=${encodeURIComponent(date)}` : ""}`;
 
+export function movieWeekPath(
+  movieId: number,
+  cities: string[],
+  date?: string | null,
+) {
+  const query = new URLSearchParams();
+  if (date) query.set("date", date);
+  for (const city of new Set(cities)) query.append("city", city);
+  return `/movie/${movieId}${query.size ? `?${query}` : ""}`;
+}
+
 export function listingId(value: unknown) {
   if (typeof value !== "string" || !/^[1-9]\d{0,9}$/.test(value))
     return undefined;
@@ -29,7 +40,12 @@ export function listingId(value: unknown) {
 export function listingMetadata(
   path: string,
   hasUpcomingShowings: boolean,
-  query: { date?: string; searchQuery?: string; movieId?: string },
+  query: {
+    date?: string;
+    searchQuery?: string;
+    movieId?: string;
+    city?: string | string[];
+  },
 ): Metadata {
   return {
     alternates: { canonical: path },
@@ -38,7 +54,8 @@ export function listingMetadata(
         hasUpcomingShowings &&
         !query.date &&
         !query.searchQuery &&
-        !query.movieId,
+        !query.movieId &&
+        !query.city,
       follow: true,
     },
   };

@@ -4,20 +4,33 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { providerFilmDetails } from "@waslaeuftin/api/internal/publicProgramme";
-import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
+import {
+  getScheduleDayRange,
+  withScheduleTimeZone,
+} from "@waslaeuftin/api/internal/scheduleDay";
+import { MovieWeek } from "@waslaeuftin/components/movie-listing/MovieWeek";
 import { MovieCover } from "@waslaeuftin/components/MovieCover";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
+import { WatchlistButton } from "@waslaeuftin/components/WatchlistButton";
+import {
+  createScheduleDate,
+  parseScheduleDate,
+  SCHEDULE_TIME_ZONE,
+  scheduleDateKey,
+} from "@waslaeuftin/core/date";
+import { normalizeMovieTitle } from "@waslaeuftin/core/titleNormalization";
 import { db } from "@waslaeuftin/db/client";
 import {
   listingId,
   listingMetadata,
   listingPath,
   movieLabel,
+  movieWeekPath,
 } from "@waslaeuftin/helpers/seo";
 
 type MoviePageProps = {
   params: Promise<{ movieId: string }>;
-  searchParams: Promise<{ date?: string }>;
+  searchParams: Promise<{ date?: string; city?: string | string[] }>;
 };
 
 const getMovie = cache(async (movieId: number) => {
@@ -26,6 +39,7 @@ const getMovie = cache(async (movieId: number) => {
     select: {
       name: true,
       coverUrl: true,
+      tmdbMovieId: true,
       tmdbMetadata: {
         select: {
           releaseDate: true,
@@ -73,24 +87,36 @@ export default async function MovieCities({
 }: MoviePageProps) {
   const movieId = listingId((await params).movieId);
   if (!movieId) notFound();
-  const { date } = await searchParams;
+  const query = await searchParams;
+  const now = new Date();
+  const start = parseScheduleDate(query.date) ?? now;
+  const date = scheduleDateKey(start);
+  const range = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeZone: SCHEDULE_TIME_ZONE,
+  }).formatRange(start, createScheduleDate(6, start));
+  const days = Array.from({ length: 7 }, (_, i) =>
+    scheduleDateKey(createScheduleDate(i, start)),
+  );
+  const where = {
+    movieId,
+    isListed: true,
+    dateTime: {
+      gt: now,
+      gte: getScheduleDayRange(start, SCHEDULE_TIME_ZONE).gte,
+      lt: getScheduleDayRange(createScheduleDate(7, start), SCHEDULE_TIME_ZONE)
+        .gte,
+    },
+  };
+  const requested = [query.city ?? []].flat();
   const [movie, cities] = await Promise.all([
     getMovie(movieId),
     db.city.findMany({
       where: {
-        cinemas: {
-          some: {
-            showings: {
-              some: {
-                movieId,
-                dateTime: { gt: new Date() },
-                ...getScheduleDayShowingFilter(
-                  date ? new Date(date) : undefined,
-                ),
-              },
-            },
-          },
-        },
+        OR: [
+          { slug: { in: requested } },
+          { cinemas: { some: { showings: { some: where } } } },
+        ],
       },
       select: { id: true, name: true, slug: true },
       orderBy: { name: "asc" },
@@ -103,8 +129,39 @@ export default async function MovieCities({
       : undefined;
   const details = movie.tmdbMetadata ?? fallback;
   const poster = movie.coverUrl ?? fallback?.posterUrl;
-  const query = new URLSearchParams({ movieId: String(movieId) });
-  if (date) query.set("date", date);
+  const selected = cities.filter(
+    (city) =>
+      requested.includes(city.slug) ||
+      (!requested.length && cities.length === 1),
+  );
+  const slugs = selected.map((city) => city.slug);
+  const cinemas = selected.length
+    ? await db.cinema.findMany({
+        where: {
+          cityId: { in: selected.map((city) => city.id) },
+          showings: { some: where },
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          country: true,
+          city: { select: { name: true, slug: true } },
+          showings: {
+            where,
+            orderBy: { dateTime: "asc" },
+            select: {
+              id: true,
+              dateTime: true,
+              bookingUrl: true,
+              rawMovieName: true,
+              showingAdditionalData: true,
+            },
+          },
+        },
+        orderBy: { name: "asc" },
+      })
+    : [];
   return (
     <SiteWrapper
       place={{
@@ -113,7 +170,7 @@ export default async function MovieCities({
       }}
       date={date}
     >
-      <main className="mx-auto max-w-2xl space-y-5 p-5">
+      <main className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
         {(poster ||
           details?.overview ||
           details?.genres ||
@@ -155,24 +212,114 @@ export default async function MovieCities({
             </div>
           </section>
         )}
-        {cities.length ? (
-          <>
-            <p>Wähle eine Stadt für die Spielzeiten.</p>
-            <ul>
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="text-lg font-bold">
+            7 Tage im Vergleich{" "}
+            <span className="text-muted-foreground block text-sm font-normal">
+              {range}
+            </span>
+          </h2>
+          <WatchlistButton
+            movie={{
+              movieId,
+              name: movieLabel(movie),
+              tmdbId: movie.tmdbMovieId,
+              coverUrl: movie.coverUrl,
+            }}
+          />
+        </div>
+        {cities.length === 0 ? (
+          <p>
+            Für diese Woche sind keine Vorstellungen gelistet. Wähle ein anderes
+            Datum.
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {selected.map((city) =>
+              cities.length === 1 ? (
+                <strong key={city.id}>{city.name}</strong>
+              ) : (
+                <Link
+                  key={city.id}
+                  prefetch={false}
+                  className="bg-primary text-primary-foreground rounded-full px-3 py-2 font-semibold"
+                  aria-label={`${city.name} entfernen`}
+                  href={movieWeekPath(
+                    movieId,
+                    slugs.filter((s) => s !== city.slug),
+                    date,
+                  )}
+                >
+                  {city.name} ×
+                </Link>
+              ),
+            )}
+            {cities.length > selected.length && (
+              <form className="flex min-w-0 items-center gap-2" method="get">
+                <input type="hidden" name="date" value={date} />
+                {slugs.map((slug) => (
+                  <input key={slug} type="hidden" name="city" value={slug} />
+                ))}
+                <select
+                  required
+                  name="city"
+                  aria-label="Stadt wählen"
+                  defaultValue=""
+                  className="bg-background min-w-0 rounded-lg border p-2"
+                >
+                  <option value="" disabled>
+                    Stadt wählen
+                  </option>
+                  {cities
+                    .filter((c) => !slugs.includes(c.slug))
+                    .map((c) => (
+                      <option key={c.id} value={c.slug}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+                <button className="hover:bg-muted rounded-lg border p-2 font-medium">
+                  {selected.length ? "Hinzufügen" : "Anzeigen"}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+        {selected.length > 0 && (
+          <MovieWeek
+            movieName={movieLabel(movie)}
+            days={days}
+            runtime={details?.runtime}
+            entries={cinemas.map(({ country, showings, ...cinema }) => ({
+              cinema,
+              showings: withScheduleTimeZone(showings, country).map(
+                ({ rawMovieName, ...slot }) => ({
+                  ...slot,
+                  tags: normalizeMovieTitle(rawMovieName).tags,
+                }),
+              ),
+            }))}
+          />
+        )}
+        {cities.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-semibold">
+              Tagesprogramm nach Stadt
+            </summary>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-3">
               {cities.map((city) => (
                 <li key={city.id}>
                   <Link
-                    className="hover:bg-accent block rounded-lg border p-3 font-medium"
-                    href={`${listingPath("city", city.slug)}?${query.toString()}`}
+                    prefetch={false}
+                    className="text-primary hover:underline"
+                    href={`${listingPath("city", city.slug, date)}&movieId=${movieId}`}
                   >
                     {city.name}
                   </Link>
                 </li>
               ))}
             </ul>
-          </>
-        ) : (
-          <p>Keine Vorstellungen an diesem Tag. Wähle ein anderes Datum.</p>
+          </details>
         )}
       </main>
     </SiteWrapper>

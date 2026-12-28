@@ -1,4 +1,5 @@
 export * from "./showingTags/categorizeShowingTags";
+export * from "./showingTags/tickets";
 export * from "./titleNormalization/normalizeMovieTitle";
 export * from "./titleNormalization/filmProgrammes";
 export * from "./titleNormalization/prepareMovieTitle";

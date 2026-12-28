@@ -1,10 +1,12 @@
 import { type Metadata } from "next";
 
 import { CommandSearch } from "@waslaeuftin/components/CommandSearch";
+import { HomepageProgramme } from "@waslaeuftin/components/HomepageProgramme";
 import { NearbyCinemasSection } from "@waslaeuftin/components/NearbyCinemasSection";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
 import { JsonLd } from "@waslaeuftin/components/StructuredData/JsonLd";
 import { Constants } from "@waslaeuftin/globals/Constants";
+import { homepageProgramme } from "@waslaeuftin/helpers/homepageProgramme";
 import { listingMetadata } from "@waslaeuftin/helpers/seo";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +58,13 @@ export default async function Home({
               initialQuery={decodedParams.searchQuery.slice(0, 200)}
             />
           ) : (
-            <NearbyCinemasSection date={decodedParams.date} />
+            <>
+              <NearbyCinemasSection date={decodedParams.date} />
+              <HomepageProgramme
+                cities={await homepageProgramme(decodedParams.date)}
+                date={decodedParams.date}
+              />
+            </>
           )}
         </section>
       </main>

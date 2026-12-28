@@ -93,9 +93,9 @@ export default async function CinemaPage({
       listingPath("cinema", cinema.slug, decodedParams.date, cinema.id),
     );
 
-  const [nextShowing, alternatives] = await Promise.all([
+  const [nextShowing, { directory, nearby }] = await Promise.all([
     nextCinemaShowing(cinema.id),
-    cinemaAlternatives(cinema.cityId, cinema.id),
+    cinemaAlternatives(cinema, decodedParams.date),
   ]);
   const source = ticketSource(
     cinema.movies
@@ -146,6 +146,7 @@ export default async function CinemaPage({
             date={decodedParams.date}
           />
           <CinemaMovies
+            nearby={nearby}
             cinema={compactCinemaProgramme(cinema)}
             date={decodedParams.date}
           />
@@ -185,13 +186,13 @@ export default async function CinemaPage({
                   </>
                 )}
               </p>
-              {alternatives.length > 0 && (
+              {directory.length > 0 && (
                 <nav
                   aria-label="Weitere Kinos in dieser Stadt"
                   className="text-muted-foreground flex flex-wrap gap-3 text-xs"
                 >
                   <span>Weitere Kinos in {cinema.city.name}:</span>
-                  {alternatives.map((other) => (
+                  {directory.map((other) => (
                     <Link
                       key={other.id}
                       href={listingPath(

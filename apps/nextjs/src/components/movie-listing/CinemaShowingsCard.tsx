@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { MapPin, Star } from "lucide-react";
 
 import type { ListingCinemaEntry } from "@waslaeuftin/core";
+import type { ProgrammePreferences } from "@waslaeuftin/helpers/programmePreferences";
 import { ShowingTimePill } from "@waslaeuftin/components/movie-listing/ShowingTimePill";
 import { formatDistance } from "@waslaeuftin/core";
 import { listingPath } from "@waslaeuftin/helpers/seo";
@@ -10,17 +11,35 @@ type CinemaShowingsCardProps = {
   cinemaEntry: ListingCinemaEntry;
   movieName: string;
   date?: string | null;
+  preferences?: ProgrammePreferences;
+  runtime?: number | null;
 };
+
+export const PinnedCinemaStar = () => (
+  <span title="Bevorzugtes Kino" className="inline-flex align-[-0.125em]">
+    <Star
+      aria-hidden="true"
+      className="fill-primary text-primary h-3 w-3 sm:h-3.5 sm:w-3.5"
+    />
+    <span className="sr-only">Bevorzugtes Kino: </span>
+  </span>
+);
 
 export const CinemaShowingsCard = ({
   cinemaEntry,
   movieName,
   date,
+  preferences,
+  runtime,
 }: CinemaShowingsCardProps) => {
   return (
-    <div className="border-border/70 bg-background/70 rounded-lg border p-2.5 sm:rounded-xl sm:p-3">
+    <div className="min-w-0">
       <div className="text-muted-foreground mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs sm:text-sm">
-        <MapPin className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+        {preferences?.pinnedIds.includes(cinemaEntry.cinema.id) ? (
+          <PinnedCinemaStar />
+        ) : (
+          <MapPin className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+        )}
         <Link
           href={listingPath(
             "cinema",
@@ -58,6 +77,8 @@ export const CinemaShowingsCard = ({
             showing={showing}
             movieName={movieName}
             cinemaName={cinemaEntry.cinema.name}
+            preferences={preferences}
+            runtime={runtime}
           />
         ))}
       </div>

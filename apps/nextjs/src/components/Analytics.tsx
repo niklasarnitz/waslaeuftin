@@ -15,8 +15,17 @@ export const Analytics = async () => {
     return (
       <>
         <WebVitals />
+        {/* Poll paths grant access. They can also appear in the referrer after navigation. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.filterAnalytics = (_, payload) =>
+          !JSON.stringify(payload).includes('/kinoabend/') && payload;`,
+          }}
+        />
         <script
           defer
+          data-before-send="filterAnalytics"
+          data-exclude-hash="true"
           src={`${env.UMAMI_URL}/script.js`}
           data-website-id={env.UMAMI_WEBSITE_ID}
         ></script>

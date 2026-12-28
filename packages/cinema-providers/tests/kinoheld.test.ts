@@ -91,6 +91,8 @@ test("kinoheld retains actor credits, fallbacks and session languages without in
         "Sprache: English",
         "Untertitel: German",
         "Saal 1",
+        "Online nicht buchbar",
+        "Reservierbar",
       ]);
     },
   );
@@ -334,6 +336,8 @@ test("identity evidence: kinoheld retains production metadata and same-title fil
                       {
                         urlSlug: `show-${id}`,
                         beginning: "2026-11-05T18:00:00Z",
+                        isBookable: id === "96025",
+                        isReservable: true,
                         flags: [],
                         auditorium: null,
                         deeplink: null,
@@ -400,6 +404,12 @@ test("identity evidence: kinoheld retains production metadata and same-title fil
       value.includes("FetchShowGroupsForCinema"),
     );
     expect(query).toContain("titleOriginal");
+    expect(query).toContain("isBookable");
+    expect(query).toContain("isReservable");
+    expect(catalog.showings.map((slot) => slot.showingAdditionalData)).toEqual([
+      ["Online buchbar", "Reservierbar"],
+      ["Online nicht buchbar", "Reservierbar"],
+    ]);
     expect(query).toContain("productionYear");
     expect(query).toContain("duration");
     expect(query).toContain("directors");
