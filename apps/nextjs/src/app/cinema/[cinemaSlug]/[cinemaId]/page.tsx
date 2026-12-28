@@ -1,8 +1,9 @@
 import { type Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
 import { CinemaMovies } from "@waslaeuftin/components/CinemaMovies";
+import { TicketLink } from "@waslaeuftin/components/movie-listing/TicketLink";
 import { ProgrammeBreadcrumbs } from "@waslaeuftin/components/ProgrammeBreadcrumbs";
 import { ProgrammeFreshness } from "@waslaeuftin/components/ProgrammeFreshness";
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
@@ -85,8 +86,12 @@ export default async function CinemaPage({
   if (!cinema) {
     notFound();
   }
-  if (cinemaSlug !== cinema.slug)
-    redirect(listingPath("cinema", cinema.slug, decodedParams.date, cinema.id));
+  // Next passes dynamic segments percent-encoded; comparing them undecoded would
+  // redirect every slug with an umlaut to itself.
+  if (decodeURIComponent(cinemaSlug) !== cinema.slug)
+    permanentRedirect(
+      listingPath("cinema", cinema.slug, decodedParams.date, cinema.id),
+    );
 
   const [nextShowing, alternatives] = await Promise.all([
     nextCinemaShowing(cinema.id),
@@ -168,14 +173,15 @@ export default async function CinemaPage({
                   <>
                     {" "}
                     ·{" "}
-                    <a
+                    <TicketLink
+                      placement="source"
                       href={source.url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="underline"
                     >
                       Ticketquelle: {source.name}
-                    </a>
+                    </TicketLink>
                   </>
                 )}
               </p>

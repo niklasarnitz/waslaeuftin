@@ -3,21 +3,13 @@
 import { useCallback } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 
+import { trackEvent } from "@waslaeuftin/helpers/analytics";
+
 export function WebVitals() {
   useReportWebVitals(
     useCallback((metric: { name: string; value: number; rating: string }) => {
-      const analytics = (
-        window as Window & {
-          umami?: {
-            track: (
-              event: string,
-              data: Record<string, string | number>,
-            ) => void;
-          };
-        }
-      ).umami;
       // Use the existing analytics integration; no new endpoint or identifiers.
-      analytics?.track("web-vital", {
+      trackEvent("web-vital", {
         metric: metric.name,
         value: Math.round(metric.value * 1000) / 1000,
         rating: metric.rating,

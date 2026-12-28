@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
 import { SiteWrapper } from "@waslaeuftin/components/SiteWrapper";
 import { db } from "@waslaeuftin/db/client";
@@ -15,7 +15,8 @@ export default async function LegacyCinema({
   params: Promise<{ cinemaSlug: string }>;
   searchParams: Promise<{ date?: string }>;
 }) {
-  const { cinemaSlug } = await params;
+  // Next passes dynamic segments percent-encoded, but slugs are stored decoded.
+  const cinemaSlug = decodeURIComponent((await params).cinemaSlug);
   const { date } = await searchParams;
   const cinemas = await db.cinema.findMany({
     where: { slug: cinemaSlug },
@@ -24,7 +25,7 @@ export default async function LegacyCinema({
   });
   if (!cinemas.length) notFound();
   if (cinemas.length === 1)
-    redirect(listingPath("cinema", cinemaSlug, date, cinemas[0]!.id));
+    permanentRedirect(listingPath("cinema", cinemaSlug, date, cinemas[0]!.id));
   return (
     <SiteWrapper date={date}>
       <main className="mx-auto max-w-xl space-y-4 p-6">

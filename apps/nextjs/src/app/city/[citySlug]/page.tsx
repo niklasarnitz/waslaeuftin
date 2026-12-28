@@ -28,6 +28,10 @@ import {
   movieLabel,
 } from "@waslaeuftin/helpers/seo";
 
+// Next passes dynamic segments percent-encoded, but slugs are stored decoded.
+const readCitySlug = async (params: MoviesInCityProps["params"]) =>
+  decodeURIComponent((await params).citySlug ?? "");
+
 type MoviesInCityProps = {
   params: Promise<{ citySlug?: string }>;
   searchParams: Promise<{
@@ -41,7 +45,7 @@ export async function generateMetadata({
   params,
   searchParams,
 }: MoviesInCityProps): Promise<Metadata> {
-  const { citySlug } = await params;
+  const citySlug = await readCitySlug(params);
   const query = await searchParams;
   const { date } = query;
 
@@ -78,7 +82,7 @@ export default async function MoviesInCity({
   params,
   searchParams,
 }: MoviesInCityProps) {
-  const { citySlug } = await params;
+  const citySlug = await readCitySlug(params);
   const decodedParams = await searchParams;
 
   if (!citySlug) {

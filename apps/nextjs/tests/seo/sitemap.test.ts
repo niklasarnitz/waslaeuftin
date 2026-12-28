@@ -55,8 +55,18 @@ const cinemas = mock(
       slug: schedule.cinema,
     })),
 );
+const movies = mock(
+  async (args: { where: { showings: { some: UpcomingFilter } } }) =>
+    selectSchedules(args.where.showings.some).map((schedule) => ({
+      id: schedules.indexOf(schedule) + 101,
+    })),
+);
 mock.module("@waslaeuftin/db/client", () => ({
-  db: { city: { findMany: cities }, cinema: { findMany: cinemas } },
+  db: {
+    city: { findMany: cities },
+    cinema: { findMany: cinemas },
+    movie: { findMany: movies },
+  },
 }));
 
 const { default: sitemap } = await import("@waslaeuftin/app/sitemap");
@@ -65,6 +75,7 @@ const { default: robots } = await import("@waslaeuftin/app/robots");
 afterEach(() => {
   cities.mockClear();
   cinemas.mockClear();
+  movies.mockClear();
 });
 
 describe("sitemap and crawler access", () => {
@@ -91,6 +102,15 @@ describe("sitemap and crawler access", () => {
     expect(entries.map((entry) => entry.url)).not.toContain(
       "https://waslaeuft.in/city/past-city",
     );
+    // Movie pages without a listed future showing are noindex.
+    expect(
+      entries
+        .map((entry) => entry.url)
+        .filter((url) => url.includes("/movie/")),
+    ).toEqual([
+      "https://waslaeuft.in/movie/101",
+      "https://waslaeuft.in/movie/102",
+    ]);
     expect(entries.every((entry) => entry.lastModified === undefined)).toBe(
       true,
     );

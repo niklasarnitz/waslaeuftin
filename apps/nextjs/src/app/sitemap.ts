@@ -10,7 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const upcomingShowings = {
     some: { isListed: true, dateTime: { gte: new Date() } },
   };
-  const [cities, cinemas] = await Promise.all([
+  const [cities, cinemas, movies] = await Promise.all([
     db.city.findMany({
       where: { cinemas: { some: { showings: upcomingShowings } } },
       select: { slug: true },
@@ -18,6 +18,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     db.cinema.findMany({
       where: { showings: upcomingShowings },
       select: { id: true, slug: true },
+    }),
+    db.movie.findMany({
+      where: { showings: upcomingShowings },
+      select: { id: true },
     }),
   ]);
 
@@ -32,6 +36,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     ...cinemas.map((cinema) => ({
       url: `${SITE_URL}${listingPath("cinema", cinema.slug, undefined, cinema.id)}`,
+      changeFrequency: "daily" as const,
+      priority: 0.8,
+    })),
+    ...movies.map((movie) => ({
+      url: `${SITE_URL}/movie/${movie.id}`,
       changeFrequency: "daily" as const,
       priority: 0.8,
     })),

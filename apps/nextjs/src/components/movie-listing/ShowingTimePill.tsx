@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { Clock3 } from "lucide-react";
 
 import type { ListingShowing } from "@waslaeuftin/core";
+import { TicketLink } from "@waslaeuftin/components/movie-listing/TicketLink";
 import { categorizeShowingTags, formatShowingTime } from "@waslaeuftin/core";
 
 type ShowingTimePillProps = {
@@ -46,14 +46,15 @@ export const ShowingTimePill = ({
   return (
     <div className="border-border/80 text-foreground inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold">
       {bookingUrl ? (
-        <Link
+        <TicketLink
+          placement="showing"
           href={bookingUrl}
           aria-label={ariaLabelText}
           title={ariaLabelText}
           className="hover:text-primary focus-visible:ring-ring inline-flex min-h-7 items-center gap-1.5 rounded-md focus-visible:ring-2 focus-visible:outline-none"
         >
           {time}
-        </Link>
+        </TicketLink>
       ) : (
         <span
           aria-label={ariaLabelText}
