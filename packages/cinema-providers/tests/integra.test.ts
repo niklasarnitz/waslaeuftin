@@ -127,6 +127,52 @@ test("Integra reads dated cards instead of homepage promos and keeps separate su
   expect(result.movies.map((m) => m.providerFilmId)).toEqual(["9148", "9149"]);
 });
 
+test("Holstebro uses the side-by-side layout, native host and inline room", async () => {
+  const result = await getIntegraMovies(
+    "Integra",
+    904,
+    "holstebro",
+    fixture((html) =>
+      html
+        .replace("timeonside", "sidebyside")
+        .replace("_date=all_dage", "")
+        .replace("filmtimes", "row")
+        .replace("<span>Hall</span>", "<span> Sal 2 </span>"),
+    ),
+  );
+  expect(result.showings[0]).toMatchObject({
+    bookingUrl:
+      "https://holstebro.bigbio.dk/order_movie_ticket/59629?source=web&lang=da",
+    showingAdditionalData: ["Sal 2"],
+  });
+});
+
+test("legacy Integra joins the date selector year and excludes non-film tickets", async () => {
+  const year = moment.tz("Europe/Copenhagen").year() + 1;
+  const html = `<div id="dateList"><a onclick="location.href='NextDaysProgramme.aspx?offset=0&amp;date=${year}0103'">3. januar</a></div>
+    <section class="programmeList"><header><h1>3. januar</h1></header>
+    <article class="four columns"><h2>Film</h2><a href="MovieDetails.aspx?movieId=12"></a>
+      <span><input value="19:30" onclick="location.href='OrderMovieTicket.aspx?showId=87'"></span>
+      <span><input value="17:00" onclick="location.href='OrderMovieTicket.aspx?showId=88'"><span class="kategoriMark">K</span></span>
+    </article></section>`;
+  const result = await getIntegraMovies(
+    "Integra",
+    905,
+    "basbio",
+    async (url) => {
+      expect(url).toBe("https://www.basbio.dk/NextDaysProgramme.aspx?offset=0");
+      return { status: 200, text: async () => html };
+    },
+  );
+  expect(result.showings).toHaveLength(1);
+  expect(result.showings[0]).toMatchObject({
+    providerFilmId: "12",
+    providerSessionId: "basbio:87",
+    dateTime: new Date(`${year}-01-03T18:30:00Z`),
+    bookingUrl: "https://www.basbio.dk/OrderMovieTicket.aspx?showId=87",
+  });
+});
+
 test("all four MovieHouse venue hosts are isolated; Helsingør explicitly fails closed", async () => {
   for (const slug of ["hellerup", "hjorring", "ringsted", "slagelse"]) {
     const result = await getMovieHouseMovies(901, slug, fixture());

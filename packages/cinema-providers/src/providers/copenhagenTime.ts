@@ -1,5 +1,20 @@
 import moment from "moment-timezone";
 
+export const danishMonths = [
+  "januar",
+  "februar",
+  "marts",
+  "april",
+  "maj",
+  "juni",
+  "juli",
+  "august",
+  "september",
+  "oktober",
+  "november",
+  "december",
+];
+
 // Offsetless wall times in the spring gap or autumn fold have no unique instant.
 export function parseCopenhagenTime(value: string): Date {
   const format = "YYYY-MM-DDTHH:mm:ss";
