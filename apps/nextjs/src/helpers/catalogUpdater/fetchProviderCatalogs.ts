@@ -82,13 +82,18 @@ const fetchVenues = async (
   };
   await progress?.onCinemasSelected(cinemas.length);
   let rateLimited = false;
-  for (const chunk of chunkArray(cinemas, 4)) {
+  // These services limit requests across venues, including different subdomains.
+  const pauseMs =
+    provider === "18tickets" ? 5300 : provider === "Cinebot" ? 2000 : 0;
+  for (const chunk of chunkArray(cinemas, pauseMs ? 1 : 4)) {
     // Defer the rest of a throttled chain until its next scheduled run.
     if (rateLimited) {
       catalog.failedCinemaIds!.push(...chunk.map((cinema) => cinema.id));
       await progress?.onChunkProcessed(chunk.length, chunk.length);
       continue;
     }
+    if (pauseMs && chunk[0] !== cinemas[0])
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
     const results = await Promise.allSettled(
       chunk.map(async (cinema) => {
         const from = new Date();

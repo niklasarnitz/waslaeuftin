@@ -640,6 +640,36 @@ export default async function Legal() {
           E-Mail-Adresse: niklas(EMAIL-SYMBOL)arnitz(DOT)email
         </p>
       </div>
+      <section className="text-center text-sm">
+        <h2 className="font-semibold">
+          {english ? "Italian cinema locations" : "Kinostandorte in Italien"}
+        </h2>
+        <p lang="it">
+          Fonte:{" "}
+          <a className="underline" href="https://www.oraricinema.com/open-data">
+            OrariCinema (oraricinema.com)
+          </a>
+          , dati ©{" "}
+          <a
+            className="underline"
+            href="https://www.openstreetmap.org/copyright"
+          >
+            OpenStreetMap contributors
+          </a>
+          ,{" "}
+          <a
+            className="underline"
+            href="https://opendatacommons.org/licenses/odbl/1-0/"
+          >
+            ODbL
+          </a>
+        </p>
+        <a className="underline" href="/italy-cinemas.json" download>
+          {english
+            ? "Download the adapted directory (JSON)"
+            : "Bearbeitetes Verzeichnis herunterladen (JSON)"}
+        </a>
+      </section>
     </div>
   );
 }
