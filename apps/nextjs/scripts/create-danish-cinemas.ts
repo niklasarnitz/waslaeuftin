@@ -71,6 +71,9 @@ if (args.includes("--apply")) {
   try {
     await db.$transaction(
       async (tx) => {
+        // Serialize the idle check and registration with providerUpdateRunner.
+        await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(1464617294, 1)`;
         if (
           await tx.providerUpdateRun.count({
             where: { status: { in: ["QUEUED", "RUNNING"] } },
