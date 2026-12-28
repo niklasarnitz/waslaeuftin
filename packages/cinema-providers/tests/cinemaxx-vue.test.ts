@@ -62,7 +62,79 @@ test("identity evidence retains fetched director and runtime on movies and showi
     originalTitle: "Original Film",
     director: "Fatih Akin",
     runtimeMinutes: 106,
+    catalogReleaseDate: "2026-11-05",
   });
+});
+
+test("Vue exposes catalogue fallback and only explicit visible booking data", () => {
+  const films = fixture();
+  Object.assign(films[0]!, {
+    cast: " Actor One, Actor Two ",
+    releaseDate: "2026-11-05T00:00:00",
+    synopsisShort: "<p>A &amp; B</p>",
+    posterImageSrc: "https://www.cinemaxx.de/poster.jpg",
+    genres: ["Drama"],
+    certificate: { name: "FSK 12" },
+  });
+  const session = films[0]!.showingGroups[0]!.sessions[0]!;
+  Object.assign(session, {
+    formattedPrice: "12,99 €",
+    isPriceVisible: true,
+    isSoldOut: false,
+    isBookingAvailable: true,
+    endTime: "2026-12-16T02:30:00",
+  });
+  const catalog = parseCinemaxxVueFilms(1490, 1931, films);
+  expect(catalog.movies[0]?.evidence).toEqual(catalog.showings[0]?.evidence);
+  expect(catalog.movies[0]?.evidence).toMatchObject({
+    cast: ["Actor One", "Actor Two"],
+    catalogReleaseDate: "2026-11-05",
+  });
+  expect(catalog.movies[0]?.sourceMetadata).toEqual({
+    fallback: {
+      overview: "A & B",
+      posterUrl: "https://www.cinemaxx.de/poster.jpg",
+      genres: "Drama",
+      certification: "FSK 12",
+    },
+  });
+  expect(catalog.showings[0]?.sourceMetadata).toEqual({
+    booking: {
+      price: "12,99 €",
+      soldOut: false,
+      bookable: true,
+      endsAt: "2026-12-16T02:30:00+01:00",
+    },
+  });
+  session.isPriceVisible = false;
+  session.endTime = "invalid";
+  session.isSoldOut = true;
+  session.isBookingAvailable = false;
+  expect(
+    parseCinemaxxVueFilms(1490, 1931, films).showings[0]?.sourceMetadata,
+  ).toEqual({ booking: { soldOut: true, bookable: false } });
+});
+
+test("Vue local end times use the end's timezone across DST and omit invalid dates", () => {
+  const films = fixture();
+  const session = films[0]!.showingGroups[0]!.sessions[0]!;
+  session.showTimeWithTimeZone = "2026-03-29T00:30:00+01:00";
+  session.endTime = "2026-03-29T04:00:00";
+  expect(
+    parseCinemaxxVueFilms(1490, 1931, films).showings[0]?.sourceMetadata,
+  ).toEqual({ booking: { endsAt: "2026-03-29T04:00:00+02:00" } });
+  session.endTime = "2026-03-29T02:30:00";
+  films[0]!.releaseDate = "2026-02-30T00:00:00";
+  films[0]!.posterImageSrc = "http://www.cinemaxx.de/poster.jpg";
+  const catalog = parseCinemaxxVueFilms(1490, 1931, films);
+  expect(catalog.showings[0]?.sourceMetadata).toBeUndefined();
+  expect(catalog.movies[0]?.evidence).not.toHaveProperty("catalogReleaseDate");
+  expect(catalog.movies[0]?.sourceMetadata).toBeUndefined();
+  session.showTimeWithTimeZone = "2026-10-25T00:30:00+02:00";
+  session.endTime = "2026-10-25T02:30:00";
+  expect(
+    parseCinemaxxVueFilms(1490, 1931, films).showings[0]?.sourceMetadata,
+  ).toBeUndefined();
 });
 
 test("identity evidence: cinemaxx omits unknown, invalid and missing optional values", async () => {

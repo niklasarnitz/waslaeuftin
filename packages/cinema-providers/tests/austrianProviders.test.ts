@@ -57,6 +57,102 @@ const megaplex = async (slug: "linz" | "metropol", detail?: string) =>
     }),
   );
 
+test("Diesel fallback and cast keep raw metadata; purchase deadlines never become screening ends or availability", async () => {
+  const html = (await fixture("dieselkino-gleisdorf")).replaceAll(
+    '"purchaseUntil": null',
+    '"purchaseUntil": 1794243600000',
+  );
+  const result = await diesel(html);
+  expect(result.movies[0]?.evidence?.cast).toContain("Brad Pitt");
+  expect(result.movies[0]?.sourceMetadata?.fallback).toMatchObject({
+    genres: "Abenteuer, Thriller",
+    certification: "ab 12 J.",
+    trailerUrl: "https://www.youtube.com/watch?v=PwwmuKzIvmo",
+    posterUrl:
+      "https://gleisdorf.dieselkino.at/wp-content/uploads/sites/5/2026/09/onesheet.jpg",
+  });
+  expect(result.movies[0]?.sourceMetadata?.poster).toBeDefined();
+  expect(result.movies[0]?.sourceMetadata?.alternativeIds).toEqual([
+    "10218",
+    "10308",
+  ]);
+  for (const showing of result.showings) {
+    expect(showing.sourceMetadata?.booking).toBeUndefined();
+    expect(showing.sourceMetadata?.limitations).toMatchObject({
+      purchaseUntil: 1794243600000,
+    });
+  }
+  expect(result.showings[0]?.showingAdditionalData).not.toContain("Atmos");
+  expect(
+    result.showings.find((showing) => showing.providerSessionId === "987898")
+      ?.showingAdditionalData,
+  ).toContain("Atmos");
+});
+
+test("Star enriches trailers, cast and plain fallback without film-language or purchase-policy availability guesses", async () => {
+  const detail =
+    `${await fixture("starmovie-regau-detail")}<div class="movies-info__description"><p>A &amp; B</p><a class="movies-info__link">Age rating link</a></div><div class="js-media" data-video-id="https://www.youtube.com/watch?v=W0a75I7Jj9A"></div>`.replace(
+      "<tbody>",
+      '<tbody><tr><td class="movies-info__table-title">Darsteller:</td><td class="movies-info__table-description">Actor One, Actor Two</td></tr>',
+    );
+  const programme = load(await fixture("starmovie-regau"));
+  programme("img.movie-card__image").attr(
+    "data-srcset",
+    "/poster.jpg 1x, /poster-big.jpg 2x",
+  );
+  programme("a.movie-card__time").addClass("purchase-only");
+  const result = await getStarMovieMovies(
+    43,
+    "regau",
+    transport({
+      "/star-movie-regau/programm/": programme.html(),
+      "/star-movie-regau/programm/filme/minions-3-6736/": detail,
+    }),
+  );
+  expect(result.movies[0]?.evidence).toMatchObject({
+    cast: ["Actor One", "Actor Two"],
+    youtubeTrailerIds: ["W0a75I7Jj9A"],
+  });
+  expect(result.movies[0]?.sourceMetadata?.fallback).toEqual({
+    overview: "A & B",
+    posterUrl: "https://www.starmovie.at/poster.jpg",
+    trailerUrl: "https://www.youtube.com/watch?v=W0a75I7Jj9A",
+    genres: "Comedy",
+    certification: "ab 8 J.",
+  });
+  expect(result.movies[0]?.sourceMetadata?.facts).toMatchObject({
+    Sprache: "Deutsch",
+  });
+  expect(result.showings[0]?.showingAdditionalData).not.toContain("Deutsch");
+  expect(result.showings[0]?.sourceMetadata?.booking).toBeUndefined();
+});
+
+test("Megaplex uses labelled original title/year and trailer, retaining JSON-LD and fallback", async () => {
+  const detail = `${await fixture("megaplex-linz-detail")}<p class="film-info-details"><span class="label">Originaltitel  :</span><span class="value">Original title</span></p><p class="film-info-details"><span class="label">Land / Jahr:</span><span class="value">D / 2025</span></p><div id="trailerFrameHost" data-src="https://www.youtube-nocookie.com/embed/i7zAgCnfmsY"></div>`;
+  const result = await megaplex("linz", detail);
+  expect(result.movies[0]?.evidence).toMatchObject({
+    originalTitle: "Original title",
+    productionYear: 2025,
+    youtubeTrailerIds: ["i7zAgCnfmsY"],
+  });
+  expect(result.movies[0]?.evidence?.cast).toContain("Elyas M’Barek");
+  expect(result.movies[0]?.sourceMetadata?.fallback).toMatchObject({
+    genres: "Komödie",
+    certification: "ab 12",
+    trailerUrl: "https://www.youtube-nocookie.com/embed/i7zAgCnfmsY",
+  });
+  expect(result.movies[0]?.sourceMetadata?.film).toMatchObject({
+    datePublished: "2026-10-21",
+  });
+  expect(
+    (await megaplex("linz")).movies[0]?.evidence?.productionYear,
+  ).toBeUndefined();
+  expect(result.showings[0]?.sourceMetadata?.localStart).toBe(
+    "2026-11-06T15:15:00",
+  );
+  expect(result.showings[0]?.sourceMetadata?.booking).toBeUndefined();
+});
+
 test("Diesel preserves millisecond times and exact booking suffixes, retaining concert films but not live relays", async () => {
   const catalog = await diesel(await fixture("dieselkino-gleisdorf"));
   expect(catalog.fetchedCinemaIds).toEqual([42]);

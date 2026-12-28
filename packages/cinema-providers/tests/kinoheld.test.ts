@@ -27,6 +27,75 @@ const validGroup = {
   shows: { data: [validShowing] },
 };
 
+test("kinoheld retains actor credits, fallbacks and session languages without inferring sold out", async () => {
+  await withKinoHeldPages(
+    [
+      {
+        showGroups: {
+          paginatorInfo: { hasMorePages: false },
+          data: [
+            {
+              ...validGroup,
+              movie: {
+                ...validGroup.movie,
+                actors: [
+                  null,
+                  { name: " Actor " },
+                  { name: "Actor" },
+                  { name: " " },
+                ],
+                description: "<p>A <b>story</b>.</p>",
+                thumbnailImage: {
+                  url: "https://images.example/poster.jpg",
+                  isFallback: false,
+                },
+                genres: [{ name: "Drama" }],
+                contentRating: { name: "12" },
+                trailers: [{ format: "YOUTUBE", remoteVideoId: "aHw4PuLCUIc" }],
+              },
+              shows: {
+                data: [
+                  {
+                    ...validShowing,
+                    audioLanguage: { name: "English" },
+                    subtitleLanguage: { name: "German" },
+                    isBookable: false,
+                    isReservable: true,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+    async () => {
+      const catalog = await getKinoHeldMovies(42, moviacKinoMetadata);
+      expect(catalog.movies[0]?.evidence).toMatchObject({
+        cast: ["Actor"],
+        youtubeTrailerIds: ["aHw4PuLCUIc"],
+      });
+      expect(catalog.movies[0]?.sourceMetadata.fallback).toEqual({
+        overview: "A story.",
+        posterUrl: "https://images.example/poster.jpg",
+        trailerUrl: "https://www.youtube.com/watch?v=aHw4PuLCUIc",
+        genres: "Drama",
+        certification: "FSK 12",
+      });
+      expect(catalog.showings[0]?.sourceMetadata.booking).toEqual({
+        bookable: false,
+        reservable: true,
+      });
+      expect(catalog.showings[0]?.showingAdditionalData).toEqual([
+        "OV",
+        "Sprache: English",
+        "Untertitel: German",
+        "Saal 1",
+      ]);
+    },
+  );
+});
+
 async function withKinoHeldPages(pages: unknown[], check: () => Promise<void>) {
   const respond = (
     _: Parameters<typeof fetch>[0],
@@ -334,6 +403,11 @@ test("identity evidence: kinoheld retains production metadata and same-title fil
     expect(query).toContain("productionYear");
     expect(query).toContain("duration");
     expect(query).toContain("directors");
+    expect(query).toContain("actors");
+    expect(query).toContain("audioLanguage");
+    expect(query).toContain("subtitleLanguage");
+    expect(query).toContain("isBookable");
+    expect(query).toContain("thumbnailImage");
     expect(query).toMatch(
       /trailers\s*\{\s*format\s+remoteVideoId\s+(?:__typename\s*)?\}/,
     );

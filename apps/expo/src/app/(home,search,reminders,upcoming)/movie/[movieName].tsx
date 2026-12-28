@@ -11,7 +11,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
 import type { ListingMovieCard as GroupedMovie } from "@waslaeuftin/core";
-import { groupMoviesByTitle } from "@waslaeuftin/core";
+import { displayMetadata, groupMoviesByTitle } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { CinemaShowingsCard } from "@waslaeuftin/expo/components/cinema-showings-card";
 import { MoviePoster } from "@waslaeuftin/expo/components/movie-poster";
@@ -274,7 +274,7 @@ export default function MovieDetailScreen() {
     );
   }
 
-  const meta = movie.tmdbMetadata;
+  const meta = displayMetadata(movie);
   const activeTmdbId = meta?.tmdbId ?? (hasTmdbId ? tmdbMovieId : null);
   const tmdbMovieUrl = activeTmdbId
     ? `https://www.themoviedb.org/movie/${activeTmdbId}`
@@ -338,7 +338,9 @@ export default function MovieDetailScreen() {
               {meta?.certification && (
                 <View className="bg-muted border-border rounded-full border px-2 py-0.5">
                   <Text className="text-muted-foreground text-[10px] font-bold uppercase">
-                    FSK {meta.certification}
+                    {movie.tmdbMetadata
+                      ? `FSK ${meta.certification}`
+                      : meta.certification}
                   </Text>
                 </View>
               )}

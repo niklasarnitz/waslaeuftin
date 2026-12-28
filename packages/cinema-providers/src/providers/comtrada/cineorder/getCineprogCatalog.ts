@@ -1,3 +1,4 @@
+import { load } from "cheerio";
 import moment from "moment-timezone";
 
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
@@ -5,6 +6,7 @@ import {
   fetchProgramme,
   readProgrammeData,
 } from "@waslaeuftin/cinema-providers/internal/providers/comtrada/cineorder/publicProgramme";
+import { MovieIdentityEvidenceSchema } from "@waslaeuftin/validators";
 
 const PRESENTATION_FLAGS = {
   VierK: "4K",
@@ -16,6 +18,18 @@ const PRESENTATION_FLAGS = {
   OrigVersion: "OV",
   OmitU: "OmU",
   GretaStarks: "Greta & Starks",
+  DBox: "D-BOX",
+  VierDX: "4DX",
+  imax: "IMAX",
+  screenX: "ScreenX",
+  DolbyVision: "Dolby Vision",
+  ViveAudio: "Vive Audio",
+  HDR: "HDR",
+  Laser: "Laser",
+  AudioDescription: "Audiodeskription",
+  Hoerunterst: "Hörunterstützung",
+  ClosedCaption: "Closed Caption",
+  Headphones: "Kopfhörer",
 };
 
 type Screening = {
@@ -38,6 +52,9 @@ type ProgrammeFilm = {
     director?: string | Record<string, never>;
     laufzeit?: string | Record<string, never>;
     Versionsmarker?: string | Record<string, never>;
+    inhalt?: string | Record<string, never>;
+    fsk?: string | Record<string, never>;
+    KinoStart_D?: string | Record<string, never>;
   };
   vorstellungen: ProgrammeScreenings | ProgrammeScreenings[];
 };
@@ -62,13 +79,32 @@ export const getCineprogCatalog = async (
     const film = record.filmfakten;
     if (!film.idf || !film.titel?.trim())
       throw new Error(`Invalid programme film at ${baseUrl}`);
+    const release =
+      MovieIdentityEvidenceSchema.shape.germanTheatricalReleaseDate.safeParse(
+        film.KinoStart_D,
+      );
     const movie = {
       cinemaId,
       name: film.titel,
       provider: "ComtradaCineOrder",
       // The public programme's stable ID is not the old CineOrder film ID.
       providerFilmId: `${namespace}:${film.idf}`,
+      sourceMetadata: {
+        fallback: {
+          overview:
+            typeof film.inhalt === "string"
+              ? load(film.inhalt).text().trim() || undefined
+              : undefined,
+          certification:
+            typeof film.fsk === "string" && /^(0|6|12|16|18)$/.test(film.fsk)
+              ? `FSK ${film.fsk}`
+              : undefined,
+        },
+      },
       evidence: {
+        ...(release.success && release.data
+          ? { germanTheatricalReleaseDate: release.data }
+          : {}),
         director: typeof film.director === "string" ? film.director : undefined,
         runtimeMinutes:
           typeof film.laufzeit === "string" && Number(film.laufzeit) > 0

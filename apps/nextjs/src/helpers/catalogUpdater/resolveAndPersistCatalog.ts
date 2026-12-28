@@ -8,6 +8,7 @@ import type { Prisma, Showing } from "@waslaeuftin/db";
 import type { TmdbMatchEvaluation } from "@waslaeuftin/types/TmdbMatchEvaluation";
 import {
   classifySneakTitle,
+  formatTime,
   getScreenedPerformance,
   normalizeMovieTitle,
   normalizePrefix,
@@ -110,6 +111,11 @@ export const resolveAndPersistCatalog = async (
 ) => {
   const sources = new Map<string, RawProviderMovie>();
   const allShowings: ProviderCatalog["showings"] = [];
+  const observedAt = new Intl.DateTimeFormat("de-DE", {
+    timeZone: "Europe/Berlin",
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date());
 
   for (const catalog of catalogs) {
     const movies = catalog.movies.map((movie) => ({
@@ -118,8 +124,13 @@ export const resolveAndPersistCatalog = async (
       evidence: MovieIdentityEvidenceSchema.parse(movie.evidence ?? {}),
     }));
     const moviesBySourceTitle = new Map<string, typeof movies>();
+    const seen = new Set<string>();
     for (const movie of movies) {
-      sources.set(sourceKeyFor(movie), movie);
+      const identity = sourceKeyFor(movie);
+      // Some feeds repeat the same movie for every screening or day.
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      sources.set(identity, movie);
       const key = JSON.stringify([movie.cinemaId, movie.provider, movie.name]);
       const group = moviesBySourceTitle.get(key) ?? [];
       group.push(movie);
@@ -147,8 +158,44 @@ export const resolveAndPersistCatalog = async (
           ...showing.evidence,
         }),
       };
+      const booking = showing.sourceMetadata?.booking;
+      const info = new Set(showing.showingAdditionalData);
+      if (booking && typeof booking === "object") {
+        if (
+          "endsAt" in booking &&
+          typeof booking.endsAt === "string" &&
+          /(?:Z|[+-]\d\d:\d\d)$/.test(booking.endsAt) &&
+          Date.parse(booking.endsAt) > showing.dateTime.getTime()
+        )
+          info.add(`Ende: ${formatTime(booking.endsAt)} Uhr`);
+        const snapshot: string[] = [];
+        if (
+          "price" in booking &&
+          typeof booking.price === "string" &&
+          booking.price.trim()
+        )
+          snapshot.push(booking.price.trim());
+        if ("soldOut" in booking && booking.soldOut === true)
+          snapshot.push("Ausverkauft");
+        else {
+          if ("bookable" in booking && typeof booking.bookable === "boolean")
+            snapshot.push(
+              booking.bookable ? "Online buchbar" : "Nicht online buchbar",
+            );
+          if (
+            "reservable" in booking &&
+            typeof booking.reservable === "boolean"
+          )
+            snapshot.push(
+              booking.reservable ? "Reservierbar" : "Keine Reservierung",
+            );
+        }
+        if (snapshot.length)
+          info.add(`${snapshot.join(" · ")} (Stand: ${observedAt})`);
+      }
       allShowings.push({
         ...showing,
+        showingAdditionalData: [...info],
         provider,
         providerFilmId: source.providerFilmId,
         evidence: source.evidence,
@@ -249,6 +296,15 @@ export const resolveAndPersistCatalog = async (
   // A later positive decision can cover only part of the programme. Retain
   // the evaluated fallback for remaining sessions on later imports.
   const fallbackIds = new Map<string, number>();
+  // Newly supplied credits invalidate a decision, not the film's public URL.
+  // Only bridge an unambiguous native film ID with unchanged prior evidence.
+  const byNativeFilm = new Map<string, string | null>();
+  for (const [key, source] of sources) {
+    if (!source.providerFilmId?.trim()) continue;
+    const native = sourceKeyFor({ ...source, evidence: {} });
+    byNativeFilm.set(native, byNativeFilm.has(native) ? null : key);
+  }
+  const previousFallback = new Map<string, number | null>();
   for (const row of cacheRows) {
     const evidence = MovieIdentityEvidenceSchema.safeParse(
       row.sourceEvidence ?? {},
@@ -262,13 +318,36 @@ export const resolveAndPersistCatalog = async (
       evaluation.data.requestedTitle !== row.rawMovieName
     )
       continue;
-    const key = sourceKeyFor({
+    const previousSource = {
       cinemaId: row.cinemaId,
       name: row.rawMovieName,
       provider: row.sourceProvider ?? "unknown",
       providerFilmId: row.providerFilmId ?? undefined,
       evidence: evidence.data,
-    });
+    };
+    const key = sourceKeyFor(previousSource);
+    const currentKey = byNativeFilm.get(
+      sourceKeyFor({ ...previousSource, evidence: {} }),
+    );
+    if (currentKey && currentKey !== key) {
+      const current = sources.get(currentKey)!;
+      const compatible =
+        sourceKeyFor({
+          ...current,
+          evidence: { ...current.evidence, ...evidence.data },
+        }) === currentKey;
+      const prior = previousFallback.get(currentKey);
+      previousFallback.set(
+        currentKey,
+        compatible &&
+          !evaluation.data.acceptedCandidate &&
+          movie?.tmdbMovieId === null &&
+          movie.canonicalKey.startsWith("source:") &&
+          (prior === undefined || prior === movie.id)
+          ? movie.id
+          : null,
+      );
+    }
     if (
       !evaluation.data.acceptedCandidate &&
       movie?.tmdbMovieId === null &&
@@ -292,6 +371,9 @@ export const resolveAndPersistCatalog = async (
         evaluatedAt: row.matchEvaluatedAt,
         matcherVersion: row.matcherVersion,
       });
+  }
+  for (const [key, id] of previousFallback) {
+    if (id && !fallbackIds.has(key)) fallbackIds.set(key, id);
   }
   // Select the latest valid decision before applying TTL/version rules. In
   // particular, an expired negative must still veto an older positive fallback.
@@ -388,7 +470,10 @@ export const resolveAndPersistCatalog = async (
         : [normalizeMovieTitle(rawTitle).normalizedTitle, releaseYear]
             .filter(Boolean)
             .join(" ");
-    const canonicalKey = `source:${createHash("sha256").update(sourceKey).digest("hex")}`;
+    const fallbackId = fallbackIds.get(sourceKey);
+    const canonicalKey =
+      (fallbackId ? dbMovieById.get(fallbackId)?.canonicalKey : undefined) ??
+      `source:${createHash("sha256").update(sourceKey).digest("hex")}`;
 
     const existingByCanonicalKey = canonicalMovieMap.get(canonicalKey);
     if (existingByCanonicalKey) {
@@ -877,28 +962,9 @@ export const resolveAndPersistCatalog = async (
     // Automatically combine existing additional data with any tags parsed from the movie title
     const extractedTags = normalizeMovieTitle(showing.movieName).tags;
 
-    let hasNewTags = false;
-    if (!showing.showingAdditionalData) {
-      if (extractedTags.length > 0) hasNewTags = true;
-    } else {
-      for (let j = 0; j < extractedTags.length; j++) {
-        if (!showing.showingAdditionalData.includes(extractedTags[j]!)) {
-          hasNewTags = true;
-          break;
-        }
-      }
-    }
-
-    let combinedAdditionalData;
-    if (hasNewTags) {
-      const combinedSet = new Set(showing.showingAdditionalData);
-      for (let j = 0; j < extractedTags.length; j++) {
-        combinedSet.add(extractedTags[j]!);
-      }
-      combinedAdditionalData = Array.from(combinedSet);
-    } else {
-      combinedAdditionalData = showing.showingAdditionalData ?? [];
-    }
+    const combinedAdditionalData = [
+      ...new Set([...(showing.showingAdditionalData ?? []), ...extractedTags]),
+    ];
 
     const decision = decisions.get(sourceKey);
     const row: Prisma.ShowingCreateManyInput = {

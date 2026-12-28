@@ -6,6 +6,11 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import {
+  creditNames,
+  movieFallback,
+  youtubeId,
+} from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 const ORIGIN = "https://www.starmovie.at";
 const SLUGS = [
@@ -210,12 +215,24 @@ export const getStarMovieMovies = async (
         value && !/^(?:noch nicht bekannt|unbekannt|-)$/i.test(value)
           ? value
           : undefined;
+      const trailerUrl =
+        detail(".js-media[data-video-id]").first().attr("data-video-id") ??
+        detail("iframe.youtube-embed").first().attr("src");
+      const trailerId = youtubeId(trailerUrl);
+      const poster = card.find("img.movie-card__image").first();
+      const posterUrl =
+        (poster.attr("data-srcset") ?? poster.attr("srcset"))
+          ?.split(",")[0]
+          ?.trim()
+          .split(/\s+/)[0] ?? poster.attr("src");
       movie = {
         cinemaId,
         name,
         provider: "StarMovie",
         providerFilmId,
         evidence: {
+          cast: creditNames(meaningful(facts.Darsteller ?? facts.Besetzung)),
+          ...(trailerId ? { youtubeTrailerIds: [trailerId] } : {}),
           originalTitle: meaningful(facts.Originaltitel),
           director: meaningful(facts.Regie),
           ...(runtime && Number(runtime[1]) > 0
@@ -233,6 +250,22 @@ export const getStarMovieMovies = async (
           cardFacts: clean(card.find(".movie-card__facts").text()),
           tags: card.attr("data-tags"),
           startDate: card.attr("data-start-date"),
+          trailerUrl,
+          fallback: movieFallback(
+            {
+              overview: detail(".movies-info__description")
+                .clone()
+                .find(".movies-info__link")
+                .remove()
+                .end()
+                .html(),
+              posterUrl,
+              trailerUrl,
+              genres: facts.Genre,
+              certification: facts.Altersfreigabe,
+            },
+            ORIGIN,
+          ),
         },
       };
       movies.set(providerFilmId, movie);

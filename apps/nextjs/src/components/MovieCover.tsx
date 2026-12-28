@@ -11,6 +11,7 @@ type MovieCoverProps = {
   coverUrl?: string | null;
   className?: string;
   eager?: boolean;
+  external?: boolean;
 };
 
 const MovieCoverFallback = ({ title }: { title: string }) => {
@@ -32,6 +33,7 @@ export const MovieCover = ({
   coverUrl,
   className,
   eager = false,
+  external = false,
 }: MovieCoverProps) => {
   const [hasImageError, setHasImageError] = useState(false);
 
@@ -57,6 +59,8 @@ export const MovieCover = ({
     >
       <Image
         src={coverUrl}
+        unoptimized={external}
+        referrerPolicy="no-referrer"
         alt={`Filmcover von ${title}`}
         fill
         sizes="(min-width: 1024px) 140px, (min-width: 768px) 120px, (min-width: 640px) 100px, 80px"

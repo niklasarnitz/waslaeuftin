@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 import type { db as prismaDb } from "@waslaeuftin/db";
 import {
-  groupCinemaShowings,
+  groupProgramme,
   publicShowingSelect,
 } from "@waslaeuftin/api/internal/publicProgramme";
 import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
@@ -101,9 +101,9 @@ const getNearbyCinemasForInput = async (
     include: programmeInclude(getScheduleDayShowingFilter(input.date)),
   });
 
-  return cinemas
+  return (await groupProgramme(db, cinemas))
     .map((cinema) => ({
-      ...groupCinemaShowings(cinema),
+      ...cinema,
       distanceKm: distanceById.get(cinema.id) ?? 0,
     }))
     .sort(
@@ -216,8 +216,8 @@ const getNearbyMovieByTmdbId = async (
     }),
   });
   const movie = buildNearbyMovies(
-    cinemas.map((cinema) => ({
-      ...groupCinemaShowings(cinema),
+    (await groupProgramme(db, cinemas)).map((cinema) => ({
+      ...cinema,
       distanceKm: distanceById.get(cinema.id) ?? 0,
     })),
   )[0];
@@ -262,7 +262,7 @@ export const cinemaRouter = createTRPCRouter({
         getAnalyticsSource(ctx.headers),
         getAnalyticsPlatform(ctx.headers),
       ).catch(console.error);
-      return groupCinemaShowings(rawCinema);
+      return (await groupProgramme(ctx.db, [rawCinema]))[0] ?? null;
     }),
   getNearbyCinemas: publicProcedure
     .input(NearbyCinemasInputSchema)
@@ -299,8 +299,8 @@ export const cinemaRouter = createTRPCRouter({
         }),
       });
       return buildNearbyMovies(
-        cinemas.map((cinema) => ({
-          ...groupCinemaShowings(cinema),
+        (await groupProgramme(ctx.db, cinemas)).map((cinema) => ({
+          ...cinema,
           distanceKm: null,
         })),
         ctx.headers,

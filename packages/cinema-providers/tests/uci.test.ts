@@ -17,6 +17,34 @@ const response =
   (body: string, status = 200): typeof fetchTextWithBun =>
   async () => ({ body, status, cookies: ["ignored=never-retain"] });
 
+test("UCI exposes poster, cast and fallback while retaining descriptions and session-scoped legends", async () => {
+  const body = (await fixture())
+    .replace(
+      '<div class="film-container">',
+      '<div class="film-container"><div class="film-poster"><img class="film-thumb" src="/poster.jpg"></div>',
+    )
+    .replace(
+      "<dt>Regie</dt>",
+      '<dt>Darsteller</dt><dd>Actor One, Actor Two</dd></div><div class="film-description__row"><dt>Regie</dt>',
+    );
+  const result = await getUciMovies(510, berlin, response(body));
+  expect(result.movies[0]?.evidence?.cast).toEqual(["Actor One", "Actor Two"]);
+  expect(result.movies[0]?.sourceMetadata?.fallback).toEqual({
+    overview: "A story mentioning 1976 is not a production year.",
+    posterUrl: "https://www.uci-kinowelt.de/poster.jpg",
+    genres: "Horrorfilm",
+    certification: "FSK 16",
+  });
+  expect(result.movies[0]?.sourceMetadata?.descriptions).toMatchObject({
+    Land: "USA",
+    Darsteller: "Actor One, Actor Two",
+  });
+  expect(result.showings[0]?.showingAdditionalData).not.toContain("GRETA APP");
+  expect(result.showings[2]?.showingAdditionalData).toContain("GRETA APP");
+  for (const showing of result.showings)
+    expect(showing.sourceMetadata?.booking).toBeUndefined();
+});
+
 test("public entry uses one anonymous programme GET, native IDs, evidence and deduplicated sessions", async () => {
   const calls: string[] = [];
   const body = await fixture();
@@ -106,6 +134,7 @@ test("preserves local language/accessibility labels, opaque flags and source wit
     "OmU",
     "OmeU",
     "GRETA APP",
+    "Audiodeskription",
     "Preview",
   ]);
   expect(catalog.showings[2]?.sourceMetadata).toMatchObject({

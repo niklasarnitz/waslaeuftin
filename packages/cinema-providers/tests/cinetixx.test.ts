@@ -75,6 +75,7 @@ test("anonymous programme request retains asymmetric native IDs and raw metadata
     },
   });
   expect(movie.evidence).toEqual({
+    cast: ["Actor One", "Actor Two"],
     director: "Bora Dagtekin",
     runtimeMinutes: 125,
   });
@@ -89,6 +90,40 @@ test("anonymous programme request retains asymmetric native IDs and raw metadata
   ]);
   expect(show.showingAdditionalData).not.toContain("Kein Online-Kauf möglich.");
   expect(show.dateTime.toISOString()).toBe("2026-11-03T19:15:00.000Z");
+});
+
+test("fallback and trailer/cast evidence preserve raw data and explicit booking booleans", async () => {
+  const data = await fixture();
+  Object.assign(data[0]!, {
+    longDescription: "<p>A &amp; B</p><script>ignore()</script>",
+    imageUrlArtworkBig: "//images.cinetixx.com/poster.jpg",
+    trailerUrl: "https://youtu.be/6jr3ZWdIYKk",
+    genre: "Animation, Komödie",
+    fsk: "ab 6",
+  });
+  Object.assign(data[0]!.shows[0]!, { canSale: false, canReservation: true });
+  const catalog = await catalogFor(data);
+  expect(catalog.movies[0]?.evidence?.youtubeTrailerIds).toEqual([
+    "6jr3ZWdIYKk",
+  ]);
+  expect(catalog.movies[0]?.sourceMetadata?.fallback).toEqual({
+    overview: "A & B",
+    posterUrl: "https://images.cinetixx.com/poster.jpg",
+    trailerUrl: "https://youtu.be/6jr3ZWdIYKk",
+    genres: "Animation, Komödie",
+    certification: "ab 6",
+  });
+  expect(catalog.showings[0]?.sourceMetadata?.booking).toEqual({
+    bookable: false,
+    reservable: true,
+  });
+  expect(catalog.showings[0]?.sourceMetadata?.show).toEqual(data[0]!.shows[0]);
+  delete data[0]!.shows[0]!.canSale;
+  delete data[0]!.shows[0]!.canReservation;
+  data[0]!.shows[0]!.endSale = "2026-10-25T02:30:00";
+  expect((await catalogFor(data)).showings[0]?.sourceMetadata?.booking).toEqual(
+    {},
+  );
 });
 
 test("scope is the returned cinema identity, not room/event/movie identity", async () => {

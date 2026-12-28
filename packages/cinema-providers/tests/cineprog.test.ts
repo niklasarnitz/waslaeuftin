@@ -73,6 +73,87 @@ const fixtureRequest = (
   return { request, calls, maximum: () => maximum };
 };
 
+test("Cineprog retains trailerclips and fallback facts without promoting film accessibility or sales deadlines", async () => {
+  const detail = {
+    ...cineprogWokiDetail,
+    inhalt_lang: "<p>Synopsis &amp; details</p>",
+    fsk: "12",
+    genres: { genre: ["Drama", "Thriller"] },
+    AudioDescription: "1",
+    castcrew: {
+      Regie: { person_1: "Fatih Akin" },
+      Darsteller: { person_1: "Actor One" },
+    },
+  };
+  const fixture = fixtureRequest(undefined, detail);
+  const trailerclips = {
+    trailer_0: { youtube_id: "4nHEbnIUEHg", titel: "Trailer 4" },
+    trailer_1: { youtube_id: "invalid" },
+  };
+  const result = await getCineprogMovies(13, base, async (url, headers) => {
+    const response = await fixture.request(url, headers);
+    return url.includes("/detail/")
+      ? {
+          ...response,
+          body:
+            literal("movie", {
+              film_125231: { filmfakten: detail, trailerclips },
+            }) + '<img itemprop="image" src="/poster.jpg">',
+        }
+      : response;
+  });
+  expect(result.movies[0]?.evidence).toMatchObject({
+    cast: ["Actor One"],
+    youtubeTrailerIds: ["4nHEbnIUEHg"],
+  });
+  expect(result.movies[0]?.sourceMetadata?.trailerclips).toEqual(trailerclips);
+  expect(result.movies[0]?.sourceMetadata?.detailFilmfakten).toEqual(detail);
+  expect(result.movies[0]?.sourceMetadata?.fallback).toEqual({
+    overview: "Synopsis & details",
+    posterUrl: "https://www.woki.de/poster.jpg",
+    trailerUrl: "https://www.youtube.com/watch?v=4nHEbnIUEHg",
+    genres: "Drama, Thriller",
+    certification: "12",
+  });
+  expect(result.showings[0]?.showingAdditionalData).not.toContain(
+    "Audiodeskription",
+  );
+  expect(result.showings[0]?.sourceMetadata?.booking).toBeUndefined();
+  expect(result.showings[0]?.sourceMetadata?.session).toMatchObject({
+    resbis: "2026-11-05*15:00:00",
+  });
+  expect(fixture.calls).toHaveLength(2);
+});
+
+test("Cineprog accessibility labels require exact-session flags", async () => {
+  const fixture = fixtureRequest({
+    film_125231: film(
+      {
+        "datum_2026-11-05": [
+          {
+            ...cineprogWokiSession,
+            AudioDescription: "1",
+            ClosedCaption: {},
+            Hoerunterst: false,
+          },
+        ],
+      },
+      { ...cineprogWokiFacts, ClosedCaption: "1" },
+      { ...cineprogGroupFacts, ClosedCaption: "1" },
+    ),
+  });
+  const result = await getCineprogMovies(13, base, fixture.request);
+  expect(result.showings[0]?.showingAdditionalData).toContain(
+    "Audiodeskription",
+  );
+  expect(result.showings[0]?.showingAdditionalData).not.toContain(
+    "Geschlossene Untertitel",
+  );
+  expect(result.showings[0]?.showingAdditionalData).not.toContain(
+    "Hörunterstützung",
+  );
+});
+
 test("Cineprog public function enriches WOKI array sessions without inventing languages", async () => {
   const fixture = fixtureRequest(
     undefined,
@@ -137,6 +218,7 @@ test("Cineprog reads WOKI films that list separate 2D and 3D screening groups", 
   });
   const result = await getCineprogMovies(13, base, fixture.request);
   expect(result.movies).toHaveLength(1);
+  expect(result.showings[1]?.showingAdditionalData).not.toContain("2D");
   expect(
     result.showings.map((showing) => [
       showing.dateTime.toISOString(),

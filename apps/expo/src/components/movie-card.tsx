@@ -2,6 +2,7 @@ import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 
 import type { ListingMovieCard as GroupedMovie } from "@waslaeuftin/core";
+import { displayMetadata } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { CinemaShowingsCard } from "@waslaeuftin/expo/components/cinema-showings-card";
 import { MoviePoster } from "@waslaeuftin/expo/components/movie-poster";
@@ -51,7 +52,7 @@ export function MovieCard({
     });
   };
 
-  const meta = movie.tmdbMetadata;
+  const meta = displayMetadata(movie);
   const tmdbId = meta?.tmdbId;
   const tmdbMovieUrl = tmdbId
     ? `https://www.themoviedb.org/movie/${tmdbId}`
@@ -110,7 +111,9 @@ export function MovieCard({
             {meta?.certification && (
               <View className="bg-muted border-border rounded-full border px-2 py-0.5">
                 <Text className="text-muted-foreground text-[10px] font-bold uppercase">
-                  FSK {meta.certification}
+                  {movie.tmdbMetadata
+                    ? `FSK ${meta.certification}`
+                    : meta.certification}
                 </Text>
               </View>
             )}

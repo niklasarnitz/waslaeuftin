@@ -61,6 +61,18 @@ for (const { tags, selected, expected } of [
   { tags: ["OV"], selected: ["OV"], expected: true },
   { tags: ["OmU"], selected: ["OV"], expected: false },
   { tags: ["OmU"], selected: ["OmU"], expected: true },
+  { tags: ["OmEU"], selected: ["OmU", "Untertitel"], expected: true },
+  { tags: ["Untertitel: Englisch"], selected: ["Englisch"], expected: false },
+  {
+    tags: [
+      "Sprache: Englisch",
+      "Rollstuhlplätze",
+      "Audiodeskription",
+      "Recliner",
+    ],
+    selected: ["Englisch", "Rollstuhl", "Audiodeskription", "Recliner"],
+    expected: true,
+  },
   {
     tags: ["Original Version", "35 mm", "Dolby Atmos"],
     selected: ["OV", "70mm/35mm", "Atmos"],

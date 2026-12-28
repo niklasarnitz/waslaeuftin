@@ -12,6 +12,10 @@ test("identity evidence: cineplex preserves native film IDs and only director cr
             movie: {
               id: "TW92aWU6MjI2MTQ=",
               title: "Rocky",
+              actors: [{ person: { fullName: "Sylvester Stallone" } }],
+              trailers: [
+                { hostingProvider: "YOUTUBE", externalId: "abcd1234567" },
+              ],
               duration: 114,
               directedBy: "von Presentation Name",
               releaseDate: "2026-11-05",
@@ -60,6 +64,10 @@ test("identity evidence: cineplex preserves native film IDs and only director cr
     ]);
     expect(catalog.showings).toHaveLength(1);
     expect(catalog.showings[0]?.providerSessionId).toBe("ticket-1");
+    expect(catalog.movies[0]?.evidence).toMatchObject({
+      cast: ["Sylvester Stallone"],
+      youtubeTrailerIds: ["abcd1234567"],
+    });
     expect(catalog.movies[0]).toMatchObject({
       provider: "Cineplex",
       providerFilmId: "TW92aWU6MjI2MTQ=",

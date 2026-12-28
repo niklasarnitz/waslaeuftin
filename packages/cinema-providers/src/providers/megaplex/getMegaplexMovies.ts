@@ -6,6 +6,11 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import {
+  creditNames,
+  movieFallback,
+  youtubeId,
+} from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 const ORIGIN = "https://www.megaplex.at";
 const TIME_ZONE = "Europe/Vienna";
@@ -110,10 +115,40 @@ export const getMegaplexMovies = async (
           .filter(Boolean)
           .join(" / ")
       : undefined;
+    const facts: Record<string, string> = {};
+    for (const row of $(".film-info-details").toArray()) {
+      const key = clean($(row).find(".label").text()).replace(/\s*:\s*$/, "");
+      const value = clean($(row).find(".value").text());
+      if (key && value) facts[key] = value;
+    }
+    const year = /\/\s*((?:18|19|20)\d{2})$/.exec(facts["Land / Jahr"] ?? "");
+    const trailerUrl = $("#trailerFrameHost").attr("data-src");
+    const trailerId = youtubeId(trailerUrl);
+    const cast = creditNames(
+      film.actor
+        ? (Array.isArray(film.actor) ? film.actor : [film.actor]).map(
+            (person) => clean(object(person).name),
+          )
+        : undefined,
+    );
     const evidence = {
+      originalTitle: facts.Originaltitel || undefined,
+      ...(year ? { productionYear: Number(year[1]) } : {}),
+      cast,
+      ...(trailerId ? { youtubeTrailerIds: [trailerId] } : {}),
       director: directors || undefined,
       runtimeMinutes: runtime && runtime > 0 ? runtime : undefined,
     };
+    const fallback = movieFallback(
+      {
+        overview: film.description,
+        posterUrl: Array.isArray(film.image) ? film.image[0] : film.image,
+        trailerUrl,
+        genres: film.genre,
+        certification: film.contentRating,
+      },
+      filmUrl,
+    );
 
     let index = 0;
     for (const group of $(".day-group").toArray()) {
@@ -160,7 +195,13 @@ export const getMegaplexMovies = async (
           provider: "Megaplex",
           providerFilmId: filmId,
           evidence,
-          sourceMetadata: { sourceUrl: filmUrl, fetchedAt },
+          sourceMetadata: {
+            sourceUrl: filmUrl,
+            fetchedAt,
+            film,
+            facts,
+            fallback,
+          },
         };
         const previousMovie = movies.get(filmId);
         if (previousMovie && previousMovie.name !== name)

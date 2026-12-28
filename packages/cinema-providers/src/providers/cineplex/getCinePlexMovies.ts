@@ -5,11 +5,13 @@ import { RetryLink } from "@apollo/client/link/retry";
 import moment from "moment-timezone";
 
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
+import type { ScreeningMovie } from "@waslaeuftin/cinema-providers/internal/providers/screeningMovie";
+import { screeningMovieDetails } from "@waslaeuftin/cinema-providers/internal/providers/screeningMovie";
 
 interface CineplexScreeningsResponse {
   screenedMovies: {
     id: string;
-    movie: {
+    movie: (ScreeningMovie & {
       id?: string | null;
       title: string;
       duration?: number | null;
@@ -31,7 +33,7 @@ interface CineplexScreeningsResponse {
           label: string | null;
         }[];
       }[];
-    }[];
+    })[];
   }[];
 }
 
@@ -84,6 +86,13 @@ const getQuery = (
           id
           title
           duration
+          synopsis
+          poster
+          genres
+          ageRating
+          youtubeTrailerId
+          trailers { hostingProvider externalId }
+          actors: credits(departments: [ACTING]) { person { fullName } }
           credits(departments: [DIRECTING]) {
             department
             role
@@ -91,7 +100,7 @@ const getQuery = (
               fullName
             }
           }
-          screenings {
+          screenings(cinemaIds: [${cineplexCinemaIds.map((id) => JSON.stringify(id)).join(", ")}], after: "${from.toISOString()}", before: "${to.toISOString()}") {
             cinema {
               id
             }
@@ -150,7 +159,9 @@ export const getCineplexMovies = async (
         )
         .map((name) => name.trim())
         .join(", ");
+      const details = screeningMovieDetails(movie);
       const evidence = {
+        ...details.evidence,
         ...(director ? { director } : {}),
         ...(typeof movie.duration === "number" &&
         Number.isSafeInteger(movie.duration) &&
@@ -167,6 +178,7 @@ export const getCineplexMovies = async (
             cinemaId,
             movieName: movie.title,
             provider: "Cineplex",
+            sourceMetadata: { fallback: details.fallback },
             providerSessionId: screening.onlineTicketingId || undefined,
             providerFilmId:
               typeof movie.id === "string" && movie.id.trim()
@@ -201,6 +213,7 @@ export const getCineplexMovies = async (
     cinemaId: showing.cinemaId,
     provider: showing.provider,
     providerFilmId: showing.providerFilmId,
+    sourceMetadata: showing.sourceMetadata,
     ...(showing.evidence ? { evidence: showing.evidence } : {}),
   }));
 
@@ -212,6 +225,6 @@ export const getCineplexMovies = async (
       to,
     })),
     movies,
-    showings,
+    showings: showings.map(({ sourceMetadata: _metadata, ...slot }) => slot),
   };
 };

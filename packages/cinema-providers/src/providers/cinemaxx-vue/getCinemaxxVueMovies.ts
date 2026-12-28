@@ -1,4 +1,5 @@
 import { load } from "cheerio";
+import moment from "moment-timezone";
 
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import {
@@ -9,11 +10,32 @@ import {
 const ORIGIN = "https://www.cinemaxx.de";
 const API = `${ORIGIN}/api/microservice`;
 
+const plain = (value: unknown): string | undefined =>
+  typeof value === "string"
+    ? load(value).text().trim() || undefined
+    : undefined;
+const media = (value: unknown): string | undefined => {
+  try {
+    const url = new URL(typeof value === "string" ? value : "");
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 type Attribute = { name: string };
 export interface CinemaxxVueFilm {
   filmTitle: string;
   filmUrl?: string;
   originalTitle?: string;
+  cast?: string | null;
+  releaseDate?: string | null;
+  synopsisShort?: string | null;
+  posterImageSrc?: string | null;
+  genres?: string[];
+  certificate?: { name?: string | null };
   director?: string | null;
   runningTime?: number | null;
   isDurationUnknown?: boolean | null;
@@ -24,6 +46,11 @@ export interface CinemaxxVueFilm {
       showTimeWithTimeZone: string;
       bookingUrl: string;
       screenName: string;
+      formattedPrice?: string;
+      isPriceVisible?: boolean;
+      isSoldOut?: boolean;
+      isBookingAvailable?: boolean;
+      endTime?: string;
       attributes: Attribute[];
     }[];
   }[];
@@ -139,11 +166,25 @@ export const parseCinemaxxVueFilms = (
   films: CinemaxxVueFilm[],
 ): ProviderCatalog => {
   const showings: ProviderCatalog["showings"] = [];
+  const movies = new Map<string, ProviderCatalog["movies"][number]>();
   const sessions = new Map<string, string>();
   for (const film of films) {
     if (!film.filmTitle.trim())
       throw new Error("CinemaxX/Vue: empty film title");
     const evidence = {
+      ...(typeof film.cast === "string" && film.cast.trim()
+        ? {
+            cast: film.cast
+              .split(",")
+              .map((name) => name.trim())
+              .filter(Boolean),
+          }
+        : {}),
+      ...(typeof film.releaseDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}(?:T00:00:00)?$/.test(film.releaseDate) &&
+      moment(film.releaseDate.slice(0, 10), "YYYY-MM-DD", true).isValid()
+        ? { catalogReleaseDate: film.releaseDate.slice(0, 10) }
+        : {}),
       ...(typeof film.originalTitle === "string" && film.originalTitle.trim()
         ? { originalTitle: film.originalTitle }
         : {}),
@@ -157,6 +198,16 @@ export const parseCinemaxxVueFilms = (
         ? { runtimeMinutes: film.runningTime }
         : {}),
     };
+    const fallback = Object.fromEntries(
+      Object.entries({
+        overview: plain(film.synopsisShort),
+        posterUrl: media(film.posterImageSrc),
+        genres: Array.isArray(film.genres)
+          ? film.genres.map(plain).filter(Boolean).join(", ") || undefined
+          : undefined,
+        certification: plain(film.certificate?.name),
+      }).filter(([, value]) => value !== undefined),
+    );
     for (const group of film.showingGroups) {
       for (const session of group.sessions) {
         if (typeof session.sessionId !== "string" || !session.sessionId.trim())
@@ -198,6 +249,47 @@ export const parseCinemaxxVueFilms = (
           );
         }
         sessions.set(session.sessionId, fingerprint);
+        const end =
+          typeof session.endTime === "string" &&
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(session.endTime)
+            ? moment.tz(
+                session.endTime,
+                "YYYY-MM-DDTHH:mm:ss",
+                true,
+                "Europe/Berlin",
+              )
+            : undefined;
+        const booking = {
+          ...(session.isPriceVisible === true && plain(session.formattedPrice)
+            ? { price: plain(session.formattedPrice) }
+            : {}),
+          ...(typeof session.isSoldOut === "boolean"
+            ? { soldOut: session.isSoldOut }
+            : {}),
+          ...(typeof session.isBookingAvailable === "boolean"
+            ? { bookable: session.isBookingAvailable }
+            : {}),
+          ...(end?.isValid() &&
+          end.format("YYYY-MM-DDTHH:mm:ss") === session.endTime &&
+          end.clone().add(1, "hour").format("YYYY-MM-DDTHH:mm:ss") !==
+            session.endTime &&
+          end.clone().subtract(1, "hour").format("YYYY-MM-DDTHH:mm:ss") !==
+            session.endTime &&
+          end.valueOf() > dateTime.getTime()
+            ? { endsAt: end.format() }
+            : {}),
+        };
+        const providerFilmId = bookingUrl.pathname.split("/")[4] || undefined;
+        movies.set(JSON.stringify([providerFilmId, film.filmTitle]), {
+          cinemaId,
+          name: film.filmTitle,
+          provider: "CinemaxxVue",
+          providerFilmId,
+          ...(Object.keys(evidence).length ? { evidence } : {}),
+          ...(Object.keys(fallback).length
+            ? { sourceMetadata: { fallback } }
+            : {}),
+        });
         showings.push({
           cinemaId,
           movieName: film.filmTitle,
@@ -205,6 +297,9 @@ export const parseCinemaxxVueFilms = (
           providerSessionId: session.sessionId,
           providerFilmId: bookingUrl.pathname.split("/")[4] || undefined,
           ...(Object.keys(evidence).length ? { evidence } : {}),
+          ...(Object.keys(booking).length
+            ? { sourceMetadata: { booking } }
+            : {}),
           dateTime,
           bookingUrl: bookingUrl.href,
           showingAdditionalData: [
@@ -227,20 +322,7 @@ export const parseCinemaxxVueFilms = (
     fetchedCinemaIds: [cinemaId],
     cinemaSourceKeys: { [cinemaId]: String(providerCinemaId) },
     completeCinemaPrograms: [{ cinemaId, from: new Date() }],
-    movies: [
-      ...new Map(
-        showings.map((showing) => [
-          JSON.stringify([showing.providerFilmId, showing.movieName]),
-          {
-            cinemaId,
-            name: showing.movieName,
-            provider: showing.provider,
-            providerFilmId: showing.providerFilmId,
-            evidence: showing.evidence,
-          },
-        ]),
-      ).values(),
-    ],
+    movies: [...movies.values()],
     showings,
   };
 };

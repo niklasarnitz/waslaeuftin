@@ -4,6 +4,11 @@ import moment from "moment-timezone";
 
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import { fetchTextWithBun } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import {
+  creditNames,
+  movieFallback,
+  youtubeId,
+} from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 type RecordData = Record<string, unknown>;
 
@@ -194,7 +199,10 @@ export const getCineprogMovies = async (
   if (!films.length || films.length > 1000)
     throw new Error("Empty or oversized Cineprog programme");
   const offsets = screeningOffsets(html);
-  const details = new Map<string, RecordData>();
+  const details = new Map<
+    string,
+    { facts: RecordData; trailerclips: unknown; posterUrl?: string }
+  >();
   const ids = [
     ...new Set(
       films.map((film) => {
@@ -209,14 +217,19 @@ export const getCineprogMovies = async (
     Array.from({ length: Math.min(4, ids.length) }, async () => {
       while (next < ids.length) {
         const id = ids[next++]!;
-        const detail = readLiteral(
-          await fetchHtml(`${base}/detail/${id}`),
-          "movie",
-        );
-        const facts = object(object(detail[`film_${id}`]).filmfakten);
+        const detailHtml = await fetchHtml(`${base}/detail/${id}`);
+        const detail = readLiteral(detailHtml, "movie");
+        const filmDetail = object(detail[`film_${id}`]);
+        const facts = object(filmDetail.filmfakten);
         if (text(facts.idf) !== id)
           throw new Error("Cineprog detail ID mismatch");
-        details.set(id, facts);
+        details.set(id, {
+          facts,
+          trailerclips: filmDetail.trailerclips,
+          posterUrl: load(detailHtml)("img[itemprop='image']")
+            .first()
+            .attr("src"),
+        });
       }
     }),
   );
@@ -232,7 +245,21 @@ export const getCineprogMovies = async (
     const id = text(facts.idf)!;
     const name = text(facts.titel);
     if (!name) throw new Error(`Missing Cineprog film title: ${id}`);
-    const detail = details.get(id)!;
+    const detailRecord = details.get(id)!;
+    const detail = detailRecord.facts;
+    const trailerclips = detailRecord.trailerclips;
+    const trailerIds = [
+      ...new Set(
+        Object.values(object(trailerclips ?? {}))
+          .map((clip) => youtubeId(object(clip).youtube_id))
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const cast = creditNames(
+      detail.castcrew
+        ? Object.values(object(object(detail.castcrew).Darsteller ?? {}))
+        : undefined,
+    );
     const directors = detail.castcrew
       ? Object.values(object(object(detail.castcrew).Regie ?? {}))
           .map(text)
@@ -244,6 +271,8 @@ export const getCineprogMovies = async (
     );
     const year = years?.length === 1 ? Number(years[0]) : undefined;
     const evidence = {
+      ...(cast ? { cast } : {}),
+      ...(trailerIds.length ? { youtubeTrailerIds: trailerIds } : {}),
       originalTitle: text(detail.originaltitel),
       productionYear: year && year <= 2100 ? year : undefined,
       director: directors || text(detail.director) || text(facts.director),
@@ -271,6 +300,20 @@ export const getCineprogMovies = async (
           identityScope: "catalogue-version-or-event",
           filmfakten: facts,
           detailFilmfakten: detail,
+          trailerclips,
+          fallback: movieFallback(
+            {
+              overview:
+                text(detail.inhalt_lang) ?? text(detail.inhalt) ?? facts.inhalt,
+              posterUrl: detailRecord.posterUrl,
+              trailerUrl: trailerIds[0]
+                ? `https://www.youtube.com/watch?v=${trailerIds[0]}`
+                : undefined,
+              genres: detail.genres ? object(detail.genres).genre : undefined,
+              certification: text(detail.fsk) ?? facts.fsk,
+            },
+            base,
+          ),
           vorstellungen_fakten: groups.map((group) =>
             object(group.vorstellungen_fakten ?? {}),
           ),
@@ -313,11 +356,12 @@ export const getCineprogMovies = async (
             throw new Error("Conflicting Cineprog session ID");
           if (previous) continue;
           seenSessions.set(providerSessionId, composite);
-          const labels = { ...facts, ...groupFacts, ...session };
+          const labels = { ...groupFacts, ...session };
           const additional = [
             text(session.saal_bezeichnung) ??
               (room ? `Saal ${room}` : undefined),
-            text(facts.Versionsmarker),
+            text(groupFacts.Versionsmarker) ??
+              (groups.length === 1 ? text(facts.Versionsmarker) : undefined),
             ...Object.entries(versionLabels)
               .filter(([key]) => {
                 const flag = labels[key];
@@ -325,6 +369,19 @@ export const getCineprogMovies = async (
                   flag === true || flag === 1 || flag === "1" || flag === "true"
                 );
               })
+              .map(([, label]) => label),
+            // Accessibility is only asserted by this exact session, never by
+            // film/group capabilities such as GretaStarks.
+            ...Object.entries({
+              AudioDescription: "Audiodeskription",
+              ClosedCaption: "Geschlossene Untertitel",
+              Hoerunterst: "Hörunterstützung",
+            })
+              .filter(([key]) =>
+                [true, 1, "1", "true"].includes(
+                  session[key] as string | number | boolean,
+                ),
+              )
               .map(([, label]) => label),
           ].filter((label): label is string => Boolean(label));
           catalog.showings.push({

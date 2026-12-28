@@ -1995,6 +1995,39 @@ describe("resolveAndPersistCatalog", () => {
     },
   );
 
+  test("new credits preserve an unmatched film and refresh its booking snapshot", async () => {
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    await resolveAndPersistCatalog([catalog]);
+    const id = storedShowings[0]!.movieId;
+    const film = {
+      cinemaId: 10,
+      name: "Film",
+      providerFilmId: "film-a",
+      evidence: { cast: ["Anna Beispiel"] },
+      sourceMetadata: { fallback: { overview: "Test" } },
+    };
+    catalog.movies = [film, film];
+    catalog.showings[0]!.sourceMetadata = {
+      booking: {
+        endsAt: "2099-12-01T20:30:00Z",
+        soldOut: true,
+        bookable: true,
+      },
+    };
+    expect((await resolveAndPersistCatalog([catalog])).heldShowings).toBe(0);
+    expect(storedShowings[0]).toMatchObject({
+      movieId: id,
+      sourceEvidence: film.evidence,
+      sourceMetadata: { movie: film.sourceMetadata },
+    });
+    expect(storedShowings[0]!.showingAdditionalData).toEqual([
+      "Ende: 21:30 Uhr",
+      expect.stringMatching(/^Ausverkauft \(Stand: /),
+    ]);
+  });
+
   test("explicit retry promotes only a verified source fallback inside complete coverage", async () => {
     const { resolveAndPersistCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
@@ -2003,6 +2036,8 @@ describe("resolveAndPersistCatalog", () => {
     catalog.showings[1]!.dateTime = tomorrow;
     await resolveAndPersistCatalog([catalog]);
     const fallback = storedShowings[0]!.movieId;
+    for (const showing of catalog.showings)
+      showing.evidence = { cast: ["Anna Beispiel"] };
     for (const row of storedShowings)
       row.matchEvaluatedAt = new Date(Date.now() - 1000);
     acceptedCandidate = {

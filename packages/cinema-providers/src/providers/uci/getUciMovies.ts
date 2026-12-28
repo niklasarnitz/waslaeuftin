@@ -6,6 +6,10 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import {
+  creditNames,
+  movieFallback,
+} from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 const ORIGIN = "https://www.uci-kinowelt.de";
 const TIMEZONE = "Europe/Berlin";
@@ -152,6 +156,7 @@ export const getUciMovies = async (
     )
       throw new Error("UCI: invalid film identity evidence");
     const evidence = {
+      cast: creditNames(descriptions.Darsteller),
       director: descriptions.Regie || undefined,
       runtimeMinutes: runtime ? Number(runtime) : undefined,
       originalTitle: descriptions.Originaltitel || undefined,
@@ -172,6 +177,22 @@ export const getUciMovies = async (
         descriptions,
         filmInfo,
         ageRating: film.find(".age-rating-info__icon img").attr("alt"),
+        fallback: movieFallback(
+          {
+            overview: descriptions.Beschreibung,
+            posterUrl: film.find(".film-poster img.film-thumb").attr("src"),
+            // Film-info also includes run-week/promotional labels. The final
+            // item after a runtime is the programme's explicitly displayed genre.
+            genres: film
+              .find(".film-info li")
+              .filter((_, item) => /^\d+\s*min$/i.test(clean($(item).text())))
+              .last()
+              .next("li")
+              .text(),
+            certification: film.find(".age-rating-info__icon img").attr("alt"),
+          },
+          ORIGIN,
+        ),
       },
     };
     const existingMovie = movies.get(filmId);
@@ -236,6 +257,13 @@ export const getUciMovies = async (
             [
               room,
               ...versionLabels.flatMap((v) => (v.label ? [v.label] : [])),
+              ...versionLabels.flatMap((v) =>
+                /^(?:audio description|audiodeskription)\b/i.test(
+                  v.description ?? "",
+                )
+                  ? ["Audiodeskription"]
+                  : [],
+              ),
               ...visibleLabels,
             ].filter(Boolean),
           ),

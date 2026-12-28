@@ -204,6 +204,7 @@ export const getKinoTicketsExpressMovies = async (
     );
   const movieContainers = $("main ul > li.bg-white");
   const breakfastFilmTitles = new Map<string, string>();
+  const fallbacks = new Map<string, Record<string, string | undefined>>();
 
   const rawData = Object.values(
     movieContainers.map((_, container): ProviderMovieWithShowings => {
@@ -251,7 +252,74 @@ export const getKinoTicketsExpressMovies = async (
         metadata.get("Laufzeit:") ?? "",
       );
       const runtimeMinutes = runtime ? Number(runtime[1]) : undefined;
+      const cast = [
+        ...new Set(
+          (metadata.get("Darsteller:") ?? "")
+            .split(",")
+            .map((name) => name.trim())
+            .filter(Boolean),
+        ),
+      ];
+      const youtubeTrailerIds = [
+        ...new Set(
+          container$("a[href]")
+            .toArray()
+            .flatMap((link) => {
+              if (container$(link).text().trim() !== "Trailer") return [];
+              try {
+                const url = new URL(container$(link).attr("href")!);
+                if (url.protocol !== "https:" || url.username || url.password)
+                  return [];
+                const id =
+                  url.hostname === "youtu.be"
+                    ? url.pathname.slice(1)
+                    : ["youtube.com", "www.youtube.com"].includes(
+                          url.hostname,
+                        ) && url.pathname === "/watch"
+                      ? url.searchParams.get("v")
+                      : null;
+                return id && /^[\w-]{11}$/.test(id) ? [id] : [];
+              } catch {
+                return [];
+              }
+            }),
+        ),
+      ];
+      if (providerFilmId) {
+        const poster = container$("img[src*='/assets/poster?']").attr("src");
+        let posterUrl: string | undefined;
+        try {
+          const url = new URL(poster ?? "", "https://kinotickets.express");
+          if (
+            poster &&
+            url.protocol === "https:" &&
+            !url.username &&
+            !url.password
+          )
+            posterUrl = url.href;
+        } catch {
+          // Ignore invalid optional images.
+        }
+        const fsk = /\/FSK_(0|6|12|16|18)\.svg$/.exec(
+          container$("img[src*='/img/fsk/']").attr("src") ?? "",
+        )?.[1];
+        const fallback = {
+          overview:
+            container$("[data-read-more-target='content']").text().trim() ||
+            undefined,
+          posterUrl,
+          trailerUrl: youtubeTrailerIds[0]
+            ? `https://www.youtube.com/watch?v=${youtubeTrailerIds[0]}`
+            : undefined,
+          genres: metadata.get("Genre:") || undefined,
+          certification: fsk ? `FSK ${fsk}` : undefined,
+        };
+        if (Object.values(fallback).some(Boolean))
+          fallbacks.set(providerFilmId, fallback);
+      }
       const evidence = {
+        ...(cast.length ? { cast } : {}),
+        ...(youtubeTrailerIds.length ? { youtubeTrailerIds } : {}),
         ...(productionYear && productionYear >= 1800 && productionYear <= 2100
           ? { productionYear }
           : {}),
@@ -313,7 +381,19 @@ export const getKinoTicketsExpressMovies = async (
         );
   for (const movie of rawData) {
     const detail = details.get(movie.providerFilmId ?? "");
-    if (detail) movie.evidence = { ...detail.evidence, ...movie.evidence };
+    if (detail) {
+      const youtubeTrailerIds = [
+        ...new Set([
+          ...(detail.evidence.youtubeTrailerIds ?? []),
+          ...(movie.evidence?.youtubeTrailerIds ?? []),
+        ]),
+      ];
+      movie.evidence = {
+        ...detail.evidence,
+        ...movie.evidence,
+        ...(youtubeTrailerIds.length ? { youtubeTrailerIds } : {}),
+      };
+    }
   }
 
   const linkedDetailUrls = new Map<string, Set<string>>();
@@ -385,10 +465,19 @@ export const getKinoTicketsExpressMovies = async (
     provider: "KinoTicketsExpress",
     providerFilmId: movie.providerFilmId,
     ...(movie.evidence ? { evidence: movie.evidence } : {}),
-    ...(details.has(movie.providerFilmId ?? "")
+    ...(details.has(movie.providerFilmId ?? "") ||
+    fallbacks.has(movie.providerFilmId ?? "")
       ? {
           sourceMetadata: {
-            identityDetailsUrl: details.get(movie.providerFilmId ?? "")!.url,
+            ...(fallbacks.has(movie.providerFilmId ?? "")
+              ? { fallback: fallbacks.get(movie.providerFilmId ?? "") }
+              : {}),
+            ...(details.has(movie.providerFilmId ?? "")
+              ? {
+                  identityDetailsUrl: details.get(movie.providerFilmId ?? "")!
+                    .url,
+                }
+              : {}),
             ...(linkedDetailUrls.has(movie.providerFilmId ?? "")
               ? {
                   linkedIdentityDetailsUrls: [

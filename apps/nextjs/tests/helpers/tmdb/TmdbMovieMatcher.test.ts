@@ -2945,6 +2945,64 @@ describe("TmdbMovieMatcher audited cinema titles", () => {
     ).toBe(670);
   });
 
+  test("a short runtime discrepancy needs an official trailer and distinct cast or directing credits", async () => {
+    const film = movie(7, "Verzaubert", 2026, "Enchanted");
+    const cast = ["Lee Morgan", "Ada Stein", "Ren Wu"];
+    const director = "Robin West, Sam Ellis";
+    const key = "3v0Ey26TOJs";
+    mockTmdb((url) =>
+      Response.json(
+        url.pathname.endsWith("/alternative_titles")
+          ? { titles: [] }
+          : url.pathname.startsWith("/3/movie/")
+            ? {
+                ...film,
+                runtime: 103,
+                credits: {
+                  cast: cast.map((name) => ({ name })),
+                  crew: [
+                    { job: "Director", name: "Robin West" },
+                    { job: "Co-Director", name: "Sam Ellis" },
+                  ],
+                },
+                videos: {
+                  results: [
+                    { site: "YouTube", type: "Trailer", official: true, key },
+                  ],
+                },
+              }
+            : { results: [film] },
+      ),
+    );
+    const matcher = new TmdbMovieMatcher();
+    const evidence = { runtimeMinutes: 109, youtubeTrailerIds: [key], cast };
+    const pair = cast.slice(0, 2);
+    expect(
+      (await matcher.evaluate(film.title, evidence)).acceptedCandidate
+        ?.tmdbMovieId,
+    ).toBe(7);
+    expect(
+      (
+        await matcher.evaluate(film.title, {
+          ...evidence,
+          director,
+          cast: pair,
+        })
+      ).acceptedCandidate?.tmdbMovieId,
+    ).toBe(7);
+    for (const change of [
+      { director: "Sam Ellis" },
+      { cast: [...pair, "Ada Stein"] },
+      { youtubeTrailerIds: [] },
+      { runtimeMinutes: 114 },
+      { originalTitle: "Another" },
+    ])
+      expect(
+        (await matcher.evaluate(film.title, { ...evidence, ...change }))
+          .acceptedCandidate,
+      ).toBeNull();
+  });
+
   test("an official trailer resolves conflicting runtime only with complete titles and a known matching director", async () => {
     let official = true;
     let type = "Trailer";
@@ -3109,6 +3167,7 @@ describe("TmdbMovieMatcher audited cinema titles", () => {
 
   test("a shared official trailer corroborates a working original title only with complete known identity", async () => {
     const title = "PAW Patrol: Der Dino Film";
+    let regionalOnly = false;
     let official = true;
     let videoType = "Teaser";
     let videoSite = "YouTube";
@@ -3127,14 +3186,17 @@ describe("TmdbMovieMatcher audited cinema titles", () => {
                     : [],
                 },
                 videos: {
-                  results: [
-                    {
-                      site: videoSite,
-                      key: "aHw4PuLCUIc",
-                      type: videoType,
-                      official,
-                    },
-                  ],
+                  results:
+                    regionalOnly && url.searchParams.get("language") !== "de-DE"
+                      ? []
+                      : [
+                          {
+                            site: videoSite,
+                            key: "aHw4PuLCUIc",
+                            type: videoType,
+                            official,
+                          },
+                        ],
                 },
               }
             : {
@@ -3165,6 +3227,12 @@ describe("TmdbMovieMatcher audited cinema titles", () => {
     expect(
       (await matcher.evaluate(title, evidence)).acceptedCandidate?.tmdbMovieId,
     ).toBe(1185806);
+    regionalOnly = true;
+    expect(
+      (await new TmdbMovieMatcher().evaluate(title, evidence)).acceptedCandidate
+        ?.tmdbMovieId,
+    ).toBe(1185806);
+    regionalOnly = false;
     for (const conflicting of [
       { ...evidence, youtubeTrailerIds: ["OHGIHaDxYy8"] },
       { ...evidence, director: "Different Director" },
@@ -3253,6 +3321,289 @@ describe("TmdbMovieMatcher audited cinema titles", () => {
       (await matcher.evaluate("Unlisted translation", evidence))
         .acceptedCandidate,
     ).toBeNull();
+  });
+
+  test("a presentation suffix requires the full film title and an official trailer", async () => {
+    const film = movie(7, "Horizon: The Return", 2026);
+    const director = "Lee Morgan";
+    const key = "4nHEbnIUEHg";
+    mockTmdb((url) =>
+      Response.json(
+        url.pathname.endsWith("/alternative_titles")
+          ? { titles: [] }
+          : url.pathname.startsWith("/3/movie/")
+            ? {
+                ...film,
+                runtime: 120,
+                credits: { crew: [{ job: "Director", name: director }] },
+                videos: {
+                  results: [
+                    { site: "YouTube", type: "Trailer", official: true, key },
+                  ],
+                },
+              }
+            : {
+                results:
+                  url.searchParams.get("query") === film.title ? [film] : [],
+              },
+      ),
+    );
+    const matcher = new TmdbMovieMatcher();
+    const title = `${film.title} - Infinity Vision`;
+    const evidence = {
+      director,
+      originalTitle: title,
+      runtimeMinutes: 120,
+      youtubeTrailerIds: [key],
+    };
+    const result = await matcher.evaluate(title, evidence);
+    expect(result.requestedTitle).toBe(title);
+    expect(result.acceptedCandidate?.tmdbMovieId).toBe(7);
+    expect(
+      (
+        await matcher.evaluate(title, {
+          ...evidence,
+          youtubeTrailerIds: ["01234567890"],
+        })
+      ).acceptedCandidate,
+    ).toBeNull();
+    expect(
+      (
+        await matcher.evaluate(
+          "Horizon: Another Film - Infinity Vision",
+          evidence,
+        )
+      ).acceptedCandidate,
+    ).toBeNull();
+  });
+
+  test("tour broadcasts keep the city and New Year's Eve concerts keep the year", async () => {
+    const tour = movie(1, "World Tour 2026 in Jakarta", 2026);
+    const concert = movie(2, "Orchester: Silvesterkonzert 2026", 2026);
+    expect(
+      (await evaluate(`${tour.title}: Live Viewing`, [tour])).acceptedCandidate
+        ?.tmdbMovieId,
+    ).toBe(1);
+    expect(
+      (await evaluate("World Tour 2026 in Seoul: Live Viewing", [tour]))
+        .acceptedCandidate,
+    ).toBeNull();
+    expect(
+      (await evaluate(`${concert.title}/27`, [concert])).acceptedCandidate
+        ?.tmdbMovieId,
+    ).toBe(2);
+    expect(
+      (await evaluate("Orchester: Silvesterkonzert 2025/26", [concert]))
+        .acceptedCandidate,
+    ).toBeNull();
+  });
+
+  test("numbered films need an exact opening and close runtime without a literal original title", async () => {
+    const film = movie(1, "Vögel 3 - Der Film", 2026, "The Birds Movie 3");
+    const date = "2026-12-23";
+    mockTmdb((url) =>
+      Response.json(
+        url.pathname.endsWith("/alternative_titles")
+          ? { titles: [] }
+          : url.pathname.startsWith("/3/movie/")
+            ? {
+                ...film,
+                runtime: 96,
+                release_dates: {
+                  results: [
+                    {
+                      iso_3166_1: "DE",
+                      release_dates: [
+                        { type: 3, release_date: date },
+                        { type: 3, release_date: "2027-01-02" },
+                      ],
+                    },
+                  ],
+                },
+              }
+            : { results: url.searchParams.has("year") ? [] : [film] },
+      ),
+    );
+    const matcher = new TmdbMovieMatcher();
+    const evidence = {
+      productionYear: 2027,
+      catalogReleaseDate: date,
+      runtimeMinutes: 98,
+    };
+    for (const originalTitle of [undefined, "The Birds Movie III"]) {
+      const input = { ...evidence, originalTitle };
+      expect(
+        (await matcher.evaluate(film.title, input)).acceptedCandidate
+          ?.tmdbMovieId,
+      ).toBe(1);
+      for (const change of [
+        { runtimeMinutes: 99 },
+        { catalogReleaseDate: "2027-01-02" },
+        { originalTitle: "The Birds Movie II" },
+      ])
+        expect(
+          (await matcher.evaluate(film.title, { ...input, ...change }))
+            .acceptedCandidate,
+        ).toBeNull();
+    }
+  });
+
+  test("a catalog date must match the German theatrical opening to corroborate an adjacent year", async () => {
+    const title = "Rafadan Tayfa: Gordion";
+    const film = movie(1234054, title, 2026);
+    mockTmdb((url) => {
+      if (url.pathname.endsWith("/alternative_titles"))
+        return Response.json({ titles: [] });
+      if (url.pathname.startsWith("/3/movie/"))
+        return Response.json({
+          ...film,
+          runtime: url.searchParams.has("language") ? 90 : 0,
+          release_dates: {
+            results: [
+              {
+                iso_3166_1: "DE",
+                release_dates: [
+                  { type: 3, release_date: "2026-12-24T00:00:00Z" },
+                ],
+              },
+            ],
+          },
+        });
+      return Response.json({
+        results: url.searchParams.has("year") ? [] : [film],
+      });
+    });
+    const evidence = {
+      productionYear: 2025,
+      originalTitle: title,
+      runtimeMinutes: 90,
+      catalogReleaseDate: "2026-12-24",
+    };
+    const matcher = new TmdbMovieMatcher();
+    expect(
+      (await matcher.evaluate(title, evidence)).acceptedCandidate?.tmdbMovieId,
+    ).toBe(film.id);
+    for (const change of [
+      { catalogReleaseDate: "2026-12-25" },
+      { productionYear: 2024 },
+      { runtimeMinutes: 101 },
+      { originalTitle: "Other" },
+    ])
+      expect(
+        (await matcher.evaluate(title, { ...evidence, ...change }))
+          .acceptedCandidate,
+      ).toBeNull();
+    expect(
+      (await matcher.evaluate(`${title} (2025)`, evidence)).acceptedCandidate,
+    ).toBeNull();
+  });
+
+  test("a numbered working title needs a recorded franchise alias and the complete subtitle", async () => {
+    const film = movie(1260649, "Jumanji: Open World", 2026);
+    const cast = ["Dwayne Johnson", "Kevin Hart", "Jack Black"];
+    const director = "Jake Kasdan";
+    mockTmdb((url) =>
+      Response.json(
+        url.pathname.endsWith("/alternative_titles")
+          ? { titles: [{ title: "Jumanji 3" }] }
+          : url.pathname.startsWith("/3/movie/")
+            ? {
+                ...film,
+                runtime: 121,
+                credits: {
+                  crew: [{ job: "Director", name: director }],
+                  cast: cast.map((name) => ({ name })),
+                },
+              }
+            : { results: [film] },
+      ),
+    );
+    const evidence = {
+      productionYear: 2026,
+      runtimeMinutes: 121,
+      cast,
+      director,
+      originalTitle: "Jumanji 3: Open World",
+    };
+    const matcher = new TmdbMovieMatcher();
+    expect(
+      (await matcher.evaluate(film.title, evidence)).acceptedCandidate
+        ?.tmdbMovieId,
+    ).toBe(film.id);
+    for (const originalTitle of [
+      "Jumanji 4: Open World",
+      "Jumanji 3: Next Level",
+    ])
+      expect(
+        (await matcher.evaluate(film.title, { ...evidence, originalTitle }))
+          .acceptedCandidate,
+      ).toBeNull();
+  });
+
+  test("a regional official teaser can corroborate incomplete directing credits, not a different director", async () => {
+    const film = movie(1619903, "Das Neinhorn", 2027);
+    const title = "Das NEINhorn - Der Film!";
+    mockTmdb((url) =>
+      Response.json(
+        url.pathname.endsWith("/alternative_titles")
+          ? { titles: [{ title }] }
+          : url.pathname.startsWith("/3/movie/")
+            ? {
+                ...film,
+                runtime: 0,
+                credits: {
+                  crew: [{ job: "Director", name: "Marc-Uwe Kling" }],
+                },
+                videos: {
+                  results: url.searchParams.has("language")
+                    ? [
+                        {
+                          site: "YouTube",
+                          official: true,
+                          key: "ulg-J5uv_lo",
+                          type: "Teaser",
+                        },
+                      ]
+                    : [],
+                },
+              }
+            : { results: [film] },
+      ),
+    );
+    const evidence = {
+      productionYear: 2027,
+      runtimeMinutes: 100,
+      director: "Marc-Uwe Kling, Johannes Weiland",
+      youtubeTrailerIds: ["ulg-J5uv_lo"],
+    };
+    const matcher = new TmdbMovieMatcher();
+    expect(
+      (await matcher.evaluate(title, evidence)).acceptedCandidate?.tmdbMovieId,
+    ).toBe(film.id);
+    const team = {
+      director: "Marc-Uwe Kling / Michael Sieber / Johannes Weiland",
+      runtimeMinutes: 72,
+    };
+    expect(
+      (await matcher.evaluate(film.title, team)).acceptedCandidate?.tmdbMovieId,
+    ).toBe(film.id);
+    for (const change of [
+      { director: "Marc-Uwe Kling, Another" },
+      { runtimeMinutes: 105 },
+      { germanTheatricalReleaseDate: "2027-01-02" },
+    ])
+      expect(
+        (await matcher.evaluate(film.title, { ...team, ...change }))
+          .acceptedCandidate,
+      ).toBeNull();
+    for (const change of [
+      { director: "Other, Another" },
+      { youtubeTrailerIds: ["01234567890"] },
+    ])
+      expect(
+        (await matcher.evaluate(title, { ...evidence, ...change }))
+          .acceptedCandidate,
+      ).toBeNull();
   });
 
   test("corroborates a production year with the first recorded release, not a later rerelease", async () => {

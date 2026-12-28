@@ -25,6 +25,20 @@ describe("scheduleDay", () => {
       { id: 4, dateTime: new Date(now + 30 * 86_400_000), isListed: true },
     ];
     const db = {
+      $queryRaw: () =>
+        Promise.resolve([
+          {
+            movieId: 99,
+            rawMovieName: "Fixture Film",
+            runtime: 92,
+            fallback: {
+              overview: "<p>Film</p>",
+              posterUrl: "https://example.org/poster.jpg",
+              trailerUrl: "javascript:alert(1)",
+              secret: "private",
+            },
+          },
+        ]),
       cinema: {
         findMany: () => Promise.resolve([{ id: 10 }]),
         findFirst: (params: {
@@ -82,6 +96,12 @@ describe("scheduleDay", () => {
       await import("@waslaeuftin/api/internal/router/cinema");
     const caller = cinemaRouter.createCaller({ db, headers: new Headers() });
     const result = await caller.getCinemaBySlug({ cinemaSlug: "fixture" });
+    expect(result?.movies[0]?.coverUrl).toBe("https://example.org/poster.jpg");
+    expect(result?.movies[0]?.providerMetadata).toMatchObject({
+      overview: "Film",
+      runtime: 92,
+    });
+    expect(JSON.stringify(result)).not.toMatch(/private|javascript:/);
     expect(
       result?.movies.flatMap((movie) => movie.showings.map((row) => row.id)),
     ).toEqual([2, 4]);

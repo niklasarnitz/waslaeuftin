@@ -31,6 +31,22 @@ export const FETCH_SHOW_GROUPS_FOR_CINEMA = gql`
           directors {
             name
           }
+          actors {
+            name
+          }
+          description
+          shortDescription
+          thumbnailImage {
+            url
+            isFallback
+          }
+          genres {
+            name
+          }
+          contentRating {
+            name
+            minimumAge
+          }
           trailers {
             format
             remoteVideoId
@@ -40,6 +56,14 @@ export const FETCH_SHOW_GROUPS_FOR_CINEMA = gql`
           data {
             id
             beginning
+            isBookable
+            isReservable
+            audioLanguage {
+              name
+            }
+            subtitleLanguage {
+              name
+            }
             auditorium {
               name
             }

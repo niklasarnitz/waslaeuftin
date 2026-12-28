@@ -49,6 +49,7 @@ test("Kinopolis imports all film dates, including presales, with stable film IDs
   ) => `<body data-x-date="2027-12-31 22:00:00x">
     <h1>${title} / <span class="hl--sub">Original ${title}</span></h1>
     <div class="movie__specs-el"><span class="movie__specs-title">Produktionsjahr:</span>2003</div>
+    <div class="movie__specs-el"><span class="movie__specs-title">Start:</span> 02.09.2004 | 1.&nbsp;Spielwoche</div>
     <div class="movie__specs-el"><span class="movie__specs-title">Dauer:</span>120 Minuten</div>
     <div data-performance-ids=[${id}]><div class="prog-nav__day">${label}</div></div>
     <div data-performance-id="${id}"><a class="prog2__time" href="/vi/programm/vorstellung/${id}">${time}</a>
@@ -85,6 +86,7 @@ test("Kinopolis imports all film dates, including presales, with stable film IDs
         providerFilmId: "oldboy",
         evidence: {
           productionYear: 2003,
+          catalogReleaseDate: "2004-09-02",
           originalTitle: "Original Oldboy",
           runtimeMinutes: 120,
         },
@@ -181,6 +183,68 @@ const pmkino = () => ({
       },
     },
   },
+});
+
+test("Forum retains labelled cast and safe fallback media without treating member prices as public prices", async () => {
+  const data = pmkino();
+  const movie = data.apiData.movies.items["pk-a"];
+  const enriched = {
+    ...movie,
+    actors: [null, { name: " Choi Min-sik " }, { name: "Choi Min-sik" }],
+    description: "<p>A <b>story</b>.</p>",
+    genres: ["Thriller"],
+    fsk: 16,
+    images: { poster: { url: "/poster.jpg" } },
+    trailerURL: "https://www.youtube.com/watch?v=aHw4PuLCUIc",
+  };
+  await withPages(
+    {
+      "https://rastatt.forumcinemas.de/programmuebersicht/": embedded(
+        "pmkinoFrontVars",
+        {
+          ...data,
+          apiData: {
+            ...data.apiData,
+            movies: {
+              items: { ...data.apiData.movies.items, "pk-a": enriched },
+            },
+            performances: {
+              items: {
+                ...data.apiData.performances.items,
+                a: {
+                  ...data.apiData.performances.items.a,
+                  priceInfo: {
+                    lowestCustomerCardPrice: { amount: 7.9, currency: "EUR" },
+                  },
+                  occupationPercent: 100,
+                  limitations: { purchaseUntil: 1796155200000 },
+                },
+              },
+            },
+          },
+        },
+      ),
+    },
+    async () => {
+      const result = await getComtradaCineOrderMovies(
+        8,
+        metadata("https://cineorder.forumcinemas.de", "fra"),
+      );
+      expect(result.movies[0]?.evidence).toMatchObject({
+        cast: ["Choi Min-sik"],
+        youtubeTrailerIds: ["aHw4PuLCUIc"],
+      });
+      expect(result.showings[0]?.evidence?.cast).toEqual(["Choi Min-sik"]);
+      expect(result.movies[0]?.sourceMetadata?.fallback).toEqual({
+        overview: "A story.",
+        posterUrl: "https://rastatt.forumcinemas.de/poster.jpg",
+        trailerUrl: "https://www.youtube.com/watch?v=aHw4PuLCUIc",
+        genres: "Thriller",
+        certification: "FSK 16",
+      });
+      expect(result.showings[0]?.sourceMetadata?.booking).toBeUndefined();
+    },
+  );
 });
 
 test("Forum joins presentation variants and extra films by source ID without importing another cinema", async () => {
@@ -415,6 +479,11 @@ test.each([
           metadata("https://cineorder.filmpalast.net", "zkm"),
         );
         expect(result.movies[0]?.evidence?.youtubeTrailerIds).toEqual(expected);
+        if (!trailerURL.startsWith("https://")) {
+          expect(result.movies[0]?.sourceMetadata?.fallback).toMatchObject({
+            trailerUrl: undefined,
+          });
+        }
         expect(result.movies[0]?.evidence?.runtimeMinutes).toBe(106);
         expect(result.showings[0]?.evidence).toEqual(
           result.movies[0]?.evidence,
@@ -444,12 +513,20 @@ test("Gernsbach normalizes singleton and array screenings, preserves individual 
           director: "John G. Avildsen",
           laufzeit: "119",
           Versionsmarker: {},
+          KinoStart_D: "1977-08-25",
+          KinoStart_hier: "2026-12-01",
+          inhalt: "<p>A boxer.</p>",
+          fsk: "12",
+          AudioDescription: "1",
         },
         vorstellungen: {
           vorstellungen_fakten: {
             DolbySiebenEins: "1",
             GretaStarks: "1",
             DolbyAtmos: {},
+            DBox: "1",
+            ClosedCaption: "1",
+            imax: "0",
           },
           termine: {
             "datum_2026-12-01": screening("2026-12-01", "19:15", "winter"),
@@ -477,6 +554,11 @@ test("Gernsbach normalizes singleton and array screenings, preserves individual 
       expect(result.movies[0]?.evidence).toEqual({
         director: "John G. Avildsen",
         runtimeMinutes: 119,
+        germanTheatricalReleaseDate: "1977-08-25",
+      });
+      expect(result.movies[0]?.sourceMetadata?.fallback).toEqual({
+        overview: "A boxer.",
+        certification: "FSK 12",
       });
       expect(
         result.showings.map((s) => [s.dateTime.toISOString(), s.bookingUrl]),
@@ -489,6 +571,8 @@ test("Gernsbach normalizes singleton and array screenings, preserves individual 
         "Kino 1",
         "Dolby 7.1",
         "Greta & Starks",
+        "D-BOX",
+        "Closed Caption",
       ]);
     },
   );

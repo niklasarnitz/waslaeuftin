@@ -1,3 +1,5 @@
+import { load } from "cheerio";
+
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import {
   fetchProgramme,
@@ -13,8 +15,15 @@ type PmkinoMovie = {
   startingDate?: string | null;
   length?: number | null;
   directors?: { name: string }[] | null;
+  actors?: ({ name?: string | null } | null)[] | null;
+  description?: string | null;
+  descriptionShort?: string | null;
+  genres?: string[] | null;
+  fsk?: number | null;
   trailerURL?: string | null;
-  images?: { poster?: { alt?: string | null } | null } | null;
+  images?: {
+    poster?: { alt?: string | null; url?: string | null } | null;
+  } | null;
 };
 
 type PmkinoProgramme = {
@@ -137,18 +146,62 @@ export const getPmkinoCatalog = async (
         MovieIdentityEvidenceSchema.shape.germanTheatricalReleaseDate.safeParse(
           record.startingDate,
         );
+      const httpsUrl = (value: string | null | undefined) => {
+        try {
+          const url = value?.startsWith("/")
+            ? new URL(value, baseUrl)
+            : new URL(value ?? "");
+          return value &&
+            url.protocol === "https:" &&
+            !url.username &&
+            !url.password
+            ? url.href
+            : undefined;
+        } catch {
+          return undefined;
+        }
+      };
+      const cast = [
+        ...new Set(
+          (Array.isArray(record.actors) ? record.actors : []).flatMap(
+            (actor) =>
+              typeof actor?.name === "string" && actor.name.trim()
+                ? [actor.name.trim()]
+                : [],
+          ),
+        ),
+      ];
       movie = {
         cinemaId,
         name: record.title,
         provider: "ComtradaCineOrder",
         providerFilmId: record.id,
         sourceMetadata: {
+          fallback: {
+            overview:
+              load(record.description || record.descriptionShort || "")
+                .text()
+                .trim() || undefined,
+            posterUrl: httpsUrl(record.images?.poster?.url),
+            trailerUrl: httpsUrl(record.trailerURL),
+            genres:
+              record.genres
+                ?.filter((genre) => typeof genre === "string" && genre.trim())
+                .map((genre) => genre.trim())
+                .join(", ") || undefined,
+            certification:
+              typeof record.fsk === "number" &&
+              [0, 6, 12, 16, 18].includes(record.fsk)
+                ? `FSK ${record.fsk}`
+                : undefined,
+          },
           posterAlt: record.images?.poster?.alt,
           productionYear: record.productionYear,
           startingDate: record.startingDate,
           originalTitle: record.origTitle,
         },
         evidence: {
+          ...(cast.length ? { cast } : {}),
           ...(youtubeTrailerId
             ? { youtubeTrailerIds: [youtubeTrailerId] }
             : {}),

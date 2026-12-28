@@ -13,6 +13,8 @@ test("identity evidence: cinfinity keeps same-title native films and clean direc
           {
             id: "first",
             title: "Film",
+            youtubeTrailerId: "abcd1234567",
+            synopsis: "First synopsis",
             duration: 99,
             credits: [
               {
@@ -64,7 +66,12 @@ test("identity evidence: cinfinity keeps same-title native films and clean direc
       {
         provider: "Cinfinity",
         providerFilmId: "first",
-        evidence: { director: "Ed Herzog", runtimeMinutes: 99 },
+        evidence: {
+          director: "Ed Herzog",
+          runtimeMinutes: 99,
+          youtubeTrailerIds: ["abcd1234567"],
+        },
+        sourceMetadata: { fallback: { overview: "First synopsis" } },
       },
       {
         provider: "Cinfinity",

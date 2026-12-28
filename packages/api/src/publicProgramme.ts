@@ -1,5 +1,7 @@
-import type { Countries, Prisma } from "@waslaeuftin/db";
+import type { ProviderMetadata } from "@waslaeuftin/core";
+import type { Countries, Prisma, db as prismaDb } from "@waslaeuftin/db";
 import { withScheduleTimeZone } from "@waslaeuftin/api/internal/scheduleDay";
+import { classifySneakTitle } from "@waslaeuftin/core";
 import { compareMoviesByTitle } from "@waslaeuftin/core/movieGrouping";
 
 export const publicTmdbMetadataSelect = {
@@ -92,8 +94,99 @@ const publicMetadata = (metadata: PublicShowing["movie"]["tmdbMetadata"]) =>
     productionCompanies: publicCredits(metadata.productionCompanies),
   };
 
+const plainText = (value: unknown, limit: number) =>
+  typeof value === "string"
+    ? value
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, limit) || undefined
+    : undefined;
+
+const mediaUrl = (value: unknown) => {
+  if (typeof value !== "string" || value.length > 2048 || !URL.canParse(value))
+    return;
+  const url = new URL(value);
+  if (
+    url.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    url.hostname.includes(".") &&
+    !/^[\d.]+$/.test(url.hostname)
+  )
+    return url.href;
+};
+
+// Only read one listed slot per unmatched film. Keep the private payload out
+// of the programme query, and never present provider data as a TMDB match.
+export const providerFilmDetails = async (
+  db: typeof prismaDb,
+  ids: number[],
+) => {
+  const rows = ids.length
+    ? await db.$queryRaw<
+        {
+          movieId: number;
+          rawMovieName: string;
+          fallback: Record<string, unknown> | null;
+          runtime: unknown;
+        }[]
+      >`
+    SELECT "movieId", "rawMovieName", "sourceMetadata" #> '{movie,fallback}' AS fallback,
+           "sourceEvidence" -> 'runtimeMinutes' AS runtime
+    FROM "Showing" WHERE id = ANY(${ids}::int[]) AND "isListed"
+  `
+    : [];
+  return new Map(
+    rows
+      .filter((row) => !classifySneakTitle(row.rawMovieName).isUnannounced)
+      .map(({ movieId, fallback, runtime }) => [
+        movieId,
+        {
+          overview: plainText(fallback?.overview, 3000),
+          genres: plainText(fallback?.genres, 160),
+          certification: plainText(fallback?.certification, 48),
+          trailerUrl: mediaUrl(fallback?.trailerUrl),
+          posterUrl: mediaUrl(fallback?.posterUrl),
+          runtime:
+            typeof runtime === "number" &&
+            Number.isSafeInteger(runtime) &&
+            runtime > 0
+              ? runtime
+              : undefined,
+        },
+      ]),
+  );
+};
+
+export const groupProgramme = async <
+  C extends { country: Countries; showings: PublicShowing[] },
+>(
+  db: typeof prismaDb,
+  cinemas: C[],
+) => {
+  const grouped = cinemas.map(groupCinemaShowings);
+  const unmatched = grouped.flatMap((cinema) =>
+    cinema.movies.filter((movie) => !movie.tmdbMetadata),
+  );
+  const details = await providerFilmDetails(
+    db,
+    unmatched.flatMap((movie) =>
+      movie.showings.slice(0, 1).map((slot) => slot.id),
+    ),
+  );
+  for (const movie of unmatched) {
+    const fallback = details.get(movie.movieId);
+    if (!fallback) continue;
+    movie.providerMetadata = fallback;
+    movie.coverUrl ??= fallback.posterUrl ?? null;
+  }
+  return grouped;
+};
+
 /** The same public per-cinema movie shape for cities, nearby, favourites and slugs. */
-export const groupCinemaShowings = <
+const groupCinemaShowings = <
   C extends { country: Countries; showings: PublicShowing[] },
 >(
   rawCinema: C,
@@ -101,6 +194,7 @@ export const groupCinemaShowings = <
   const { showings, ...cinema } = rawCinema;
   type Movie = Omit<PublicShowing["movie"], "id" | "tmdbMetadata"> & {
     tmdbMetadata: ReturnType<typeof publicMetadata>;
+    providerMetadata?: ProviderMetadata;
     movieId: number;
     showings: (Omit<PublicShowing, "movie"> & { timeZone: string })[];
   };

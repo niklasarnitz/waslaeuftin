@@ -7,10 +7,15 @@ import type { ShowingFilterOptions } from "../showingTags/categorizeShowingTags"
 export const TAG_OPTIONS = [
   { id: "OV", label: "OV" },
   { id: "OmU", label: "OmU" },
+  { id: "Untertitel", label: "Untertitel" },
+  { id: "Englisch", label: "Englisch" },
   { id: "3D", label: "3D" },
   { id: "IMAX", label: "IMAX" },
   { id: "70mm/35mm", label: "70mm / 35mm" },
   { id: "Atmos", label: "Atmos" },
+  { id: "Audiodeskription", label: "Audiodeskription" },
+  { id: "Rollstuhl", label: "Rollstuhlplätze" },
+  { id: "Recliner", label: "Recliner" },
 ] as const;
 
 export const TIME_OPTIONS: {

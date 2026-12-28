@@ -65,6 +65,18 @@ export const compareFilmCredits = (
   };
 };
 
+// Additional directing credits for a specific theatrical release, not aliases
+// for another film by the same director.
+export const publishedDirectingTeams = [
+  {
+    source: "https://www.visionkino.de/filmtipps/das-neinhorn",
+    title: "Das Neinhorn",
+    releaseDate: "2027-01-01",
+    minutes: 72,
+    directors: ["Marc-Uwe Kling", "Johannes Weiland", "Michael Sieber"],
+  },
+];
+
 // Some providers flatten several roles into one director field. Account for
 // every name in the listing instead of treating the first director as enough.
 export const publishedCredits = [

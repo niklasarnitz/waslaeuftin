@@ -5,6 +5,40 @@ import {
   parseKinoTicketsExpressDateTime,
 } from "@waslaeuftin/cinema-providers/server";
 
+test("KTE retains only labelled cast and validated catalogue trailers with safe plain fallbacks", async () => {
+  const request = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(`<main><ul>
+    <li class="bg-white" id="movie-1">
+      <h2 class="text-xl sm:text-3xl font-bold text-primary">Film</h2>
+      <p><b>Darsteller:</b> Actor A, Actor B, Actor A<br><b>Genre:</b> Drama</p>
+      <img src="/test/assets/poster?movieId=1"><img src="/img/fsk/FSK_12.svg">
+      <span data-read-more-target="content">A <b>story</b>.</span>
+      <a href="https://www.youtube.com/watch?v=aHw4PuLCUIc">Trailer</a>
+      <a href="https://www.youtube.com.evil.test/watch?v=abcdefghijk">Trailer</a>
+      <a href="javascript:alert(1)">Trailer</a>
+      <a href="/test/booking/1">Do 05.11.[19:00]</a>
+    </li></ul></main>`),
+  );
+  try {
+    const result = await getKinoTicketsExpressMovies(42, "test");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(result.movies[0]?.evidence).toEqual({
+      cast: ["Actor A", "Actor B"],
+      youtubeTrailerIds: ["aHw4PuLCUIc"],
+    });
+    expect(result.showings[0]?.evidence).toEqual(result.movies[0]?.evidence);
+    expect(result.movies[0]?.sourceMetadata?.fallback).toEqual({
+      overview: "A story.",
+      posterUrl: "https://kinotickets.express/test/assets/poster?movieId=1",
+      trailerUrl: "https://www.youtube.com/watch?v=aHw4PuLCUIc",
+      genres: "Drama",
+      certification: "FSK 12",
+    });
+  } finally {
+    request.mockRestore();
+  }
+});
+
 test("identity evidence: kino tickets express extracts labeled production years and runtimes", async () => {
   const request = spyOn(globalThis, "fetch").mockResolvedValue(
     new Response(`
@@ -95,7 +129,7 @@ test("identity evidence: kino tickets express omits malformed metadata and keeps
     const catalog = await getKinoTicketsExpressMovies(42, "test");
     const expected = [
       undefined,
-      undefined,
+      { cast: ["Someone 1993"] },
       { runtimeMinutes: 125 },
       { productionYear: 1993 },
       undefined,

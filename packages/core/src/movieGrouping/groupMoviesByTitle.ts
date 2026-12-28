@@ -23,6 +23,7 @@ export interface SourceMovie {
   name: string;
   coverUrl: string | null;
   tmdbMetadata?: TmdbMetadata | null;
+  providerMetadata?: ListingMovieCard["providerMetadata"];
   showings: SourceShowing[];
 }
 
@@ -72,6 +73,7 @@ export function groupMoviesByTitle(
       coverUrl: string | null;
       tmdbPopularity: number | null;
       tmdbMetadata?: TmdbMetadata | null;
+      providerMetadata?: ListingMovieCard["providerMetadata"];
       cinemaEntries: ListingCinemaEntry[];
       showingsCount: number;
       nextShowing?: ListingShowing;
@@ -148,6 +150,7 @@ export function groupMoviesByTitle(
           coverUrl: movie.coverUrl,
           tmdbPopularity: moviePopularity,
           tmdbMetadata: movie.tmdbMetadata,
+          providerMetadata: movie.providerMetadata,
           cinemaEntries: [
             {
               cinema,

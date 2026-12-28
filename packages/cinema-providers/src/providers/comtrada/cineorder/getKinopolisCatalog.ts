@@ -62,14 +62,28 @@ export const getKinopolisCatalog = async (
       specs.set(key, spec.text().trim());
     });
     const year = Number(specs.get("Produktionsjahr:"));
+    const start = moment(
+      specs.get("Start:")?.split("|")[0]?.trim() ?? "",
+      "DD.MM.YYYY",
+      true,
+    );
     const runtime = Number.parseInt(specs.get("Dauer:") ?? "", 10);
     const movie = {
       cinemaId,
       name,
       provider: "ComtradaCineOrder",
       providerFilmId,
+      sourceMetadata: {
+        fallback: {
+          genres: specs.get("Genre:")?.replace(/\s+/g, " ").trim() || undefined,
+          certification: specs.get("FSK:") || undefined,
+        },
+      },
       evidence: {
         originalTitle,
+        ...(start.isValid()
+          ? { catalogReleaseDate: start.format("YYYY-MM-DD") }
+          : {}),
         productionYear: year >= 1800 && year <= 2100 ? year : undefined,
         runtimeMinutes: runtime > 0 ? runtime : undefined,
       },

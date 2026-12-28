@@ -121,6 +121,12 @@ export const getTicketsCatalog = async (
             name,
             provider: "ComtradaCineOrder",
             providerFilmId: filmId,
+            sourceMetadata: {
+              fallback: {
+                certification:
+                  $row.find(".fsk-column img").attr("alt")?.trim() || undefined,
+              },
+            },
           };
           movies.set(filmId, movie);
           catalog.movies.push(movie);

@@ -94,12 +94,13 @@ export interface Session {
   screenName: string;
   screenNumber: number;
   technologies: string[][];
+  attributes?: { id: string; shortName: string }[];
   showtime: string;
   isAllocatedSeating: boolean;
   status: string;
   restrictions: Restrictions;
   cinemaIsFavorite: boolean;
-  conceptAttributesNames: string | undefined[];
+  conceptAttributesNames: string | (string | null | undefined)[];
   isUnderAbo: boolean;
 }
 

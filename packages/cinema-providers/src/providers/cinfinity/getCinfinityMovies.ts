@@ -1,25 +1,29 @@
 import moment from "moment-timezone";
 
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
+import type { ScreeningMovie } from "@waslaeuftin/cinema-providers/internal/providers/screeningMovie";
 import { queryCinfinity } from "@waslaeuftin/cinema-providers/internal/providers/cinfinity/getCinfinityCinemas";
+import { screeningMovieDetails } from "@waslaeuftin/cinema-providers/internal/providers/screeningMovie";
 
 type CinfinityScreening = {
   datetime: string | null;
   onlineTicketingId: string | null;
   isInfoOnly: boolean | null;
   auditoriumName: string | null;
-  movie: {
-    id?: string | null;
-    title: string | null;
-    duration?: number | null;
-    credits?:
-      | ({
-          department?: string | null;
-          role?: string | null;
-          person?: { fullName?: string | null } | null;
-        } | null)[]
-      | null;
-  } | null;
+  movie:
+    | (ScreeningMovie & {
+        id?: string | null;
+        title: string | null;
+        duration?: number | null;
+        credits?:
+          | ({
+              department?: string | null;
+              role?: string | null;
+              person?: { fullName?: string | null } | null;
+            } | null)[]
+          | null;
+      })
+    | null;
   cinema: {
     id: string;
     onlineTicketingBaseUrl: string | null;
@@ -42,6 +46,13 @@ const CINFINITY_SCREENINGS_QUERY = `
                 id
                 title
                 duration
+                synopsis
+                poster
+                genres
+                ageRating
+                youtubeTrailerId
+                trailers { hostingProvider externalId }
+                actors: credits(departments: [ACTING]) { person { fullName } }
                 credits(departments: [DIRECTING]) {
                     department
                     role
@@ -137,7 +148,9 @@ export const getCinfinityMovies = async (
         )
         .map((name) => name.trim())
         .join(", ");
+      const details = screeningMovieDetails(movie!);
       const evidence = {
+        ...details.evidence,
         ...(director ? { director } : {}),
         ...(typeof movie?.duration === "number" &&
         Number.isSafeInteger(movie.duration) &&
@@ -149,6 +162,7 @@ export const getCinfinityMovies = async (
         cinemaId: cinema.cinemaId,
         movieName,
         provider: "Cinfinity",
+        sourceMetadata: { fallback: details.fallback },
         providerSessionId:
           screening.onlineTicketingId?.trim() ||
           (screening.auditoriumName?.trim()
@@ -179,13 +193,14 @@ export const getCinfinityMovies = async (
     cinemaId: showing.cinemaId,
     provider: showing.provider,
     providerFilmId: showing.providerFilmId,
+    sourceMetadata: showing.sourceMetadata,
     ...(showing.evidence ? { evidence: showing.evidence } : {}),
   }));
 
   return {
     provider: "Cinfinity",
     movies,
-    showings,
+    showings: showings.map(({ sourceMetadata: _metadata, ...slot }) => slot),
     completeCinemaPrograms: incomplete
       ? []
       : cinemas.map((cinema) => ({ cinemaId: cinema.cinemaId, from, to })),

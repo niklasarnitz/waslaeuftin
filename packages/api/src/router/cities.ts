@@ -1,5 +1,5 @@
 import {
-  groupCinemaShowings,
+  groupProgramme,
   publicShowingSelect,
 } from "@waslaeuftin/api/internal/publicProgramme";
 import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
@@ -134,7 +134,7 @@ export const citiesRouter = createTRPCRouter({
       // Transform to preserve the movies[] shape per cinema for the frontend
       return {
         ...city,
-        cinemas: city.cinemas.map(groupCinemaShowings),
+        cinemas: await groupProgramme(ctx.db, city.cinemas),
       };
     }),
 

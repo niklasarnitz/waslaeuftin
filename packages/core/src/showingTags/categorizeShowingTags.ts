@@ -17,19 +17,23 @@ const PROMINENT_RULES: ProminentRule[] = [
   {
     id: "ov",
     label: "OV",
-    regex:
-      /\b(ov|originalversion|original\s*version|subtitled\s*ov|ov\s*\(originalversion\)|ov\s*\(englisch\)|english|englisch)\b/i,
+    regex: /\b(ov|originalversion|original\s*version)\b/i,
     order: 10,
   },
   {
     id: "omu",
     label: "OmU",
-    regex:
-      /\b(omu|omud|untertitel|original\s*mit\s*untertitel|omu\s*\(original\s*mit\s*untertitel\))\b/i,
+    regex: /\b(omu|omud|original\s*mit\s*untertitel[n]?)\b/i,
     order: 11,
   },
-  { id: "omeu", label: "OmeU", regex: /\bomeu\b/i, order: 12 },
-  { id: "omeu_eu", label: "OmEU", regex: /\bomeu\b/i, order: 13 },
+  { id: "omeu", label: "OmEU", regex: /\bomeu\b/i, order: 12 },
+  {
+    id: "english",
+    label: "Englisch",
+    regex:
+      /^(?:lang_en|(?:(?:sprache|ton|audio):\s*|ov\s*\(?)?(?:english|englisch)\)?)$/i,
+    order: 13,
+  },
 
   // Special / Film Formats
   { id: "70mm", label: "70mm", regex: /\b70\s*-?\s*mm\b/i, order: 20 },
@@ -163,6 +167,32 @@ export function isShowingMatchingFilters(
         showingTags.some((tag) => rule.regex.test(tag)),
       ).map((rule) => rule.label.toUpperCase()),
     );
+
+    // A subtitle language says nothing about the audio track. Keep these
+    // specific labels in the information panel instead of collapsing them.
+    if (features.has("OMEU")) features.add("OMU");
+    if (features.has("OMU")) features.add("UNTERTITEL");
+    for (const tag of showingTags) {
+      if (
+        /^(?:(?:geschlossene|deutsche|englische) )?untertitel(?:\s*:|$)|^subtitles?\b/i.test(
+          tag.trim(),
+        )
+      )
+        features.add("UNTERTITEL");
+      if (
+        /^(?:greta[: ]+)?(?:audiodeskription|audio description|hörfilm)\b/i.test(
+          tag.trim(),
+        )
+      )
+        features.add("AUDIODESKRIPTION");
+      if (
+        /^(?:rollstuhl(?:platz|plätze)?|wheelchair)(?:$|\s*[:(])/i.test(
+          tag.trim(),
+        )
+      )
+        features.add("ROLLSTUHL");
+      if (/\brecliner\b/i.test(tag)) features.add("RECLINER");
+    }
 
     for (const filterTag of filters.selectedTags) {
       const targetUpper = filterTag.toUpperCase();

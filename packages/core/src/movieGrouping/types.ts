@@ -29,6 +29,15 @@ export interface ListingCinemaEntry {
   nextShowing?: ListingShowing;
 }
 
+export interface ProviderMetadata {
+  overview?: string;
+  genres?: string;
+  certification?: string;
+  trailerUrl?: string;
+  posterUrl?: string;
+  runtime?: number;
+}
+
 export interface ListingMovieCard {
   /** Stable catalogue identity; absent only for legacy client data. */
   movieId?: number;
@@ -36,11 +45,17 @@ export interface ListingMovieCard {
   coverUrl: string | null;
   tmdbPopularity?: number | null;
   tmdbMetadata?: TmdbMetadata | null;
+  providerMetadata?: ProviderMetadata;
   cinemaEntries?: ListingCinemaEntry[];
   cinemas: ListingCinemaEntry[];
   showingsCount: number;
   nextShowing?: ListingShowing;
   nextShowingDate?: Date;
+}
+
+export function displayMetadata(movie: ListingMovieCard): TmdbMetadata | null {
+  if (movie.tmdbMetadata) return movie.tmdbMetadata;
+  return movie.providerMetadata ? { ...movie.providerMetadata } : null;
 }
 
 export interface CinemaFilterOption {

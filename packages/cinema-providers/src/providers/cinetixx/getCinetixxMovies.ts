@@ -5,6 +5,11 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import {
+  creditNames,
+  movieFallback,
+  youtubeId,
+} from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 const ORIGIN = "https://booking.cinetixx.de";
 const TIME_ZONE = "Europe/Berlin";
@@ -106,7 +111,10 @@ export const getCinetixxMovies = async (
         ? undefined
         : nativeId(event.movieId);
     const providerFilmId = movieId ? `movie:${movieId}` : `event:${eventId}`;
+    const trailerId = youtubeId(event.trailerUrl);
     const evidence = {
+      cast: creditNames(event.actors),
+      ...(trailerId ? { youtubeTrailerIds: [trailerId] } : {}),
       ...(label(event.director) ? { director: label(event.director) } : {}),
       ...(typeof event.duration === "number" &&
       Number.isInteger(event.duration) &&
@@ -167,7 +175,9 @@ export const getCinetixxMovies = async (
               label(event.versionType),
               label(event.language),
               label(show.language),
-              event.is3D === true || show.is3D === true ? "3D" : "",
+              (typeof show.is3D === "boolean" ? show.is3D : event.is3D === true)
+                ? "3D"
+                : "",
               // TBA is a placeholder, not evidence of an audio format.
               label(event.audioType) === "TBA" ? "" : label(event.audioType),
             ].filter(Boolean),
@@ -186,6 +196,14 @@ export const getCinetixxMovies = async (
           // Eligibility and deadlines are not seat inventory or cancellation
           // status. Do not surface generic notForSaleInformation as a label.
           show,
+          booking: {
+            ...(typeof show.canSale === "boolean"
+              ? { bookable: show.canSale }
+              : {}),
+            ...(typeof show.canReservation === "boolean"
+              ? { reservable: show.canReservation }
+              : {}),
+          },
         },
       });
     }
@@ -206,6 +224,17 @@ export const getCinetixxMovies = async (
           movieId: event.movieId,
           xrefReleaseNoNamespace: "unverified",
           film,
+          fallback: movieFallback(
+            {
+              overview: label(event.longDescription) || event.shortDescription,
+              posterUrl:
+                label(event.imageUrlArtworkBig) || event.imageUrlArtwork,
+              trailerUrl: event.trailerUrl,
+              genres: event.genre,
+              certification: event.fsk,
+            },
+            ORIGIN,
+          ),
         },
       });
     }

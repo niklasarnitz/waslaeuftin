@@ -6,7 +6,7 @@ import { ChevronDown, Clock3, Film, Play, Star } from "lucide-react";
 import type { ListingMovieCard } from "@waslaeuftin/core";
 import { CinemaShowingsCard } from "@waslaeuftin/components/movie-listing/CinemaShowingsCard";
 import { MovieCover } from "@waslaeuftin/components/MovieCover";
-import { formatShowingTime } from "@waslaeuftin/core";
+import { displayMetadata, formatShowingTime } from "@waslaeuftin/core";
 import { movieLabel } from "@waslaeuftin/helpers/seo";
 
 type MovieCardProps = {
@@ -39,7 +39,7 @@ export const MovieCard = ({
     return leftTime - rightTime;
   });
 
-  const meta = movie.tmdbMetadata;
+  const meta = displayMetadata(movie);
   const tmdbId = meta?.tmdbId;
   const tmdbMovieUrl = tmdbId
     ? `https://www.themoviedb.org/movie/${tmdbId}`
@@ -101,6 +101,10 @@ export const MovieCard = ({
           <MovieCover
             title={movie.name}
             coverUrl={movie.coverUrl}
+            external={
+              !!movie.providerMetadata?.posterUrl &&
+              movie.providerMetadata.posterUrl === movie.coverUrl
+            }
             className="w-full"
             eager={eagerCover}
           />
@@ -139,7 +143,9 @@ export const MovieCard = ({
             )}
             {meta?.certification && (
               <span className="border-border/80 text-muted-foreground sm:bg-muted/60 text-[11px] sm:rounded-full sm:border sm:px-2.5 sm:py-1 sm:text-[10px] sm:font-bold">
-                FSK {meta.certification}
+                {movie.tmdbMetadata
+                  ? `FSK ${meta.certification}`
+                  : meta.certification}
               </span>
             )}
             {meta?.runtime ? (

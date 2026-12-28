@@ -8,6 +8,12 @@ export interface ShowGroup {
     productionYear?: string | null;
     duration?: number | null;
     directors?: ({ name?: string | null } | null)[] | null;
+    actors?: ({ name?: string | null } | null)[] | null;
+    description?: string | null;
+    shortDescription?: string | null;
+    thumbnailImage?: { url?: string | null; isFallback?: boolean } | null;
+    genres?: { name?: string | null }[] | null;
+    contentRating?: { name?: string | null; minimumAge?: number | null } | null;
     trailers?:
       | ({ format?: string | null; remoteVideoId?: string | null } | null)[]
       | null;
@@ -24,6 +30,8 @@ export interface ShowGroup {
       name: string;
       urlSlug: string;
       beginning: string;
+      isBookable?: boolean;
+      isReservable?: boolean;
       auditorium: {
         name: string | null;
       } | null;

@@ -26,6 +26,7 @@ import {
   distributorTitles,
   festivalProgrammes,
   publishedCredits,
+  publishedDirectingTeams,
 } from "@waslaeuftin/helpers/tmdb/screeningEvidence";
 import { TmdbMatchEvaluation } from "@waslaeuftin/types/TmdbMatchEvaluation";
 import { TmdbMovieSearchResponse } from "@waslaeuftin/types/TmdbMovieSearchResponse";
@@ -33,7 +34,19 @@ import { TmdbMovieSearchResult } from "@waslaeuftin/types/TmdbMovieSearchResult"
 import { TmdbScoredMatch } from "@waslaeuftin/types/TmdbScoredMatch";
 import { MovieIdentityEvidenceSchema } from "@waslaeuftin/validators";
 
-export const MOVIE_MATCHER_VERSION = 29;
+export const MOVIE_MATCHER_VERSION = 31;
+
+const hasOfficialTrailer = (
+  videos: TmdbMovieDetailsResponse["videos"],
+  ids: MovieIdentityEvidence["youtubeTrailerIds"],
+) =>
+  videos?.results.some(
+    (video) =>
+      video.site === "YouTube" &&
+      video.official &&
+      (video.type === "Trailer" || video.type === "Teaser") &&
+      ids?.includes(video.key),
+  ) ?? false;
 
 // ─── TMDB matcher ───────────────────────────────────────────────────────────
 export class TmdbMovieMatcher {
@@ -47,7 +60,88 @@ export class TmdbMovieMatcher {
     title: string,
     suppliedEvidence: MovieIdentityEvidence = {},
   ): Promise<TmdbMatchEvaluation> {
-    return this.evaluateListing(title, suppliedEvidence, true);
+    const result = await this.evaluateListing(title, suppliedEvidence, true);
+    if (
+      result.decisionReason !== "insufficient-evidence" &&
+      result.decisionReason !== "identity-evidence-conflict"
+    )
+      return result;
+
+    // Retry only presentation labels. Keep the actual subtitle, tour stop and
+    // concert year, and never replace an exact or ambiguous first result.
+    let variant = title
+      .replace(/^CineScream:\s+/i, "")
+      .replace(/\s+\(digital,\s*deutsch\)$/i, "");
+    let originalTitle = suppliedEvidence.originalTitle;
+    const premiumFormat = /\s+[-–]\s+Infinity Vision$/i.test(title);
+    if (premiumFormat) {
+      if (
+        !suppliedEvidence.director ||
+        !suppliedEvidence.youtubeTrailerIds?.length
+      )
+        return result;
+      variant = title.replace(/\s+[-–]\s+Infinity Vision$/i, "");
+      originalTitle = originalTitle?.replace(
+        /\s+(?:[-–]\s+)?Infinity Vision$/i,
+        "",
+      );
+    } else if (
+      /\s+Best of Cinema$/i.test(title) &&
+      / 4K Restoration$/i.test(originalTitle ?? "")
+    ) {
+      variant = title.replace(/\s+Best of Cinema$/i, "");
+      originalTitle = originalTitle?.replace(/ 4K Restoration$/i, "");
+    } else if (/\bworld tour .+ in .+: live viewing$/i.test(title)) {
+      variant = title.replace(/: live viewing$/i, "");
+      originalTitle = originalTitle?.replace(/: live viewing$/i, "");
+    } else if (
+      /\bSilvesterkonzert\b/i.test(title) &&
+      /\b20\d\d\b/.test(title)
+    ) {
+      variant = title
+        .replace(/ Live im Kino\b/i, "")
+        .replace(
+          /\b(20\d\d)\s*\/\s*(\d{4}|\d{2})\b/,
+          (season: string, year: string, next: string) =>
+            String(Number(year) + 1).endsWith(next) ? year : season,
+        );
+    }
+    if (!variant || variant === title) return result;
+    const retry = await this.evaluateListing(
+      variant,
+      { ...suppliedEvidence, originalTitle },
+      false,
+    );
+    const match = retry.acceptedCandidate;
+    if (
+      !match ||
+      ![match.title, match.originalTitle].some(
+        (name) => normalizeForComparison(name) === retry.normalizedTitle,
+      )
+    )
+      return result;
+    if (premiumFormat) {
+      const regional = await this.getIdentityDetails(
+        match.tmdbMovieId,
+        "de-DE",
+      );
+      if (
+        regional.id !== match.tmdbMovieId ||
+        !hasOfficialTrailer(regional.videos, suppliedEvidence.youtubeTrailerIds)
+      )
+        return result;
+    }
+    return {
+      ...retry,
+      requestedTitle: title,
+      normalizedTitle: result.normalizedTitle,
+      retrievedIds: [
+        ...new Set([
+          ...(result.retrievedIds ?? []),
+          ...(retry.retrievedIds ?? []),
+        ]),
+      ],
+    };
   }
 
   private async evaluateListing(
@@ -156,6 +250,27 @@ export class TmdbMovieMatcher {
       evidence.director &&
       (evidence.cast?.length ?? 0) >= 3,
     );
+    const checkOpening = Boolean(
+      !titleYear &&
+      !performance &&
+      !presentationBase &&
+      !extended &&
+      !evidence.edition &&
+      !evidence.tmdbId &&
+      !evidence.germanTheatricalReleaseDate &&
+      (evidence.originalTitle || /\b[2-9]\b/.test(normalizedTitle)) &&
+      evidence.productionYear &&
+      evidence.runtimeMinutes &&
+      evidence.catalogReleaseDate &&
+      Math.abs(
+        Number(evidence.catalogReleaseDate.slice(0, 4)) -
+          evidence.productionYear,
+      ) <= 1,
+    );
+    const catalogOriginal =
+      checkOpening && evidence.originalTitle
+        ? normalizeForComparison(evidence.originalTitle)
+        : undefined;
     const checkAdjacentYear =
       canVerifyCast &&
       !titleYear &&
@@ -193,6 +308,22 @@ export class TmdbMovieMatcher {
       );
     });
     const verifiedReferences = new Set<number>();
+    const listedDirectors = evidence.director?.split(/\s*[,;/]\s*/) ?? [];
+    const publishedTeam = publishedDirectingTeams.find(
+      (team) =>
+        !performance &&
+        !extended &&
+        !evidence.edition &&
+        !titleYear &&
+        normalizeForComparison(marketingBase ?? normalizedTitle) ===
+          normalizeForComparison(team.title) &&
+        (!evidence.germanTheatricalReleaseDate ||
+          evidence.germanTheatricalReleaseDate === team.releaseDate) &&
+        evidence.runtimeMinutes &&
+        Math.abs(team.minutes - evidence.runtimeMinutes) <= 1 &&
+        new Set(listedDirectors).size >= 2 &&
+        listedDirectors.every((name) => team.directors.includes(name)),
+    );
     const matchesReference = (movie: TmdbMovieSearchResult) =>
       reference &&
       extractYear(movie.release_date ?? "") ===
@@ -223,14 +354,7 @@ export class TmdbMovieMatcher {
     );
     const matchesOfficialTrailer = (
       videos: TmdbMovieDetailsResponse["videos"],
-    ) =>
-      videos?.results.some(
-        (video) =>
-          video.site === "YouTube" &&
-          video.official &&
-          (video.type === "Trailer" || video.type === "Teaser") &&
-          evidence.youtubeTrailerIds?.includes(video.key),
-      ) ?? false;
+    ) => hasOfficialTrailer(videos, evidence.youtubeTrailerIds);
     const officialAliases = new Map<number, string[]>();
     // Regional cuts can have different lengths. Require the exact provider
     // runtime on this ID; don't spread the normal tolerance across all cuts.
@@ -325,6 +449,25 @@ export class TmdbMovieMatcher {
               ),
           ),
       );
+      // Verify the specific release, not a sequel sharing one director.
+      if (
+        publishedTeam &&
+        movie.original_title === publishedTeam.title &&
+        movie.release_date === publishedTeam.releaseDate
+      ) {
+        const details = await this.getIdentityDetails(movie.id);
+        if (
+          details.id === movie.id &&
+          !details.runtime &&
+          details.credits?.crew.some(
+            (person) =>
+              person.job === "Director" &&
+              listedDirectors.includes(person.name),
+          )
+        ) {
+          verifiedReferences.add(movie.id);
+        }
+      }
       const checkMarketing =
         marketingBase &&
         directorClaims.length &&
@@ -388,7 +531,10 @@ export class TmdbMovieMatcher {
       ) {
         const crew = details.credits?.crew ?? [];
         await this.loadDirectorAliases(directorClaims, crew);
-        if (this.matchesDirectors(directorClaims, crew))
+        if (
+          verifiedReferences.has(movie.id) ||
+          this.matchesDirectors(directorClaims, crew)
+        )
           verified.push(normalizedMovieTitleForSearch);
       }
       for (const alias of aliases) {
@@ -431,9 +577,12 @@ export class TmdbMovieMatcher {
         details?.runtime &&
         Math.abs(evidence.runtimeMinutes - details.runtime) <= 5 &&
         this.matchesDirectors(directorClaims, details.credits?.crew ?? []) &&
-        matchesOfficialTrailer(details.videos),
+        (matchesOfficialTrailer(details.videos) ||
+          matchesOfficialTrailer(
+            this.detailsCache.get(`${movie.id}:de-DE`)?.videos,
+          )),
       );
-      if (
+      const originalTitleConflict =
         evidence.originalTitle &&
         !corroboratedTrailer &&
         !candidateTitles.some(
@@ -451,12 +600,9 @@ export class TmdbMovieMatcher {
                     normalizeTitleOrdinals(variant) ===
                     normalizeTitleOrdinals(evidence.originalTitle!),
                 )),
-        )
-      )
-        return 0;
-      // Production and first release can straddle a year. Only a native ID,
-      // director and known matching runtime can corroborate that difference;
-      // an explicit year in the listing remains a hard identity constraint.
+        );
+      // Production and first release can straddle a year. An explicit year
+      // in the listing remains a hard identity constraint.
       const releaseYear = extractYear(movie.release_date ?? "");
       const firstRecordedReleaseYear = Math.min(
         ...(details?.release_dates?.results
@@ -467,6 +613,8 @@ export class TmdbMovieMatcher {
           )
           .filter((year): year is number => year !== null) ?? []),
       );
+      const theatricalRuntime =
+        details?.runtime || this.detailsCache.get(`${movie.id}:de-DE`)?.runtime;
       const corroboratedFirstRelease = Boolean(
         !titleYear &&
         fullListingTitle &&
@@ -474,8 +622,9 @@ export class TmdbMovieMatcher {
         releaseYear === evidence.productionYear + 1 &&
         firstRecordedReleaseYear === evidence.productionYear &&
         evidence.runtimeMinutes &&
-        details?.runtime &&
-        Math.abs(details.runtime - evidence.runtimeMinutes) <= 5,
+        (details?.runtime || verifiedReferences.has(movie.id)) &&
+        theatricalRuntime &&
+        Math.abs(theatricalRuntime - evidence.runtimeMinutes) <= 5,
       );
       const corroboratedNativeYear = Boolean(
         !titleYear &&
@@ -489,8 +638,6 @@ export class TmdbMovieMatcher {
         details?.runtime &&
         Math.abs(details.runtime - evidence.runtimeMinutes) <= 5,
       );
-      const theatricalRuntime =
-        details?.runtime || this.detailsCache.get(`${movie.id}:de-DE`)?.runtime;
       const germanReleases =
         details?.release_dates?.results
           .filter((country) => country.iso_3166_1 === "DE")
@@ -501,6 +648,33 @@ export class TmdbMovieMatcher {
         .filter((date): date is string => Boolean(date))
         .sort();
       const firstOpeningYear = extractYear(germanOpenings[0] ?? "");
+      // A catalog date can be a revival. Require the first German theatrical
+      // opening. Numbered titles without an original need a tight runtime
+      // and an opening in the release year, one year before the reported year.
+      const verifiedOpening = Boolean(
+        checkOpening &&
+        details?.id === movie.id &&
+        germanOpenings[0] === evidence.catalogReleaseDate &&
+        normalizeForComparison(movie.title) === normalizedTitle &&
+        releaseYear &&
+        Math.abs(releaseYear - evidence.productionYear!) <= 1 &&
+        (catalogOriginal === normalizeForComparison(movie.original_title) ||
+          (firstOpeningYear === releaseYear &&
+            theatricalRuntime &&
+            Math.abs(theatricalRuntime - evidence.runtimeMinutes!) <= 2 &&
+            (catalogOriginal
+              ? normalizeTitleOrdinals(catalogOriginal) ===
+                normalizeTitleOrdinals(movie.original_title)
+              : releaseYear === evidence.productionYear! - 1)) ||
+          (movie.original_language === "fr" &&
+            releaseYear === evidence.productionYear &&
+            catalogOriginal?.replace(" et ", " ") ===
+              normalizeForComparison(movie.original_title))) &&
+        theatricalRuntime &&
+        Math.abs(theatricalRuntime - evidence.runtimeMinutes!) <=
+          (compareFilmCredits(evidence, details).castMatches >= 3 ? 10 : 5),
+      );
+      if (originalTitleConflict && !verifiedOpening) return 0;
       const verifiedInstallment = Boolean(
         retryInstallment &&
         evidence.productionYear &&
@@ -605,6 +779,7 @@ export class TmdbMovieMatcher {
               (details && matchesPlaybackSpeed(details))))),
       );
       const scoringYear =
+        verifiedOpening ||
         verifiedInstallment ||
         verifiedYears.has(movie.id) ||
         corroboratedNativeYear ||
@@ -756,7 +931,7 @@ export class TmdbMovieMatcher {
     ) {
       results.push(await search(normalizedMovieTitleForSearch, "de-DE", true));
     }
-    if (checkAdjacentYear && !hasListingHit()) {
+    if ((checkAdjacentYear || checkOpening) && !hasListingHit()) {
       // Don't let an unrestricted retry introduce unrelated fuzzy results.
       const retry = await search(normalizedMovieTitleForSearch, "de-DE", true);
       retry.result.results = retry.result.results.filter(
@@ -1161,6 +1336,13 @@ export class TmdbMovieMatcher {
             directorClaims,
             details.credits?.crew ?? [],
           );
+          if (
+            directorClaims.length &&
+            !matchesOfficialTrailer(details.videos) &&
+            normalizeForComparison(evidence.originalTitle) !==
+              normalizeForComparison(movieResult.original_title)
+          )
+            await this.getIdentityDetails(movieResult.id, "de-DE");
         }
         const yearOffset =
           (extractYear(movieResult.release_date ?? "") ?? 0) -
@@ -1170,7 +1352,12 @@ export class TmdbMovieMatcher {
           !evidence.tmdbId &&
           evidence.productionYear &&
           evidence.runtimeMinutes &&
-          (yearOffset === 1 || (checkAdjacentYear && yearOffset === -1)) &&
+          (yearOffset === 1 ||
+            ((checkAdjacentYear || checkOpening) && yearOffset === -1) ||
+            (checkOpening &&
+              yearOffset === 0 &&
+              catalogOriginal !==
+                normalizeForComparison(movieResult.original_title))) &&
           [movieResult.title, movieResult.original_title].some(
             (alias) =>
               normalizeTitleOrdinals(
@@ -1181,7 +1368,7 @@ export class TmdbMovieMatcher {
           // A festival premiere can predate the primary theatrical release.
           // Fetch authoritative dates rather than assuming a year tolerance.
           const details = await this.getIdentityDetails(movieResult.id);
-          if (retryInstallment && !details.runtime)
+          if ((retryInstallment || checkOpening) && !details.runtime)
             await this.getIdentityDetails(movieResult.id, "de-DE");
           if (checkAdjacentYear)
             await this.loadDirectorAliases(
@@ -1403,6 +1590,37 @@ export class TmdbMovieMatcher {
           ...(officialAliases.get(candidate.id) ?? []),
           ...aliases,
         ];
+        // A numbered working title can combine a recorded short alias with
+        // the exact subtitle. Never infer an installment from the cast alone.
+        if (
+          canVerifyCast &&
+          evidence.originalTitle &&
+          parts.length === 2 &&
+          first &&
+          second &&
+          evidence.productionYear ===
+            extractYear(candidate.release_date ?? "") &&
+          normalizeTitleOrdinals(candidate.original_title) ===
+            normalizeTitleOrdinals(normalizedMovieTitleForSearch) &&
+          aliases.some((alias) => {
+            const stem = normalizeTitleOrdinals(alias);
+            return (
+              / \d+$/.test(stem) &&
+              stem.replace(/ \d+$/, "") === first &&
+              `${stem} ${second}` ===
+                normalizeTitleOrdinals(evidence.originalTitle!)
+            );
+          })
+        ) {
+          const details = await this.getIdentityDetails(candidate.id);
+          if (
+            details.id === candidate.id &&
+            details.runtime === evidence.runtimeMinutes &&
+            compareFilmCredits(evidence, details).castMatches >= 3 &&
+            this.matchesDirectors(directorClaims, details.credits?.crew ?? [])
+          )
+            evidenceAliases.push(evidence.originalTitle);
+        }
         // Georgian ხ is transcribed as kh or x. Only reconcile the initial
         // sound against a recorded alias of this dated festival screening.
         if (
@@ -1573,6 +1791,62 @@ export class TmdbMovieMatcher {
         );
         if (
           directorConflict &&
+          fullRuntimeTitle &&
+          details.id === candidate.tmdbMovieId &&
+          !performance &&
+          !extended &&
+          !evidence.edition
+        ) {
+          // A co-director may accompany but never replace a director.
+          if (
+            details.credits?.crew.some(
+              (person) =>
+                person.job === "Co-Director" &&
+                listedDirectors.includes(person.name),
+            ) &&
+            compareFilmCredits(evidence, details).directingTeam
+          )
+            directorConflict = false;
+        }
+        // A cinema can list a second director missing from TMDB. Require the
+        // recorded full alias, credited director, same year and official teaser.
+        if (
+          directorConflict &&
+          !performance &&
+          !evidence.edition &&
+          !extended &&
+          !details.runtime &&
+          directors.length === 1 &&
+          directorClaims.length === 1 &&
+          evidence.youtubeTrailerIds?.length &&
+          evidence.productionYear &&
+          evidence.productionYear ===
+            extractYear(candidate.releaseDate ?? "") &&
+          officialAliases
+            .get(candidate.tmdbMovieId)
+            ?.some((alias) => normalizeForComparison(alias) === normalizedTitle)
+        ) {
+          const names = directorClaims[0]!
+            .split(/\s*,\s*/)
+            .map(normalizeForComparison);
+          if (
+            names.length === 2 &&
+            names.every(Boolean) &&
+            names.includes(normalizeForComparison(directors[0]!))
+          ) {
+            const regional = await this.getIdentityDetails(
+              candidate.tmdbMovieId,
+              "de-DE",
+            );
+            if (
+              regional.id === candidate.tmdbMovieId &&
+              matchesOfficialTrailer(regional.videos)
+            )
+              directorConflict = false;
+          }
+        }
+        if (
+          directorConflict &&
           canVerifyCast &&
           fullRuntimeTitle &&
           details.id === candidate.tmdbMovieId &&
@@ -1739,12 +2013,23 @@ export class TmdbMovieMatcher {
           // known director agreement, year constraints or ambiguity checks.
           const corroboratedTrailer = Boolean(
             !performance &&
-            evidence.originalTitle &&
-            identityTitles.includes(
-              normalizeTitleOrdinals(evidence.originalTitle),
-            ) &&
-            directorClaims.length &&
-            directors.length &&
+            ((evidence.originalTitle &&
+              identityTitles.includes(
+                normalizeTitleOrdinals(evidence.originalTitle),
+              ) &&
+              verifiedCredits) ||
+              (!extended &&
+                !evidence.edition &&
+                !presentationBase &&
+                details.id === candidate.tmdbMovieId &&
+                details.runtime &&
+                evidence.runtimeMinutes &&
+                Math.abs(details.runtime - evidence.runtimeMinutes) <= 10 &&
+                (!evidence.originalTitle ||
+                  normalizeForComparison(evidence.originalTitle) ===
+                    normalizeForComparison(candidate.originalTitle)) &&
+                compareFilmCredits(evidence, details).castMatches >=
+                  (verifiedCredits ? 2 : 3))) &&
             (matchesOfficialTrailer(details.videos) ||
               matchesOfficialTrailer(regionalDetails.videos)),
           );

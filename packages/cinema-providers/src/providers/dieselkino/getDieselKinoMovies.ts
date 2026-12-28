@@ -6,6 +6,10 @@ import {
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
 import { readProgrammeData } from "@waslaeuftin/cinema-providers/internal/providers/comtrada/cineorder/publicProgramme";
+import {
+  creditNames,
+  movieFallback,
+} from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 const cinemaNumbers: Record<string, string> = {
   braunau: "90",
@@ -33,6 +37,10 @@ type DieselMovie = {
   productionYear?: number | null;
   length?: number | null;
   directors?: { name: string }[] | null;
+  actors?: { name: string }[] | null;
+  description?: string | null;
+  descriptionShort?: string | null;
+  fskRaw?: string | null;
   genres?: string[];
   technologyAttributes?: Attribute[];
   alternativeIds?: string[];
@@ -221,6 +229,7 @@ export const getDieselKinoMovies = async (
         provider: "DieselKino",
         providerFilmId: record.id,
         evidence: {
+          cast: creditNames(record.actors?.map((actor) => actor.name)),
           originalTitle: record.origTitle?.trim() || undefined,
           productionYear:
             Number.isInteger(record.productionYear) &&
@@ -249,6 +258,16 @@ export const getDieselKinoMovies = async (
           poster: record.images?.poster,
           trailerURL: record.trailerURL,
           limitations: record.limitations,
+          fallback: movieFallback(
+            {
+              overview: record.description || record.descriptionShort,
+              posterUrl: record.images?.poster?.url,
+              trailerUrl: record.trailerURL,
+              genres: record.genres,
+              certification: record.fskRaw,
+            },
+            baseUrl,
+          ),
         },
       };
       movies.set(record.id, movie);

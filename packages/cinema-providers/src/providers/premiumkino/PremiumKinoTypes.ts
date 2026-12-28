@@ -44,6 +44,8 @@ export type PremiumKinoMovie = {
   dateSort: string;
   translations: PremiumKinoTranslation[];
   performanceIds: string[];
+  casts?: { function: string; name: string; role?: string; sort?: number }[];
+  trailers?: { url1080?: string; url720?: string }[];
 };
 
 export type PremiumKinoPerformance = {
@@ -73,10 +75,14 @@ export type PremiumKinoPerformance = {
 export type PremiumKinoApiResponse = {
   movies: PremiumKinoMovie[];
   performances: PremiumKinoPerformance[];
-  auditoriumUsed: unknown[];
+  auditoriumUsed: number;
   dates: unknown[];
   events: unknown[];
-  movieFilterGroups: unknown[];
+  movieFilterGroups: {
+    label: string;
+    affects: string;
+    items: { label: string; value: string }[];
+  }[];
   navigation: unknown;
   notices: unknown[];
   teaserBanners: unknown[];

@@ -17,6 +17,7 @@ export type CineStarEventType = {
   date: string;
   poster_preload: string;
   poster: string;
+  genres?: string[];
   event: number;
   movie: number;
   detailLink: string;

@@ -4,6 +4,10 @@
 import { expect, test } from "bun:test";
 
 import type { fetchTextWithBun } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import {
+  movieFallback,
+  youtubeId,
+} from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 import { getYorckMovies } from "@waslaeuftin/cinema-providers/internal/providers/yorck/getYorckMovies";
 
 import { yorckFixture } from "./fixtures/yorck";
@@ -38,6 +42,8 @@ test("native IDs win identity conflicts, preserve same-title films, filter venue
     releaseDate: "2026-03-19",
     trailer1YouTubeId: "not a video ID",
     trailer2YouTubeId: "71LjZ7dB9sM",
+    poster: { fields: { file: { url: "//images.ctfassets.net/poster.jpg" } } },
+    fsk: 12,
   });
   fixture.api.value.push(fixture.api.value[0]!);
   const { request, calls } = client(fixture);
@@ -61,7 +67,12 @@ test("native IDs win identity conflicts, preserve same-title films, filter venue
   expect(show.bookingUrl).toBe(
     "https://www.yorck.de/en/checkout/seats?sessionid=1001-87842",
   );
-  expect(show.showingAdditionalData).toEqual(["B", "OmeU", "OmU"]);
+  expect(show.showingAdditionalData).toEqual([
+    "B",
+    "OmeU",
+    "OmU",
+    "Nummerierte Sitzplätze",
+  ]);
   expect(show.showingAdditionalData).not.toContain("Englisch");
   expect(show.evidence).toEqual({
     tmdbId: 100,
@@ -79,6 +90,12 @@ test("native IDs win identity conflicts, preserve same-title films, filter venue
     originalLanguage: "Englisch",
     about: "<p>Synopsis</p>",
     sourceUrl: "https://www.yorck.de/filme/der-astronaut",
+    fallback: {
+      overview: "Synopsis",
+      posterUrl: "https://images.ctfassets.net/poster.jpg",
+      trailerUrl: "https://www.youtube.com/watch?v=71LjZ7dB9sM",
+      certification: "12",
+    },
   });
   expect(show.sourceMetadata).toMatchObject({
     ScreenName: "B",
@@ -89,6 +106,7 @@ test("native IDs win identity conflicts, preserve same-title films, filter venue
     FormatCode: "0000000006",
     SessionAttributesNames: ["OmeU"],
     formats: ["OmeU", "OmU"],
+    booking: { bookable: false },
   });
   expect(calls).toHaveLength(4);
   const apiCall = calls.find((call) => call.url.includes("OData.svc"))!;
@@ -100,6 +118,43 @@ test("native IDs win identity conflicts, preserve same-title films, filter venue
   expect(new URL(apiCall.url).searchParams.get("$filter")).toContain(
     "CinemaId eq '1001' and Showtime gt DATETIME'",
   );
+});
+
+test("Yorck seating is explicit and zero seats never invent sold-out or bookability", async () => {
+  const fixture = yorckFixture();
+  Object.assign(fixture.api.value[0]!, {
+    IsAllocatedSeating: false,
+    AllowTicketSales: undefined,
+    SeatsAvailable: 0,
+  });
+  const result = await getYorckMovies(42, config, client(fixture).request);
+  expect(result.showings[0]?.showingAdditionalData).toContain(
+    "Freie Platzwahl",
+  );
+  expect(result.showings[0]?.sourceMetadata?.booking).toEqual({});
+  expect(result.showings[0]?.sourceMetadata?.SeatsAvailable).toBe(0);
+});
+
+test("native fallbacks omit unsafe/missing media and keep plain strings", () => {
+  expect(
+    movieFallback(
+      {
+        overview: "<p>First</p><p>Second<br>line</p>",
+        posterUrl: "data:image/png;base64,x",
+        trailerUrl: "javascript:alert(1)",
+        genres: ["Drama", {}, "*NULL*"],
+        certification: 0,
+      },
+      "https://www.yorck.de",
+    ),
+  ).toEqual({
+    overview: "First Second line",
+    genres: "Drama",
+    certification: "0",
+  });
+  expect(movieFallback({}, "https://www.yorck.de")).toEqual({});
+  expect(youtubeId("https://example.com/watch?v=71LjZ7dB9sM")).toBeUndefined();
+  expect(youtubeId("https://www.youtube.com/embed/not-an-id")).toBeUndefined();
 });
 
 test("special-only films are recovered by exact session and detail ID, not event/assigned title", async () => {
@@ -293,7 +348,11 @@ test("missing optional rich evidence is not fabricated", async () => {
     productionYear: undefined,
     runtimeMinutes: undefined,
   });
-  expect(catalog.showings[0]!.showingAdditionalData).toEqual(["OmeU", "OmU"]);
+  expect(catalog.showings[0]!.showingAdditionalData).toEqual([
+    "OmeU",
+    "OmU",
+    "Nummerierte Sitzplätze",
+  ]);
 });
 
 test.each([

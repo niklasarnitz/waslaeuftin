@@ -41,6 +41,9 @@ export function compactMovie(movie: Movie) {
     movieId: movie.movieId,
     name: movie.name,
     coverUrl: movie.coverUrl,
+    ...(movie.providerMetadata
+      ? { providerMetadata: movie.providerMetadata }
+      : {}),
     showings: movie.showings.map((showing) => ({
       id: showing.id,
       dateTime: showing.dateTime,

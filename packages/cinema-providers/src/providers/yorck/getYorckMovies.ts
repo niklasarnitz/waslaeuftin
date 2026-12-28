@@ -6,6 +6,7 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import { movieFallback } from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 const ORIGIN = "https://www.yorck.de";
 const SESSIONS =
@@ -262,6 +263,8 @@ export const getYorckMovies = async (
     const youtubeTrailerIds = [movie.trailer1YouTubeId, movie.trailer2YouTubeId]
       .map(text)
       .filter((id): id is string => !!id && /^[\w-]{11}$/.test(id));
+    const poster = movie.poster as
+      { fields?: { file?: { url?: unknown } } } | undefined;
     movies.push({
       cinemaId,
       name: requiredText(movie.title),
@@ -315,6 +318,17 @@ export const getYorckMovies = async (
         sourceUrl,
         venueSourceUrl: venueUrl,
         fetchedAt,
+        fallback: movieFallback(
+          {
+            overview: text(movie.about) ?? movie.synopsis,
+            posterUrl: poster?.fields?.file?.url,
+            trailerUrl: youtubeTrailerIds[0]
+              ? `https://www.youtube.com/watch?v=${youtubeTrailerIds[0]}`
+              : undefined,
+            certification: movie.fsk,
+          },
+          ORIGIN,
+        ),
       },
     });
   }
@@ -346,6 +360,11 @@ export const getYorckMovies = async (
             ? [requiredText(session.ScreenName)]
             : []),
           ...formats,
+          ...(session.IsAllocatedSeating === true
+            ? ["Nummerierte Sitzplätze"]
+            : session.IsAllocatedSeating === false
+              ? ["Freie Platzwahl"]
+              : []),
         ]),
       ],
       sourceMetadata: {
@@ -372,6 +391,11 @@ export const getYorckMovies = async (
         sourceUrl: apiUrl.href,
         venueSourceUrl: venueUrl,
         fetchedAt,
+        booking: {
+          ...(typeof session.AllowTicketSales === "boolean"
+            ? { bookable: session.AllowTicketSales }
+            : {}),
+        },
       },
     });
   }

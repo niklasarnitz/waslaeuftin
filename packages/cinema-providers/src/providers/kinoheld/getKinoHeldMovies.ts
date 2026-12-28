@@ -1,5 +1,6 @@
 import type { TypedDocumentNode } from "@apollo/client";
 import { ApolloClient, gql, HttpLink, InMemoryCache } from "@apollo/client";
+import { load } from "cheerio";
 import moment from "moment-timezone";
 
 import type { KinoHeldCinemasMetadata } from "@waslaeuftin/db";
@@ -157,7 +158,48 @@ export async function getKinoHeldMovies(
         ),
       ),
     );
+    const cast = [
+      ...new Set(
+        (Array.isArray(film.actors) ? film.actors : []).flatMap((person) =>
+          typeof person?.name === "string" && person.name.trim()
+            ? [person.name.trim()]
+            : [],
+        ),
+      ),
+    ];
+    let posterUrl: string | undefined;
+    try {
+      const url = new URL(film.thumbnailImage?.url ?? "");
+      if (
+        url.protocol === "https:" &&
+        !url.username &&
+        !url.password &&
+        !film.thumbnailImage?.isFallback
+      )
+        posterUrl = url.href;
+    } catch {
+      // Optional media must not invalidate the programme.
+    }
+    const fallback = {
+      overview:
+        load(film.description || film.shortDescription || "")
+          .text()
+          .trim() || undefined,
+      posterUrl,
+      trailerUrl: youtubeTrailerIds[0]
+        ? `https://www.youtube.com/watch?v=${youtubeTrailerIds[0]}`
+        : undefined,
+      genres:
+        film.genres
+          ?.map((genre) => genre.name?.trim())
+          .filter(Boolean)
+          .join(", ") || undefined,
+      certification: film.contentRating?.name?.trim()
+        ? `FSK ${film.contentRating.name.trim()}`
+        : undefined,
+    };
     const evidence = {
+      ...(cast.length ? { cast } : {}),
       ...(productionYear && productionYear >= 1800 && productionYear <= 2100
         ? { productionYear }
         : {}),
@@ -196,6 +238,12 @@ export async function getKinoHeldMovies(
       const showingAdditionalData = Array.from(
         new Set([
           ...(showing?.flags?.map((flag) => flag?.name ?? "") ?? []),
+          ...(showing.audioLanguage?.name?.trim()
+            ? [`Sprache: ${showing.audioLanguage.name.trim()}`]
+            : []),
+          ...(showing.subtitleLanguage?.name?.trim()
+            ? [`Untertitel: ${showing.subtitleLanguage.name.trim()}`]
+            : []),
           ...(hasMultipleAuditoriums ? [showing?.auditorium?.name ?? ""] : []),
         ]),
       ).filter((item) => item !== "");
@@ -203,6 +251,16 @@ export async function getKinoHeldMovies(
       return {
         ...identity,
         providerSessionId: showing?.id || showing?.urlSlug || undefined,
+        sourceMetadata: {
+          booking: {
+            ...(typeof showing.isBookable === "boolean"
+              ? { bookable: showing.isBookable }
+              : {}),
+            ...(typeof showing.isReservable === "boolean"
+              ? { reservable: showing.isReservable }
+              : {}),
+          },
+        },
         dateTime: moment(showing.beginning, moment.ISO_8601, true).toDate(),
         bookingUrl: getKinoHeldBookingUrl(movie, showing),
         showingAdditionalData,
@@ -213,6 +271,7 @@ export async function getKinoHeldMovies(
       name: movie.movie.title,
       cinemaId,
       ...identity,
+      sourceMetadata: { fallback },
       showings,
     };
   });
@@ -230,6 +289,7 @@ export async function getKinoHeldMovies(
       cinemaId,
       provider: movie.provider,
       providerFilmId: movie.providerFilmId,
+      sourceMetadata: movie.sourceMetadata,
       ...(movie.evidence ? { evidence: movie.evidence } : {}),
     })),
     showings: transformedMovies.flatMap((movie) =>
