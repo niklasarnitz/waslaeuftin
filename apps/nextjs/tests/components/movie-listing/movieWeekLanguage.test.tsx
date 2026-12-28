@@ -68,11 +68,13 @@ test.each([true, false])(
         ? "Version, format, accessibility"
         : "Fassung, Format, Barrierefreiheit",
     );
-    expect(html).toContain(english ? "Sat 10/10" : "Sa. 10.10.");
+    // German Intl punctuation differs between macOS and Linux.
+    const saturday = html.search(english ? /Sat 10\/10/ : /Sa\.,? 10\.10\./);
+    const sunday = html.search(english ? /Sun 11\/10/ : /So\.,? 11\.10\./);
     // The showing must belong to the first column, not the Berlin-local next day.
-    expect(html.indexOf("Screening")).toBeLessThan(
-      html.indexOf(english ? "Sun 11/10" : "So. 11.10."),
-    );
+    expect(saturday).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf("Screening")).toBeGreaterThan(saturday);
+    expect(html.indexOf("Screening")).toBeLessThan(sunday);
     expect(html).toContain(
       english ? "No showings listed" : "Keine Vorstellungen gelistet",
     );
