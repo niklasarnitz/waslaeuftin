@@ -98,7 +98,16 @@ export const DeviceIdSchema = z.string().min(1).max(128);
 export const RegisterDeviceInputSchema = z.object({
   deviceId: DeviceIdSchema,
   expoPushToken: z.string().min(1).max(512).nullable().optional(),
-  country: z.enum(["GERMANY", "AUSTRIA", "UNITED_KINGDOM"]).optional(),
+  country: z
+    .enum([
+      "GERMANY",
+      "AUSTRIA",
+      "ITALY",
+      "UNITED_KINGDOM",
+      "IRELAND",
+      "DENMARK",
+    ])
+    .optional(),
 });
 
 export const ReportNearbyCinemasInputSchema = z
@@ -178,7 +187,7 @@ export const ProviderShowingSchema = z.object({
 });
 
 export const MovieIdentityEvidenceSchema = z.object({
-  releaseMarket: z.literal("GB").optional(),
+  releaseMarket: z.enum(["GB", "IE", "DK", "IT"]).optional(),
   tmdbId: z.number().int().positive().optional(),
   // A provider-verified film detail page, never a booking or venue URL.
   filmPageUrl: z.url().optional(),

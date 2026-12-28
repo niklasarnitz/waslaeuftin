@@ -45,11 +45,13 @@ export default function CityScreen() {
   );
 
   const programmeCountry =
-    cityQuery.data?.country === "UNITED_KINGDOM"
-      ? "UNITED_KINGDOM"
-      : cityQuery.data?.country === "AUSTRIA"
-        ? "AUSTRIA"
-        : "GERMANY";
+    cityQuery.data?.country === "IRELAND"
+      ? "IRELAND"
+      : cityQuery.data?.country === "UNITED_KINGDOM"
+        ? "UNITED_KINGDOM"
+        : cityQuery.data?.country === "AUSTRIA"
+          ? "AUSTRIA"
+          : "GERMANY";
   if (cityQuery.data && programmeCountry !== country)
     setCountry(programmeCountry);
 

@@ -154,21 +154,33 @@ test("movie comparison queries bound each week by venue-local midnight", async (
           where: expect.objectContaining({
             OR: [
               {
-                cinema: { country: { notIn: ["UNITED_KINGDOM"] } },
+                cinema: {
+                  country: {
+                    notIn: ["UNITED_KINGDOM", "IRELAND", "ITALY", "DENMARK"],
+                  },
+                },
                 dateTime: {
                   gt: expect.any(Date),
                   gte: new Date("2099-10-06T22:00:00Z"),
                   lt: new Date("2099-10-13T22:00:00Z"),
                 },
               },
-              {
-                cinema: { country: "UNITED_KINGDOM" },
+              ...["UNITED_KINGDOM", "IRELAND"].map((country) => ({
+                cinema: { country },
                 dateTime: {
                   gt: expect.any(Date),
                   gte: new Date("2099-10-06T23:00:00Z"),
                   lt: new Date("2099-10-13T23:00:00Z"),
                 },
-              },
+              })),
+              ...["ITALY", "DENMARK"].map((country) => ({
+                cinema: { country },
+                dateTime: {
+                  gt: expect.any(Date),
+                  gte: new Date("2099-10-06T22:00:00Z"),
+                  lt: new Date("2099-10-13T22:00:00Z"),
+                },
+              })),
             ],
           }),
         }),

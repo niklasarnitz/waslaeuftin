@@ -1,8 +1,10 @@
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/server";
+import { isDanishProvider } from "@waslaeuftin/cinema-providers/server";
 import { Prisma } from "@waslaeuftin/db";
 import { db } from "@waslaeuftin/db/client";
 import {
-  isUkProvider,
+  isEnglishLanguageProvider,
+  isItalyProvider,
   noNativeCinemaProvider,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
 import { providerSourceKey } from "@waslaeuftin/helpers/catalogUpdater/providerSourceKey";
@@ -445,19 +447,30 @@ export const reconcileProgramme = async (
   const replacements = admitted
     .filter(
       (row) =>
-        isUkProvider(row.sourceProvider ?? undefined) &&
+        (isEnglishLanguageProvider(row.sourceProvider ?? undefined) ||
+          isItalyProvider(row.sourceProvider ?? undefined) ||
+          isDanishProvider(row.sourceProvider ?? undefined)) &&
         row.providerSessionId &&
-        row.providerFilmId,
+        (row.providerFilmId ||
+          // MoviesAt's alternative listings expose native performances, but
+          // no native film ID. Composite listing IDs are not move evidence.
+          (row.sourceProvider === "MoviesAt" &&
+            /^[a-z0-9-]+\.admit-one\.eu:\d+$/.test(row.providerSessionId) &&
+            row.rawMovieName)),
     )
     .map(
       ({
         cinemaId,
+        movieId,
+        rawMovieName,
         sourceProvider,
         providerFilmId,
         providerSessionId,
         dateTime,
       }) => ({
         cinemaId,
+        movieId,
+        rawMovieName,
         sourceProvider,
         providerFilmId,
         providerSessionId,
@@ -469,9 +482,14 @@ export const reconcileProgramme = async (
     UPDATE "Showing" s SET "isListed" = false, "updatedAt" = CURRENT_TIMESTAMP
     FROM jsonb_to_recordset(${JSON.stringify(replacements)}::jsonb) AS r(
       "cinemaId" integer, "sourceProvider" text, "providerFilmId" text,
-      "providerSessionId" text, "dateTime" timestamp(3))
+      "providerSessionId" text, "dateTime" timestamp(3),
+      "movieId" integer, "rawMovieName" text)
     WHERE s."isListed" AND s."cinemaId" = r."cinemaId"
-      AND s."sourceProvider" = r."sourceProvider" AND s."providerFilmId" = r."providerFilmId"
+      AND s."sourceProvider" = r."sourceProvider"
+      AND (s."providerFilmId" = r."providerFilmId" OR
+        (r."sourceProvider" = 'MoviesAt' AND r."providerFilmId" IS NULL
+          AND s."providerFilmId" IS NULL AND s."movieId" = r."movieId"
+          AND s."rawMovieName" = r."rawMovieName"))
       AND s."providerSessionId" = r."providerSessionId" AND s."dateTime" <> r."dateTime"
       AND s."dateTime" >= ${new Date(now).toISOString()}::timestamp(3)
   `;
@@ -482,7 +500,8 @@ export const reconcileProgramme = async (
       admitted.slice(offset, offset + 1000),
     );
   // Fetch success is not the same as replacement completeness. A valid source
-  // without a certified window may advance freshness, but never withdraw slots.
+  // without a certified window may advance freshness, but never withdraw
+  // unrelated slots (the exact moved-session evidence above is separate).
   const fresh = [
     ...new Set(
       catalogs.flatMap((catalog) =>

@@ -6,6 +6,7 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import { dublinTime } from "@waslaeuftin/cinema-providers/internal/providers/ireland/dublinTime";
 import { parseLondonTime } from "@waslaeuftin/cinema-providers/internal/providers/londonTime";
 import { ticketLabels } from "@waslaeuftin/cinema-providers/internal/ticketLabels";
 
@@ -25,7 +26,15 @@ const UK = {
   titleSuffix: /\s*\|\s*(?:Vue Cinema Times & Book Tickets\s*\|\s*)?Vue\s*$/i,
   brand: /^(?:MyVue|Vue(?: Cinema Times & Book Tickets)?)$/i,
 } as const;
-type Configuration = typeof GERMANY | typeof UK;
+const ITALY = {
+  origin: "https://www.thespacecinema.it",
+  provider: "TheSpace",
+  bookingPath: "/prenotare-il-biglietto/summary",
+  timezone: "Europe/Rome",
+  titleSuffix: /\s*\|\s*The Space Cinema\s*$/i,
+  brand: /^The Space Cinema$/i,
+} as const;
+type Configuration = typeof GERMANY | typeof UK | typeof ITALY;
 
 const plain = (value: unknown): string | undefined =>
   typeof value === "string"
@@ -119,7 +128,7 @@ const createClient = (configuration: Configuration, request: Request) => {
         const semanticTitle = value.replace(titleSuffix, "").trim();
         if (!semanticTitle || brand.test(semanticTitle))
           throw new Error(`CinemaxX/Vue: missing title for ${url.pathname}`);
-        return configuration.provider === "MyVue" ? semanticTitle : value;
+        return configuration.provider === "CinemaxxVue" ? value : semanticTitle;
       });
       filmTitles.set(url.href, title);
     }
@@ -190,13 +199,22 @@ export const createCinemaxxVueClient = (request: Request = fetchTextWithBun) =>
 export const createMyVueClient = (request: Request = fetchTextWithBun) =>
   createClient(UK, request);
 
+// The same guest API serves both countries. These are Liffey Valley, Ashbourne and Limerick.
+export const isIrishVueCinema = (id: number) =>
+  [10011, 10094, 10095].includes(id);
+
+export const createTheSpaceClient = (request: Request = fetchTextWithBun) =>
+  createClient(ITALY, request);
+
 const parseFilms = (
   cinemaId: number,
   providerCinemaId: number,
   films: CinemaxxVueFilm[],
   configuration: Configuration,
 ): ProviderCatalog => {
-  const { origin, provider, bookingPath, timezone } = configuration;
+  const { origin, provider, bookingPath } = configuration;
+  const irish = provider === "MyVue" && isIrishVueCinema(providerCinemaId);
+  const timezone = irish ? "Europe/Dublin" : configuration.timezone;
   const showings: ProviderCatalog["showings"] = [];
   const movies = new Map<string, ProviderCatalog["movies"][number]>();
   const sessions = new Map<string, string>();
@@ -261,7 +279,7 @@ const parseFilms = (
         if (
           !/(?:Z|[+-]\d{2}:\d{2})$/.test(session.showTimeWithTimeZone) ||
           Number.isNaN(dateTime.getTime()) ||
-          (provider === "MyVue" &&
+          (provider !== "CinemaxxVue" &&
             moment(dateTime).tz(timezone).format("YYYY-MM-DDTHH:mm:ssZ") !==
               session.showTimeWithTimeZone.replace(/Z$/, "+00:00"))
         ) {
@@ -270,6 +288,11 @@ const parseFilms = (
           );
         }
         const bookingUrl = new URL(session.bookingUrl, origin);
+        if (
+          provider === "TheSpace" &&
+          bookingUrl.origin === "https://thespacecinema.it"
+        )
+          bookingUrl.hostname = "www.thespacecinema.it";
         const bookingParts = bookingUrl.pathname.split("/");
         if (
           bookingUrl.origin !== origin ||
@@ -280,7 +303,7 @@ const parseFilms = (
           !bookingUrl.pathname.startsWith(
             `${bookingPath}/${providerCinemaId}/`,
           ) ||
-          (provider === "MyVue" &&
+          (provider !== "CinemaxxVue" &&
             (bookingParts.length !== 6 ||
               (film.filmId !== undefined && film.filmId !== bookingParts[4])))
         ) {
@@ -296,7 +319,11 @@ const parseFilms = (
         ) {
           if (provider === "MyVue") {
             try {
-              end = moment(parseLondonTime(session.endTime)).tz(timezone);
+              end = moment(
+                irish
+                  ? dublinTime(session.endTime)
+                  : parseLondonTime(session.endTime),
+              ).tz(timezone);
             } catch {
               // Optional booking metadata must not invalidate a valid session.
             }
@@ -379,7 +406,9 @@ const parseFilms = (
     provider,
     fetchedCinemaIds: [cinemaId],
     cinemaSourceKeys: { [cinemaId]: String(providerCinemaId) },
-    completeCinemaPrograms: [{ cinemaId, from: new Date() }],
+    // The Italian response has no verified completeness guarantee yet.
+    completeCinemaPrograms:
+      provider === "TheSpace" ? [] : [{ cinemaId, from: new Date() }],
     movies: [...movies.values()],
     showings,
   };

@@ -23,11 +23,23 @@ export type NativeCinemaMapping = Pick<
   | "dieselKinoSlug"
   | "starMovieSlug"
   | "megaplexSlug"
+  | "italyProvider"
+  | "italyCinemaId"
   | "myVueCinemaId"
   | "everymanCinemaId"
   | "showcaseCinemaId"
   | "picturehouseCinemaId"
   | "theLightSlug"
+  | "odeonCinemaId"
+  | "cineworldCinemaId"
+  | "merlinSlug"
+  | "picturedromeSlug"
+  | "reelSlug"
+  | "welshIndependentSlug"
+  | "irelandProvider"
+  | "irelandCinemaId"
+  | "denmarkProvider"
+  | "denmarkCinemaId"
 > & { previousSourceKey: string };
 
 // Movie resolution happens before the transaction. Listings, source metadata,

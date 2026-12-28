@@ -6,6 +6,7 @@ import {
   describeFailedResponse,
   fetchTextWithBun,
 } from "@waslaeuftin/cinema-providers/internal/fetchText";
+import { parseCopenhagenTime } from "@waslaeuftin/cinema-providers/internal/providers/copenhagenTime";
 import { parseLondonTime } from "@waslaeuftin/cinema-providers/internal/providers/londonTime";
 import {
   creditNames,
@@ -13,10 +14,11 @@ import {
   plainText,
 } from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
-type Provider = "Everyman" | "Showcase";
+type Provider = "Everyman" | "Showcase" | "VueDK";
 const sites = {
   Everyman: ["www.everymancinema.com", "purchase.everymancinema.com"],
   Showcase: ["www.showcasecinemas.co.uk", "tickets.showcasecinemas.co.uk"],
+  VueDK: ["www.biografenvue.dk", "bestilling.biografenvue.dk"],
 } as const;
 
 const fail = (message: string): never => {
@@ -121,20 +123,24 @@ export const createWebediaClient = (
       return fail("invalid cinema configuration");
     const [host, ticketHost] = sites[provider];
     const base = `https://${host}`;
+    const timeZone =
+      provider === "VueDK" ? "Europe/Copenhagen" : "Europe/London";
+    const parseTime =
+      provider === "VueDK" ? parseCopenhagenTime : parseLondonTime;
     const get = async (url: URL): Promise<unknown> => {
       const response = await request(url.href, { Accept: "application/json" });
       if (response.status !== 200)
         throw new Error(describeFailedResponse(response));
       return JSON.parse(response.body) as unknown;
     };
-    const today = moment.tz(now(), "Europe/London").startOf("day");
+    const today = moment.tz(now(), timeZone).startOf("day");
     if (!today.isValid()) return fail("invalid clock");
     // Include the business interval before today's midnight. Never turn a
     // business-day API boundary (03:00) into a hole in calendar-day coverage.
     const start = today.clone().subtract(1, "day").hour(3);
     const finish = today.clone().add(8, "days").hour(3);
-    const from = parseLondonTime(today.format("YYYY-MM-DDTHH:mm:ss"));
-    const to = parseLondonTime(
+    const from = parseTime(today.format("YYYY-MM-DDTHH:mm:ss"));
+    const to = parseTime(
       today.clone().add(8, "days").format("YYYY-MM-DDTHH:mm:ss"),
     );
     const sessions: {
@@ -150,9 +156,11 @@ export const createWebediaClient = (
       url.searchParams.set("from", cursor.format("YYYY-MM-DDTHH:mm:ss"));
       url.searchParams.set(
         "theaters",
-        JSON.stringify({ id: venueId, timeZone: "Europe/London" }),
+        JSON.stringify({ id: venueId, timeZone }),
       );
       url.searchParams.set("to", end.format("YYYY-MM-DDTHH:mm:ss"));
+      if (provider === "VueDK")
+        url.searchParams.set("nin", "Showtime.Service.VIP");
       const response = object(await get(url));
       if (
         Object.keys(response).length !== 1 ||
@@ -183,7 +191,7 @@ export const createWebediaClient = (
             const session = object(rawSession);
             string(session.id);
             const local = string(session.startsAt);
-            const dateTime = parseLondonTime(local);
+            const dateTime = parseTime(local);
             const businessDay = moment
               .utc(local.slice(0, 10))
               .subtract(local.slice(11, 19) < "03:00:00" ? 1 : 0, "day")
@@ -191,7 +199,11 @@ export const createWebediaClient = (
             if (
               (businessDay !== date && local.slice(0, 10) !== date) ||
               local < cursor.format("YYYY-MM-DDTHH:mm:ss") ||
-              local >= end.format("YYYY-MM-DDTHH:mm:ss")
+              // Vue DK includes showtimes exactly at the upper boundary;
+              // adjacent responses are validated and deduplicated below.
+              local > end.format("YYYY-MM-DDTHH:mm:ss") ||
+              (provider !== "VueDK" &&
+                local === end.format("YYYY-MM-DDTHH:mm:ss"))
             )
               return fail("session outside requested business interval");
             strings(session.tags);
@@ -263,7 +275,11 @@ export const createWebediaClient = (
       // The actual ticket UUID is the stable public session identity.
       const providerSessionId = `${venueId}:${booking.pathname.split("/").at(-1)!.toLowerCase()}`;
       const identity = [filmId, session];
-      const rawKey = JSON.stringify([session.id, object(session.screen).name]);
+      const screenData =
+        provider === "VueDK" && session.screen === undefined
+          ? {}
+          : object(session.screen);
+      const rawKey = JSON.stringify([session.id, screenData.name]);
       if (
         rawIds.has(rawKey) &&
         !isDeepStrictEqual(rawIds.get(rawKey), identity)
@@ -287,7 +303,7 @@ export const createWebediaClient = (
         name,
         ...details,
       });
-      const screen = plainText(object(session.screen).name);
+      const screen = plainText(screenData.name);
       const tags = strings(session.tags);
       const labels = new Set<string>();
       if (screen)

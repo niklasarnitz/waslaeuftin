@@ -1,7 +1,15 @@
 export const SCHEDULE_TIME_ZONE = "Europe/Berlin";
 
 export const getScheduleTimeZone = (country: string) =>
-  country === "UNITED_KINGDOM" ? "Europe/London" : SCHEDULE_TIME_ZONE;
+  country === "DENMARK"
+    ? "Europe/Copenhagen"
+    : country === "ITALY"
+      ? "Europe/Rome"
+      : country === "IRELAND"
+        ? "Europe/Dublin"
+        : country === "UNITED_KINGDOM"
+          ? "Europe/London"
+          : SCHEDULE_TIME_ZONE;
 
 export function createScheduleDate(
   dayOffset = 0,
@@ -120,10 +128,13 @@ export function formatTime(
   if (isNaN(d.getTime())) return "??:??";
   const { hour, minute } = getZonedParts(d, timeZone);
   const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-  // Distinguish the two occurrences of 01:xx on the UK autumn clock change.
-  if (timeZone === "Europe/London" && hour === 1) {
+  // Distinguish the repeated hour on the British and Irish autumn clock change.
+  if (
+    (timeZone === "Europe/London" || timeZone === "Europe/Dublin") &&
+    hour === 1
+  ) {
     if (getHoursInTimeZone(new Date(d.getTime() + 3_600_000), timeZone) === 1)
-      return `${time} BST`;
+      return `${time} ${timeZone === "Europe/Dublin" ? "IST" : "BST"}`;
     if (getHoursInTimeZone(new Date(d.getTime() - 3_600_000), timeZone) === 1)
       return `${time} GMT`;
   }
@@ -137,7 +148,7 @@ export function formatTime(
 export function formatShowingTime(
   dateTimeStr: Date | string,
   timeZone: string = SCHEDULE_TIME_ZONE,
-  english = timeZone === "Europe/London",
+  english = timeZone === "Europe/London" || timeZone === "Europe/Dublin",
 ): string {
   const d = toDate(dateTimeStr);
   if (isNaN(d.getTime())) return "??:??";

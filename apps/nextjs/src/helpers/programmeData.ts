@@ -101,7 +101,10 @@ export async function cityHighlights(
     showings.map((showing) => ({
       ...showing,
       movie:
-        country === "UNITED_KINGDOM"
+        country === "DENMARK" ||
+        country === "ITALY" ||
+        country === "UNITED_KINGDOM" ||
+        country === "IRELAND"
           ? {
               ...showing.movie,
               name:

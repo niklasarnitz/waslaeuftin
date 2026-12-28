@@ -27,7 +27,14 @@ export async function searchMatches(search: Search, now: Date) {
         AND: {
           OR: [
             { movie: { name: title } },
-            { cinema: { country: "UNITED_KINGDOM" }, rawMovieName: title },
+            {
+              cinema: {
+                country: {
+                  in: ["UNITED_KINGDOM", "IRELAND", "DENMARK", "ITALY"],
+                },
+              },
+              rawMovieName: title,
+            },
           ],
         },
       }),

@@ -48,6 +48,7 @@ export const cinemasWithoutRecentShowingsQuery = (cutoffDate: Date) =>
 export const invalidBookingUrlsQuery = Prisma.sql`
   SELECT
     CASE
+      WHEN c."italyProvider" IS NOT NULL THEN c."italyProvider"
       WHEN c."comtradaCineOrderMetadataId" IS NOT NULL THEN 'Comtrada'
       WHEN c."isKinoTicketsExpress" = true THEN 'KinoTicketsExpress'
       WHEN c."kinoHeldCinemasMetadataId" IS NOT NULL THEN 'Kinoheld'
@@ -61,6 +62,14 @@ export const invalidBookingUrlsQuery = Prisma.sql`
       WHEN c."showcaseCinemaId" IS NOT NULL THEN 'Showcase'
       WHEN c."picturehouseCinemaId" IS NOT NULL THEN 'Picturehouse'
       WHEN c."theLightSlug" IS NOT NULL THEN 'TheLight'
+      WHEN c."odeonCinemaId" IS NOT NULL THEN 'OdeonUK'
+      WHEN c."cineworldCinemaId" IS NOT NULL THEN 'CineworldUK'
+      WHEN c."merlinSlug" IS NOT NULL THEN 'Merlin'
+      WHEN c."picturedromeSlug" IS NOT NULL THEN 'Picturedrome'
+      WHEN c."reelSlug" IS NOT NULL THEN 'Reel'
+      WHEN c."welshIndependentSlug" IS NOT NULL THEN 'WelshIndependent'
+      WHEN c."irelandProvider" IS NOT NULL THEN c."irelandProvider"
+      WHEN c."denmarkProvider" IS NOT NULL THEN c."denmarkProvider"
       ELSE 'Unknown'
     END AS provider,
     SUM(invalid.count)::int AS count

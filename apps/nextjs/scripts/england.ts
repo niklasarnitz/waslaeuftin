@@ -3,8 +3,12 @@ import { readFile } from "node:fs/promises";
 
 import type { Cinema } from "@waslaeuftin/db";
 
-import type { EnglandVenue } from "./england-directory";
-import { englandVenues, verifyEnglandDirectory } from "./england-directory";
+import type { UkVenue } from "./england-directory";
+import {
+  englandVenues,
+  ukProviderFields,
+  verifyEnglandDirectory,
+} from "./england-directory";
 import {
   candidateVenue,
   discoverEngland,
@@ -19,16 +23,18 @@ import {
 } from "./england-onboarding";
 
 const usage = `Usage (from apps/nextjs):
+  bun scripts/england.ts --wales [--provider PROVIDER] [--venue ID] [--live] [--validate-programme]
   bun scripts/england.ts --discover [--provider PROVIDER]
   bun scripts/england.ts --candidate --provider PROVIDER --venue ID [--validate-programme]
   bun scripts/england.ts [--provider MyVue|Everyman|Showcase|Picturehouse|TheLight] [--venue ID] [--live] [--validate-programme]
   bun scripts/england.ts --provider PROVIDER --venue ID --apply --review reviewed.json --snapshot before.json --confirm-local-db
 
 Default: print a reviewable JSON venue/city plan; no network, DB or writes.
+--wales: select reviewed Welsh venues instead of English pilots. Repeat on apply.
 --discover: full live directories, address/postcode country checks; counts distinguish reviewed pilots, English candidates and unresolved locations.
 --candidate: fetch a non-pilot from its live directory for an explicit review; repeat this flag on apply (the source is fetched again, not trusted from a file).
 --osm-node ID: with --candidate, verify an explicitly selected OSM cinema node when the directory omits a venue geotag.
---live: check public directory IDs, English addresses and coordinate sources.
+--live: check public directory IDs, addresses and coordinate sources.
 --preview-local: compare proposals with a disposable local DB without writing.
 --validate-programme: also fetch and validate a nonempty native programme (no DB).
 Apply: one explicit provider/venue, matching reviewed plan, live directory and
@@ -49,6 +55,7 @@ export function parseEnglandArgs(args: readonly string[]) {
     "--osm-node",
   ];
   const flagNames = [
+    "--wales",
     "--discover",
     "--candidate",
     "--preview-local",
@@ -93,10 +100,15 @@ export function parseEnglandArgs(args: readonly string[]) {
     );
   if (values.has("--osm-node") && !flags.has("--candidate"))
     throw new Error("--osm-node requires --candidate");
+  if (
+    flags.has("--wales") &&
+    (flags.has("--discover") || flags.has("--candidate"))
+  )
+    throw new Error("Welsh registration requires a reviewed directory entry");
   return { flags, values };
 }
 
-async function validateProgramme(venue: EnglandVenue) {
+async function validateProgramme(venue: UkVenue) {
   const {
     fetchNativeCinema,
     nativeCinemaSourceKey,
@@ -108,7 +120,6 @@ async function validateProgramme(venue: EnglandVenue) {
     throw new Error(
       `Native provider integration not installed: ${venue.provider}`,
     );
-  const { englandProviderFields } = await import("./england-directory");
   // This synthetic record is used ONLY for a public programme probe. It is never
   // saved and its synthetic ID is never used to persist movies or showings.
   const cinema = {
@@ -119,7 +130,7 @@ async function validateProgramme(venue: EnglandVenue) {
     country: venue.country,
     latitude: venue.latitude,
     longitude: venue.longitude,
-    [englandProviderFields[venue.provider]]: venue.nativeId,
+    [ukProviderFields[venue.provider]]: venue.nativeId,
   } as Cinema;
   const catalog = await fetchNativeCinema(provider, cinema);
   if (
@@ -192,7 +203,7 @@ export async function runEngland(args: string[]) {
     );
     return;
   }
-  let venues: readonly EnglandVenue[];
+  let venues: readonly UkVenue[];
   if (flags.has("--candidate")) {
     const provider = values.get("--provider");
     const nativeId = values.get("--venue");
@@ -213,6 +224,7 @@ export async function runEngland(args: string[]) {
     venues = selectEnglandVenues(
       values.get("--provider"),
       values.get("--venue"),
+      flags.has("--wales"),
     );
   if (flags.has("--apply")) {
     const reviewPath = values.get("--review");
@@ -235,7 +247,7 @@ export async function runEngland(args: string[]) {
     ) {
       await verifyEnglandDirectory(venue);
       console.error(
-        `Verified English venue directory/address/geotag: ${venue.name}`,
+        `Verified ${venue.nation} venue directory/address/geotag: ${venue.name}`,
       );
     }
     if (flags.has("--validate-programme") || flags.has("--apply"))

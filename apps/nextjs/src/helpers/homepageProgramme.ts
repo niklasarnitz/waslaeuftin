@@ -52,8 +52,8 @@ const loadCandidates = (now: Date, day?: Date) => {
         WHERE showing."cinemaId" = cinema.id
           AND showing."isListed"
           AND showing."dateTime" > b.now
-          AND showing."dateTime" >= CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_start ELSE b.start END
-          AND showing."dateTime" < CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_stop ELSE b.stop END
+          AND showing."dateTime" >= CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_start ELSE b.start END
+          AND showing."dateTime" < CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_stop ELSE b.stop END
         LIMIT 1
       ) playing
       GROUP BY city.id
@@ -82,8 +82,8 @@ const loadCandidates = (now: Date, day?: Date) => {
         WHERE showing."cinemaId" = cinema.id
           AND showing."isListed"
           AND showing."dateTime" > b.now
-          AND showing."dateTime" >= CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_start ELSE b.start END
-          AND showing."dateTime" < CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_stop ELSE b.stop END
+          AND showing."dateTime" >= CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_start ELSE b.start END
+          AND showing."dateTime" < CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_stop ELSE b.stop END
         ORDER BY showing."dateTime"
         LIMIT 4
       ) next

@@ -1,5 +1,10 @@
-import type { EnglandProvider, EnglandVenue } from "./england-directory";
-import { englandProviderFields, englandVenues } from "./england-directory";
+import type { UkVenue } from "./england-directory";
+import {
+  englandProviderFields,
+  englandVenues,
+  ukProviderFields,
+} from "./england-directory";
+import { walesVenues } from "./wales-directory";
 
 export interface ExistingEnglandCity {
   id: number;
@@ -18,23 +23,38 @@ export interface ExistingEnglandCinema {
   [field: string]: unknown;
 }
 
-export function selectEnglandVenues(provider?: string, nativeId?: string) {
-  if (provider && !Object.hasOwn(englandProviderFields, provider))
-    throw new Error(`Unknown England provider: ${provider}`);
+export function selectEnglandVenues(
+  provider?: string,
+  nativeId?: string,
+  wales = false,
+) {
+  if (
+    provider &&
+    !Object.hasOwn(wales ? ukProviderFields : englandProviderFields, provider)
+  )
+    throw new Error(
+      `Unknown ${wales ? "Wales" : "England"} provider: ${provider}`,
+    );
   if (nativeId && !provider) throw new Error("--venue requires --provider");
-  const entries = englandVenues.filter(
+  const entries = (wales ? walesVenues : englandVenues).filter(
     (venue) =>
       (!provider || venue.provider === provider) &&
       (!nativeId || venue.nativeId === nativeId),
   );
-  if (!entries.length) throw new Error("No approved English venue matches");
+  if (!entries.length)
+    throw new Error(
+      wales
+        ? "No approved Welsh venue matches"
+        : "No approved English venue matches",
+    );
   return entries;
 }
 
 export function englandReview(
-  venues: readonly EnglandVenue[],
-  approvedVenues: readonly EnglandVenue[] = englandVenues,
+  venues: readonly UkVenue[],
+  approvedVenues: readonly UkVenue[] = englandVenues,
 ) {
+  const welsh = venues[0]?.nation === "Wales";
   for (const venue of venues) {
     // Membership comes from checked-in pilots or fresh, geographically verified
     // directory candidates, never from a user-edited review manifest or GBP.
@@ -42,25 +62,34 @@ export function englandReview(
       !approvedVenues.some(
         (approved) => JSON.stringify(approved) === JSON.stringify(venue),
       ) ||
-      venue.nation !== "England" ||
+      venue.nation !== (welsh ? "Wales" : "England") ||
+      (welsh &&
+        !walesVenues.some(
+          (entry) => JSON.stringify(entry) === JSON.stringify(venue),
+        )) ||
       venue.country !== "UNITED_KINGDOM" ||
       !Number.isFinite(venue.latitude) ||
       !Number.isFinite(venue.longitude)
     )
-      throw new Error("Venue is not in the reviewed English allowlist");
+      throw new Error(
+        welsh
+          ? "Venue is not in the reviewed Welsh allowlist"
+          : "Venue is not in the reviewed English allowlist",
+      );
   }
   return {
     version: 1,
-    scope:
-      "Selected English venues for operator review; not automatic approval",
+    scope: welsh
+      ? "Selected Welsh venues for operator review; not automatic approval"
+      : "Selected English venues for operator review; not automatic approval",
     venues,
   };
 }
 
 export function assertEnglandReview(
-  venues: readonly EnglandVenue[],
+  venues: readonly UkVenue[],
   reviewed: unknown,
-  approvedVenues: readonly EnglandVenue[] = englandVenues,
+  approvedVenues: readonly UkVenue[] = englandVenues,
 ) {
   if (
     JSON.stringify(reviewed) !==
@@ -84,7 +113,7 @@ export function assertLocalEnglandDatabase(url: string | undefined) {
     );
 }
 
-const directProviderFields = [
+export const directProviderFields = [
   "cinemaxxVueCinemasMetadataId",
   "cineStarCinemaId",
   "cineStarCinemaNumber",
@@ -97,18 +126,18 @@ const directProviderFields = [
   "kinoHeldCinemasMetadataId",
   "yorckCinemaSlug",
   "uciCinemaSlug",
-];
+] as const;
 
 const sameName = (left: string, right: string) =>
   left.normalize("NFKC").trim().toLowerCase() ===
   right.normalize("NFKC").trim().toLowerCase();
 
 export function planEnglandVenue(
-  venue: EnglandVenue,
+  venue: UkVenue,
   cities: readonly ExistingEnglandCity[],
   cinemas: readonly ExistingEnglandCinema[],
   nativeFields: readonly string[],
-  approvedVenues: readonly EnglandVenue[] = englandVenues,
+  approvedVenues: readonly UkVenue[] = englandVenues,
 ) {
   englandReview([venue], approvedVenues);
   const cityMatches = cities.filter(
@@ -125,7 +154,7 @@ export function planEnglandVenue(
         city.slug !== venue.city.slug))
   )
     throw new Error(`Ambiguous/conflicting city: ${venue.city.name}`);
-  const field = englandProviderFields[venue.provider];
+  const field = ukProviderFields[venue.provider];
   const matches = cinemas.filter(
     (entry) =>
       entry[field] === venue.nativeId ||
@@ -157,7 +186,7 @@ export function planEnglandVenue(
   )
     throw new Error(`Conflicting cinema: ${venue.name}; review manually`);
   return {
-    provider: venue.provider as EnglandProvider,
+    provider: venue.provider,
     field,
     city,
     existing,

@@ -27,7 +27,15 @@ export const categories = [
 export type Category = (typeof categories)[number];
 
 export const discoveryTimeZone = (region: string) =>
-  region === "GB" ? "Europe/London" : SCHEDULE_TIME_ZONE;
+  region === "GB"
+    ? "Europe/London"
+    : region === "IE"
+      ? "Europe/Dublin"
+      : region === "IT"
+        ? "Europe/Rome"
+        : region === "DK"
+          ? "Europe/Copenhagen"
+          : SCHEDULE_TIME_ZONE;
 
 export function discoveryPicks(
   programme: Programme,

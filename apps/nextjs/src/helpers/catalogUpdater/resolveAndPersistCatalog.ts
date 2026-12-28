@@ -6,6 +6,7 @@ import type {
 } from "@waslaeuftin/cinema-providers/server";
 import type { Prisma, Showing } from "@waslaeuftin/db";
 import type { TmdbMatchEvaluation } from "@waslaeuftin/types/TmdbMatchEvaluation";
+import { isDanishProvider } from "@waslaeuftin/cinema-providers/server";
 import {
   classifySneakTitle,
   formatTime,
@@ -17,7 +18,10 @@ import {
 } from "@waslaeuftin/core";
 import { db } from "@waslaeuftin/db/client";
 import { env } from "@waslaeuftin/env";
-import { isUkProvider } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
+import {
+  isEnglishLanguageProvider,
+  isIrelandProvider,
+} from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
 import { persistProviderShowings } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
 import { createS3Client } from "@waslaeuftin/helpers/fileStorage/createS3Client";
 import { POSTER_UPLOAD_CONCURRENCY } from "@waslaeuftin/helpers/fileStorage/posterUploadConcurrency";
@@ -114,10 +118,25 @@ export const resolveAndPersistCatalog = async (
   const sources = new Map<string, RawProviderMovie>();
   const allShowings: ProviderCatalog["showings"] = [];
   for (const catalog of catalogs) {
-    const uk = isUkProvider(catalog.provider);
-    const market = uk ? { releaseMarket: "GB" } : {};
-    const timeZone = getScheduleTimeZone(uk ? "UNITED_KINGDOM" : "GERMANY");
-    const observedAt = new Intl.DateTimeFormat(uk ? "en-GB" : "de-DE", {
+    const danish = isDanishProvider(catalog.provider);
+    const english = danish || isEnglishLanguageProvider(catalog.provider);
+    const market = danish
+      ? { releaseMarket: "DK" }
+      : isIrelandProvider(catalog.provider)
+        ? { releaseMarket: "IE" }
+        : english
+          ? { releaseMarket: "GB" }
+          : {};
+    const timeZone = getScheduleTimeZone(
+      danish
+        ? "DENMARK"
+        : isIrelandProvider(catalog.provider)
+          ? "IRELAND"
+          : english
+            ? "UNITED_KINGDOM"
+            : "GERMANY",
+    );
+    const observedAt = new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
       timeZone,
       dateStyle: "short",
       timeStyle: "short",
@@ -127,8 +146,8 @@ export const resolveAndPersistCatalog = async (
       ...movie,
       provider: movie.provider ?? catalog.provider ?? "unknown",
       evidence: MovieIdentityEvidenceSchema.parse({
-        ...movie.evidence,
         ...market,
+        ...movie.evidence,
       }),
     }));
     const moviesBySourceTitle = new Map<string, typeof movies>();
@@ -162,9 +181,9 @@ export const resolveAndPersistCatalog = async (
         provider,
         providerFilmId: showing.providerFilmId ?? movie?.providerFilmId,
         evidence: MovieIdentityEvidenceSchema.parse({
+          ...market,
           ...movie?.evidence,
           ...showing.evidence,
-          ...market,
         }),
       };
       const booking = showing.sourceMetadata?.booking;
@@ -177,7 +196,7 @@ export const resolveAndPersistCatalog = async (
           Date.parse(booking.endsAt) > showing.dateTime.getTime()
         )
           info.add(
-            uk
+            english
               ? `Ends: ${formatTime(booking.endsAt, timeZone)}`
               : `Ende: ${formatTime(booking.endsAt)} Uhr`,
           );
@@ -189,11 +208,11 @@ export const resolveAndPersistCatalog = async (
         )
           snapshot.push(booking.price.trim());
         if ("soldOut" in booking && booking.soldOut === true)
-          snapshot.push(uk ? "Sold out" : "Ausverkauft");
+          snapshot.push(english ? "Sold out" : "Ausverkauft");
         else {
           if ("bookable" in booking && typeof booking.bookable === "boolean")
             snapshot.push(
-              uk
+              english
                 ? booking.bookable
                   ? "Book online"
                   : "Not bookable online"
@@ -206,7 +225,7 @@ export const resolveAndPersistCatalog = async (
             typeof booking.reservable === "boolean"
           )
             snapshot.push(
-              uk
+              english
                 ? booking.reservable
                   ? "Reservations available"
                   : "No reservations"
@@ -217,7 +236,7 @@ export const resolveAndPersistCatalog = async (
         }
         if (snapshot.length)
           info.add(
-            `${snapshot.join(" · ")} (${uk ? "As of" : "Stand"}: ${observedAt})`,
+            `${snapshot.join(" · ")} (${english ? "As of" : "Stand"}: ${observedAt})`,
           );
       }
       allShowings.push({
@@ -772,9 +791,9 @@ export const resolveAndPersistCatalog = async (
 
       try {
         const details = await fetchTmdbMovieDetails(match.tmdbMovieId);
-        // UK listings use their own title. Keep the shared record German even
+        // English listings use their own title. Keep the shared record German even
         // when the first search for this movie was in English.
-        if (source.evidence?.releaseMarket === "GB" && details.title)
+        if (source.evidence?.releaseMarket && details.title)
           canonicalTitle = details.title;
         const assertOwner = progress?.assertOwner;
         if (assertOwner) {

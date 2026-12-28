@@ -5,6 +5,7 @@ import type { ListingShowing as Showing } from "@waslaeuftin/core";
 import {
   categorizeShowingTags,
   formatTime,
+  isCinemaListingUrl,
   SCHEDULE_TIME_ZONE,
 } from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
@@ -31,9 +32,7 @@ export function ShowingTimePill({
 }: ShowingTimePillProps) {
   const primaryColor = usePrimaryColor();
   const english = useEnglish();
-  const listing = showing.bookingUrl?.startsWith(
-    "https://www.picturehouses.com/cinema/",
-  );
+  const listing = isCinemaListingUrl(showing.bookingUrl);
   const unavailable = english
     ? "Online booking unavailable"
     : "Onlinebuchung nicht verfügbar";

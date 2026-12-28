@@ -16,7 +16,7 @@ export const DEFAULT_SEARCH_RADIUS_KM = 25;
 
 export type SortByOption = "popularity" | "name";
 export type LanguagePreference = "system" | "de" | "en";
-export type UpcomingCountryPreference = "auto" | "DE" | "AT" | "GB";
+export type UpcomingCountryPreference = "auto" | "DE" | "AT" | "GB" | "IE";
 
 export function resolveEnglish(
   language: LanguagePreference,

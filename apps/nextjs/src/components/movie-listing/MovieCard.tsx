@@ -36,8 +36,9 @@ export const MovieCard = ({
   const detailsId = useId();
   const [expanded, setExpanded] = useState(false);
   const cinemaEntries = movie.cinemaEntries ?? movie.cinemas;
-  const ukProgramme =
-    cinemaEntries[0]?.showings[0]?.timeZone === "Europe/London";
+  const timeZone = cinemaEntries[0]?.showings[0]?.timeZone;
+  const localRating =
+    timeZone === "Europe/London" || timeZone === "Europe/Dublin";
   // A collapsed card shows only the first cinema: the best match for the
   // preferences, then the nearest, or without a location the one that plays
   // the film next.
@@ -131,7 +132,7 @@ export const MovieCard = ({
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
             {meta?.certification && (
               <span>
-                {movie.tmdbMetadata && !ukProgramme
+                {movie.tmdbMetadata && !localRating
                   ? `FSK ${meta.certification}`
                   : meta.certification}
               </span>

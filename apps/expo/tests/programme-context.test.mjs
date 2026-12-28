@@ -72,7 +72,7 @@ describe("Berlin programme dates", () => {
     expect(days[0]?.[0]).toBe("2026-12-27");
   });
 
-  test.each(["Europe/London"])(
+  test.each(["Europe/London", "Europe/Dublin"])(
     "keeps %s late showings on the cinema-local day in either language",
     (timeZone) => {
       const showings = [

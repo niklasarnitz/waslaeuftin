@@ -133,6 +133,7 @@ function SettingsModalContent({
                 label={english ? "United Kingdom" : "Vereinigtes Königreich"}
                 value="GB"
               />
+              <Picker.Item label={english ? "Ireland" : "Irland"} value="IE" />
             </Picker>
             <FieldGroup.SectionFooter>
               <Text>

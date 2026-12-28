@@ -221,9 +221,18 @@ const getProvidersForCinema = (cinema: {
   cineplexCinemaId: string | null;
   myVueCinemaId: string | null;
   everymanCinemaId: string | null;
+  italyProvider: string | null;
   showcaseCinemaId: string | null;
   picturehouseCinemaId: string | null;
   theLightSlug: string | null;
+  odeonCinemaId: string | null;
+  cineworldCinemaId: string | null;
+  merlinSlug: string | null;
+  picturedromeSlug: string | null;
+  reelSlug: string | null;
+  welshIndependentSlug: string | null;
+  irelandProvider: string | null;
+  denmarkProvider: string | null;
 }) => {
   const providers: string[] = [];
 
@@ -255,9 +264,18 @@ const getProvidersForCinema = (cinema: {
     providers.push("myvue");
   }
   if (cinema.everymanCinemaId) providers.push("everyman");
+  if (cinema.italyProvider) providers.push(cinema.italyProvider);
   if (cinema.showcaseCinemaId) providers.push("showcase");
   if (cinema.picturehouseCinemaId) providers.push("picturehouse");
   if (cinema.theLightSlug) providers.push("the-light");
+  if (cinema.odeonCinemaId) providers.push("odeon-uk");
+  if (cinema.cineworldCinemaId) providers.push("cineworld-uk");
+  if (cinema.merlinSlug) providers.push("merlin");
+  if (cinema.picturedromeSlug) providers.push("picturedrome");
+  if (cinema.reelSlug) providers.push("reel");
+  if (cinema.welshIndependentSlug) providers.push("welsh-independent");
+  if (cinema.irelandProvider) providers.push(cinema.irelandProvider);
+  if (cinema.denmarkProvider) providers.push(cinema.denmarkProvider);
 
   if (cinema.isKinoTicketsExpress) {
     providers.push("kino-ticket-express");
@@ -305,9 +323,18 @@ const main = async () => {
           cineplexCinemaId: true,
           myVueCinemaId: true,
           everymanCinemaId: true,
+          italyProvider: true,
           showcaseCinemaId: true,
           picturehouseCinemaId: true,
           theLightSlug: true,
+          odeonCinemaId: true,
+          cineworldCinemaId: true,
+          merlinSlug: true,
+          picturedromeSlug: true,
+          reelSlug: true,
+          welshIndependentSlug: true,
+          irelandProvider: true,
+          denmarkProvider: true,
         },
       },
     },

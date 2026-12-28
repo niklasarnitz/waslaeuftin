@@ -23,6 +23,17 @@ export interface ListingShowing {
   timeZone?: string;
 }
 
+/** These destinations show the programme rather than a session checkout. */
+export function isCinemaListingUrl(bookingUrl: ListingShowing["bookingUrl"]) {
+  const url = bookingUrl?.trim();
+  return (
+    !!url &&
+    (url.startsWith("https://www.picturehouses.com/cinema/") ||
+      /^https:\/\/(?:www\.)?odeoncinemas\.ie\/cinemas\/[\w-]+\/$/.test(url) ||
+      url === "https://www.cineworld.ie/")
+  );
+}
+
 export interface ListingCinemaEntry {
   cinema: ListingCinema;
   showings: ListingShowing[];

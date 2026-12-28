@@ -45,8 +45,17 @@ describe.skipIf(!testDatabaseUrl)("script queries on PostgreSQL", () => {
         NULL::text AS "cineplexxAtCinemaId",
         NULL::text AS "myVueCinemaId",
         NULL::text AS "everymanCinemaId",
+        NULL::text AS "italyProvider",
         NULL::text AS "showcaseCinemaId",
         NULL::text AS "picturehouseCinemaId",
+        NULL::text AS "odeonCinemaId",
+        NULL::text AS "cineworldCinemaId",
+        NULL::text AS "merlinSlug",
+        NULL::text AS "picturedromeSlug",
+        NULL::text AS "reelSlug",
+        NULL::text AS "welshIndependentSlug",
+        NULL::text AS "irelandProvider",
+        NULL::text AS "denmarkProvider",
         NULL::text AS "theLightSlug"
       FROM generate_series(1, 6) id
     ),

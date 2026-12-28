@@ -73,7 +73,7 @@ const loading = new Map<string, Promise<UpcomingMovie[]>>();
 
 export const fetchUpcomingMovies = async (
   region: string,
-  language: "de" | "en" = region === "GB" ? "en" : "de",
+  language: "de" | "en" = region === "GB" || region === "IE" ? "en" : "de",
 ): Promise<UpcomingMovie[]> => {
   const key = `${region}:${language}`;
   const cached = cache.get(key);

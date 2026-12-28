@@ -51,7 +51,9 @@ const fetchCityCoordinates = async (
 const COUNTRY_CODE_MAP: Record<string, string> = {
   GERMANY: "de",
   AUSTRIA: "at",
+  ITALY: "it",
   UNITED_KINGDOM: "gb",
+  IRELAND: "ie",
 };
 
 const main = async () => {

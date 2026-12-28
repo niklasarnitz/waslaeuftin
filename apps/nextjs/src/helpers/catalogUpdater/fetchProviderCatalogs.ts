@@ -7,7 +7,9 @@ import type {
 import type { NativeProviderName } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
 import {
   createCinemaxxVueClient,
+  createDanishClient,
   createMyVueClient,
+  createTheSpaceClient,
   getCineplexMovies,
   getCineplexxATMovies,
   getCineStarMovies,
@@ -16,6 +18,7 @@ import {
   getKinoHeldMovies,
   getKinoTicketsExpressMovies,
   getPremiumKinoMovies,
+  isDanishProvider,
 } from "@waslaeuftin/cinema-providers/server";
 import { db } from "@waslaeuftin/db/client";
 import {
@@ -24,7 +27,8 @@ import {
 } from "@waslaeuftin/helpers/catalogUpdater/fetchHelpers";
 import {
   fetchNativeCinema,
-  isUkProvider,
+  isEnglishLanguageProvider,
+  isItalyProvider,
   nativeProviderWhere,
   noNativeCinemaProvider,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
@@ -125,7 +129,9 @@ const fetchVenues = async (
       const cinema = chunk[index]!;
       if (result.status === "rejected") {
         if (
-          isUkProvider(provider) &&
+          (isEnglishLanguageProvider(provider) ||
+            isItalyProvider(provider) ||
+            isDanishProvider(provider)) &&
           result.reason instanceof Error &&
           /(?:HTTP |status code )429\b/.test(result.reason.message)
         )
@@ -168,11 +174,17 @@ export const fetchNativeCatalog = (
   progress?: FetchProgressReporter,
   options?: ProviderFetchOptions,
 ) => {
-  const vue = provider === "MyVue" ? createMyVueClient() : undefined;
+  const danish = isDanishProvider(provider) ? createDanishClient() : undefined;
+  const vue =
+    provider === "TheSpace"
+      ? createTheSpaceClient()
+      : provider === "MyVue"
+        ? createMyVueClient()
+        : undefined;
   return fetchVenues(
     provider,
     nativeProviderWhere[provider],
-    (cinema: Cinema) => fetchNativeCinema(provider, cinema, vue),
+    (cinema: Cinema) => fetchNativeCinema(provider, cinema, vue, danish),
     progress,
     options,
   );
