@@ -18,6 +18,8 @@ password.md
 .github
 **/coverage
 **/tests
+# The TMDB benchmark imports labels from the excluded test fixtures.
+apps/nextjs/scripts/update-movies/evaluate-labelled-titles.ts
 # Native projects: only the Expo package.json is needed for `bun install` (workspace).
 ios
 apps/expo/*
