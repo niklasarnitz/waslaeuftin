@@ -13,6 +13,7 @@ import {
 import { Fingerprint } from "lucide-react";
 
 import {
+  accountSessionChanged,
   AccountSyncContext,
   connectPreferences,
   accountRequest as request,
@@ -36,8 +37,15 @@ export function CinemaAccount() {
   const english = useEnglish();
   const t = (de: string, en: string) => (english ? en : de);
   const { movies, temporary, sync, account } = useWatchlist();
-  const { state, preferences, preferenceId, searches, searchId } =
-    useContext(AccountSyncContext);
+  const {
+    state,
+    preferences,
+    preferenceId,
+    searches,
+    searchId,
+    authenticationRequired,
+    sessionRevision,
+  } = useContext(AccountSyncContext);
   const [status, setStatus] = useState<Status>();
   const syncingSearches = !!searchId && searchId === status?.accountId;
   const syncingPreferences =
@@ -66,7 +74,7 @@ export function CinemaAccount() {
     return () => {
       active = false;
     };
-  }, [account?.connectionId, english]);
+  }, [account?.connectionId, english, authenticationRequired, sessionRevision]);
   const act = async (
     action:
       | "register"
@@ -134,10 +142,8 @@ export function CinemaAccount() {
         setAccountSync(enabled ? null : (status?.accountId ?? null));
       } else if (action === "logout") {
         setStatus(await request<Status>({ action }));
-        connectPreferences(null);
-        connectSearches(null);
+        accountSessionChanged(null);
         setBackup("");
-        if (enabled) setAccountSync(null);
         setMessage(
           t(
             "Abgemeldet. Deine Filme bleiben in diesem Browser.",
@@ -150,7 +156,7 @@ export function CinemaAccount() {
           action: "options",
           purpose: action,
           code,
-          accountId: status?.accountId,
+          accountId: authenticationRequired ? undefined : status?.accountId,
         };
         const response =
           action === "register" || action === "recover"
@@ -172,12 +178,12 @@ export function CinemaAccount() {
         });
         setStatus(next);
         if (action !== "backup") {
-          connectPreferences(null);
-          connectSearches(null);
+          // Reauthentication of the same account must keep pending removals
+          // and preference baselines. A different account inherits no queues.
+          accountSessionChanged(next.accountId);
         }
         setRecovery("");
         setBackup(issued ?? "");
-        if (action !== "backup" && account) setAccountSync(null);
         if (action === "recover")
           setMessage(
             t(
@@ -235,14 +241,14 @@ export function CinemaAccount() {
     <section className="bg-card space-y-3 rounded-2xl border p-4 text-sm">
       <h2 className="flex items-center gap-2 font-semibold">
         <Fingerprint className="text-primary size-5" />
-        {status?.accountId
+        {!authenticationRequired && status?.accountId
           ? t("Angemeldet mit Passkey", "Signed in with a passkey")
           : t(
               "Merkliste auf mehreren Geräten",
               "Your watchlist across devices",
             )}
       </h2>
-      {status?.accountId ? (
+      {!authenticationRequired && status?.accountId ? (
         <>
           <p role="status">
             {enabled
@@ -453,8 +459,16 @@ export function CinemaAccount() {
           </details>
         </>
       ) : (
-        status && (
+        (status || authenticationRequired) && (
           <>
+            {authenticationRequired && (
+              <p role="status">
+                {t(
+                  "Deine Sitzung ist abgelaufen. Melde dich erneut an, um den Abgleich fortzusetzen. Ausstehende Änderungen bleiben gespeichert.",
+                  "Your session expired. Sign in again to resume syncing. Your pending changes are kept.",
+                )}
+              </p>
+            )}
             <p className="text-muted-foreground">
               {t(
                 "Ohne Konto bleibt deine Liste hier. Mit einem Passkey kannst du sie auf anderen Geräten abgleichen. Ohne E-Mail oder Passwort.",

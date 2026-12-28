@@ -438,6 +438,9 @@ test("search skips unused movie queries and retains year information by default"
         coverUrl: null,
         tmdbMovieId: 841,
         tmdbMetadata: { releaseDate: "1984-12-14" },
+        showings: [
+          { rawMovieName: "Dune: Part One", cinema: { country: "IRELAND" } },
+        ],
       },
     ]),
   );
@@ -457,6 +460,8 @@ test("search skips unused movie queries and retains year information by default"
     select: { tmdbMetadata: { select: { releaseDate: true } } },
   });
   expect(result.movies[0]?.tmdbMetadata?.releaseDate).toBe("1984-12-14");
+  expect(result.movies[0]).toMatchObject({ id: 10, name: "Dune: Part One" });
+  expect(result.movies[0]).not.toHaveProperty("showings");
 });
 
 test("location search ranks the whole candidate set and retains city coordinate fallback", async () => {

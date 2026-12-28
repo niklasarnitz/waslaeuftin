@@ -107,7 +107,12 @@ export async function applySearches(raw: string | null, response: unknown) {
   });
   if (state.searches.some((s) => s.frequency !== "off" && !ids[s.id])) {
     // Do not lose the local control for an alert if unsubscribing fails.
-    searches = await syncAlerts(searches, null, false);
+    searches = await syncAlerts(
+      searches,
+      null,
+      false,
+      state.searches.filter((s) => !ids[s.id]).map((s) => s.id),
+    );
     if (read() !== raw) return;
   }
   store({ accountId: state.accountId, searches, ids, remove: [] });

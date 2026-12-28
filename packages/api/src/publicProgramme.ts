@@ -113,11 +113,14 @@ export function programmeTitle(
     : canonical;
 }
 
+export const localTitleCountries: Countries[] = [
+  "UNITED_KINGDOM",
+  "ITALY",
+  "DENMARK",
+  "IRELAND",
+];
 const usesLocalTitle = (country: Countries) =>
-  country === "UNITED_KINGDOM" ||
-  country === "ITALY" ||
-  country === "DENMARK" ||
-  country === "IRELAND";
+  localTitleCountries.includes(country);
 
 const mediaUrl = (value: unknown) => {
   if (typeof value !== "string" || value.length > 2048 || !URL.canParse(value))

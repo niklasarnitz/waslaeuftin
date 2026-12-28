@@ -232,28 +232,24 @@ export function setAccountSync(accountId: string | null) {
   window.dispatchEvent(new Event("account-edit"));
 }
 
-/** Applies the account's full list, returned after it accepted the edits in
- * `before.account`. Throws without changing anything if it can't be applied. */
+/** Retry with the latest edits instead of merging a stale reply. */
 export function applyAccountMovies(
-  before: ReturnType<typeof readWatchlist>,
-  incoming: SavedMovie[],
+  before: Watchlist,
+  incoming: unknown,
   unavailable: number[] = [],
 ) {
-  const current = readWatchlist();
-  const { account } = current;
-  const sent = before.account;
-  if (!account || account.connectionId !== sent?.connectionId)
-    throw new Error("Account changed");
-  if (!incoming.every(isSavedMovie)) throw new Error("Incomplete watchlist");
-  const remove = account.remove.filter((i) => !sent.remove.includes(i));
-  const remote = new Map(
-    incoming
-      .filter((m) => !m.movieId || !remove.includes(m.movieId))
-      .map((m) => [savedKey(m), m]),
-  );
+  if (!Array.isArray(incoming) || !incoming.every(isSavedMovie))
+    throw new Error("Incomplete watchlist");
+  if (readWatchlist() !== before) {
+    window.dispatchEvent(new Event("account-edit"));
+    return;
+  }
+  const { account } = before;
+  if (!account) throw new Error("Account disconnected");
+  const remote = new Map(incoming.map((m) => [savedKey(m), m]));
   const byTmdbId = new Map([...remote.values()].map((m) => [m.tmdbId, m]));
   const merged = new Map<Key, SavedMovie>();
-  for (const movie of current.movies) {
+  for (const movie of before.movies) {
     const match =
       remote.get(savedKey(movie)) ??
       (movie.tmdbId ? byTmdbId.get(movie.tmdbId) : undefined);
@@ -268,18 +264,16 @@ export function applyAccountMovies(
   for (const [key, movie] of remote) merged.set(key, movie);
   // A sent film missing from the reply isn't in the server's catalogue. It
   // stays queued, or the next reply would look like a removal elsewhere.
-  const add = account.add.filter(
-    (i) => !sent.add.includes(i) || (merged.has(i) && !remote.has(i)),
-  );
+  const add = account.add.filter((i) => merged.has(i) && !remote.has(i));
   const movies = [...merged.values()];
   const sync = queueChanges(
-    current.sync,
-    current.movies,
+    before.sync,
+    before.movies,
     movies,
     (m) => m.tmdbId,
   );
-  write({ movies, sync, account: { ...account, add, remove } });
-  if (sync !== current.sync) window.dispatchEvent(new Event("watchlist-edit"));
+  write({ movies, sync, account: { ...account, add, remove: [] } });
+  if (sync !== before.sync) window.dispatchEvent(new Event("watchlist-edit"));
 }
 
 /** Saves the movie, or removes it if it was already saved. */

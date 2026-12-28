@@ -1,5 +1,6 @@
 import {
   createScheduleDate,
+  parseProgrammeDate,
   parseScheduleDate,
   scheduleDateKey,
 } from "@waslaeuftin/core/date";
@@ -7,7 +8,7 @@ import {
 // Calendar dates are wall dates in the picker, not UTC instants.
 export function validDateParam(params: URLSearchParams) {
   const dates = params.getAll("date");
-  return dates.length === 1 && dates[0] && parseCalendarDate(dates[0])
+  return dates.length === 1 && dates[0] && parseProgrammeDate(dates[0])
     ? dates[0]
     : undefined;
 }

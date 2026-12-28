@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { HomepageShowing } from "@waslaeuftin/helpers/homepageProgramme";
 
 const query = mock((..._args: unknown[]) =>
-  Promise.resolve<HomepageShowing[]>([]),
+  Promise.resolve<(HomepageShowing & { rawMovieName?: string })[]>([]),
 );
 let english = false;
 await mock.module("@waslaeuftin/lib/language-server", () => ({
@@ -99,6 +99,8 @@ test("a selected day keeps its date in every link and queries only that day", as
     "2026-07-19T23:00:00.000Z",
     "2026-07-20T23:00:00.000Z",
   ]);
+  await homepageProgramme("2026-07-19T22:00:00Z");
+  expect(query).toHaveBeenCalledTimes(1);
 });
 
 test("search and past days do not query the programme", async () => {
@@ -132,14 +134,18 @@ test("requests share one query until a minute passes or a shown screening starts
 test("English listings keep a late London show on its local day", async () => {
   english = true;
   query.mockResolvedValue([
-    showing(4, "2026-07-22T22:30:00Z", {
-      country: "UNITED_KINGDOM",
-      cityName: "London",
-      citySlug: "london",
-    }),
+    {
+      ...showing(4, "2026-07-22T22:30:00Z", {
+        country: "UNITED_KINGDOM",
+        cityName: "London",
+        citySlug: "london",
+      }),
+      rawMovieName: "Local title",
+    },
   ]);
   const html = await render({ date: "2026-07-22" });
   expect(html).toContain("23:30");
+  expect(html).toContain("Local title");
   expect(html).toContain("/city/london?date=2026-07-22");
   expect(html).not.toContain("Vorstellungen");
 });

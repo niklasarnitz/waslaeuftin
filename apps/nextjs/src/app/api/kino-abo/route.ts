@@ -8,6 +8,7 @@ import {
   deleteKinoAbo,
   MAX_SEARCHES,
   pushLanguageSchema,
+  removeKinoAboSearches,
   replaceKinoAbo,
   subscriptionSchema,
   updateKinoAboLanguage,
@@ -23,6 +24,9 @@ const reply = (status: number) =>
   NextResponse.json({ ok: status === 200 }, { status, headers });
 
 const removeInput = z.object({ subscription: subscriptionSchema });
+const deleteInput = removeInput.extend({
+  searchIds: z.array(z.uuid()).max(MAX_SEARCHES).optional(),
+});
 const languageInput = removeInput.extend({ language: pushLanguageSchema });
 const replaceInput = removeInput.extend({
   language: pushLanguageSchema.default("de"),
@@ -116,9 +120,22 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!isSameOrigin(request)) return reply(403);
-  const input = removeInput.safeParse(await readJson(request));
+  const input = deleteInput.safeParse(await readJson(request));
   if (!input.success) return reply(400);
   try {
+    if (input.data.searchIds) {
+      const result = await removeKinoAboSearches(
+        db,
+        input.data.subscription,
+        input.data.searchIds,
+      );
+      if (result === "forbidden") return reply(403);
+      if (result === "conflict") return reply(409);
+      return NextResponse.json(
+        { ok: true, empty: result === "empty" },
+        { headers },
+      );
+    }
     await deleteKinoAbo(db, input.data.subscription);
     return reply(200);
   } catch {

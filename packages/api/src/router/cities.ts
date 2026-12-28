@@ -1,5 +1,7 @@
 import {
   groupProgramme,
+  localTitleCountries,
+  programmeTitle,
   publicShowingSelect,
 } from "@waslaeuftin/api/internal/publicProgramme";
 import { getScheduleDayShowingFilter } from "@waslaeuftin/api/internal/scheduleDay";
@@ -195,17 +197,12 @@ export const citiesRouter = createTRPCRouter({
         ? { name: { contains: query, mode: "insensitive" as const } }
         : undefined;
 
-      const movieWhere = query
-        ? {
-            name: { contains: query, mode: "insensitive" as const },
-            showings: {
-              some: {
-                isListed: true,
-                dateTime: { gte: new Date() },
-              },
-            },
-          }
-        : undefined;
+      const upcoming = { isListed: true, dateTime: { gte: new Date() } };
+      const matchingListing = {
+        ...upcoming,
+        cinema: { country: { in: localTitleCountries } },
+        rawMovieName: { contains: query, mode: "insensitive" as const },
+      };
 
       const [cities, cinemas, movies] = await Promise.all([
         ctx.db.city.findMany({
@@ -233,15 +230,32 @@ export const citiesRouter = createTRPCRouter({
           orderBy: { name: "asc" },
           take: sortByDistance ? undefined : 5,
         }),
-        movieWhere && includeMovies
+        query && includeMovies
           ? ctx.db.movie.findMany({
-              where: movieWhere,
+              where: {
+                OR: [
+                  {
+                    name: { contains: query, mode: "insensitive" },
+                    showings: { some: upcoming },
+                  },
+                  { showings: { some: matchingListing } },
+                ],
+              },
               select: {
                 id: true,
                 name: true,
                 coverUrl: true,
                 tmdbMovieId: true,
                 tmdbMetadata: { select: { releaseDate: true } },
+                showings: {
+                  where: matchingListing,
+                  orderBy: { dateTime: "asc" },
+                  take: 1,
+                  select: {
+                    rawMovieName: true,
+                    cinema: { select: { country: true } },
+                  },
+                },
               },
               orderBy: { name: "asc" },
               take: 5,
@@ -258,7 +272,19 @@ export const citiesRouter = createTRPCRouter({
             longitude: cinema.longitude ?? cinema.city.longitude,
           })),
         ),
-        movies,
+        movies: movies.map(({ showings, ...movie }) => {
+          const listing = showings[0];
+          return listing
+            ? {
+                ...movie,
+                name: programmeTitle(
+                  listing.cinema.country,
+                  listing.rawMovieName,
+                  movie.name,
+                ),
+              }
+            : movie;
+        }),
       };
     }),
   getCityById: publicProcedure

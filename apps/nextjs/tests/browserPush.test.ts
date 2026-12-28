@@ -10,7 +10,8 @@ const originals = new Map(
   ]),
 );
 const requestPermission = mock(() => Promise.resolve("granted"));
-const subscription = { endpoint: "test-endpoint" };
+const unsubscribe = mock(() => Promise.resolve(true));
+const subscription = { endpoint: "test-endpoint", unsubscribe };
 const subscribe = mock(() => Promise.resolve(subscription));
 const worker = {
   active: {},
@@ -18,7 +19,7 @@ const worker = {
 };
 const register = mock(() => Promise.resolve(worker));
 const fetchPush = mock((_url: string, _init: RequestInit) =>
-  Promise.resolve(new Response(null)),
+  Promise.resolve(Response.json({ ok: true, empty: false })),
 );
 const documentMock = { cookie: "language=en", documentElement: { lang: "de" } };
 const search = {
@@ -31,7 +32,13 @@ const search = {
 };
 
 beforeEach(() => {
-  for (const fn of [requestPermission, subscribe, register, fetchPush])
+  for (const fn of [
+    requestPermission,
+    subscribe,
+    register,
+    fetchPush,
+    unsubscribe,
+  ])
     fn.mockClear();
   documentMock.cookie = "language=en";
   for (const [key, value] of Object.entries({
@@ -67,7 +74,7 @@ test("successful replacement renews only active searches and preserves browser-o
   const active = { ...search, cinemas: ["Cinema"], seen: [12], pushUntil: 1 };
   const off = { ...active, id: crypto.randomUUID(), frequency: "off" as const };
   const before = Date.now();
-  const updated = await syncAlerts([active, off], null, false);
+  const updated = await syncAlerts([active, off], "key", true);
   expect(updated[0]?.pushUntil).toBeGreaterThanOrEqual(
     before + PUSH_RETENTION_MS,
   );
@@ -86,8 +93,22 @@ test("without a service worker there is no local expiry renewal", async () => {
     value: {},
   });
   const searches = [{ ...search, pushUntil: 1 }];
-  expect(await syncAlerts(searches, null, false)).toBe(searches);
+  expect(await syncAlerts(searches, null, false, [crypto.randomUUID()])).toBe(
+    searches,
+  );
   expect(fetchPush).not.toHaveBeenCalled();
+});
+
+test("failed removal leaves the local alerts and browser subscription untouched", async () => {
+  fetchPush.mockImplementationOnce(
+    async () => new Response(null, { status: 409 }),
+  );
+  const searches = [{ ...search, pushUntil: 1 }];
+  await expect(
+    syncAlerts(searches, null, false, [crypto.randomUUID()]),
+  ).rejects.toThrow("Push update failed");
+  expect(searches[0]?.pushUntil).toBe(1);
+  expect(unsubscribe).not.toHaveBeenCalled();
 });
 
 test("failed replacement never renews local expiry", async () => {
@@ -95,10 +116,49 @@ test("failed replacement never renews local expiry", async () => {
     async () => new Response(null, { status: 503 }),
   );
   const searches = [{ ...search, pushUntil: 1 }];
-  await expect(syncAlerts(searches, null, false)).rejects.toThrow(
+  await expect(syncAlerts(searches, "key", true)).rejects.toThrow(
     "Push update failed",
   );
   expect(searches[0]?.pushUntil).toBe(1);
+});
+
+test("disabled push removes only explicit IDs without replacing or renewing remaining searches", async () => {
+  const removed = crypto.randomUUID();
+  const searches = [{ ...search, pushUntil: 1 }];
+  expect(await syncAlerts(searches, null, false, [removed])).toBe(searches);
+  expect(fetchPush.mock.calls[0]?.[1].method).toBe("DELETE");
+  expect(body()).toEqual({
+    subscription: { endpoint: subscription.endpoint },
+    searchIds: [removed],
+  });
+  expect(register).not.toHaveBeenCalled();
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(requestPermission).not.toHaveBeenCalled();
+  expect(unsubscribe).not.toHaveBeenCalled();
+});
+
+test("last explicit removal unsubscribes only when the server confirms it is empty", async () => {
+  fetchPush.mockImplementationOnce(async () =>
+    Response.json({ ok: true, empty: true }),
+  );
+  await syncAlerts([], null, false, [search.id]);
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
+test("enabling without VAPID never prompts, subscribes, or sends additions", async () => {
+  await expect(syncAlerts([search], null, true)).rejects.toThrow(
+    "Push unavailable",
+  );
+  expect(fetchPush).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(requestPermission).not.toHaveBeenCalled();
+});
+
+test("removal with no known IDs cannot erase other tabs' alerts", async () => {
+  const searches = [search];
+  expect(await syncAlerts(searches, null, false)).toBe(searches);
+  expect(fetchPush).not.toHaveBeenCalled();
 });
 
 test("language-only refresh never prompts, subscribes, registers, or replaces searches", async () => {

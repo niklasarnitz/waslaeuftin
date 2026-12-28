@@ -8,7 +8,12 @@ describe("listing SEO", () => {
     expect(listingPath("cinema", "mitte", "2028-02-29", 12)).toBe(
       "/cinema/mitte/12?date=2028-02-29",
     );
-    for (const date of ["2028-02-29", "2026-03-29", "2026-10-25"])
+    for (const date of [
+      "2028-02-29",
+      "2026-03-29",
+      "2026-10-25",
+      "2026-12-29T23:00:00Z",
+    ])
       expect(validDateParam(new URLSearchParams({ date }))).toBe(date);
     for (const query of [
       "date=2026-02-29",
