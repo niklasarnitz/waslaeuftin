@@ -104,10 +104,13 @@ export default async function MoviesInCity({
   }
 
   const movie = movieId
-    ? await db.movie.findUnique({
+    ? (city.cinemas
+        .flatMap((cinema) => cinema.movies)
+        .find((film) => film.movieId === movieId) ??
+      (await db.movie.findUnique({
         where: { id: movieId },
         select: { name: true, tmdbMetadata: { select: { releaseDate: true } } },
-      })
+      })))
     : null;
   if (decodedParams.movieId && !movie) notFound();
   const english = await getEnglish();

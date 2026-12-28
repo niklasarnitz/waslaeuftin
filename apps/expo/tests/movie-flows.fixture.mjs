@@ -223,13 +223,13 @@ alerts
 assert.equal(mutations.length, 1);
 assert.equal(mutations[0].operation, "add");
 programme[0].tmdbMetadata.certification = "12A";
-for (const timeZone of ["Europe/London"]) {
+for (const timeZone of ["Europe/London", "Europe/Dublin"]) {
   programme[0].cinemas[0].showings[0].timeZone = timeZone;
   html = renderToStaticMarkup(React.createElement(MovieDetail));
   assert.ok(html.includes("12A"));
   assert.ok(
     !html.includes("FSK"),
-    "A British rating stays local even when all showings are past",
+    "A British or Irish rating stays local even when all showings are past",
   );
 }
 english = true;

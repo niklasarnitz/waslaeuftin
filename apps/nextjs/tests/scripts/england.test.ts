@@ -39,6 +39,18 @@ const nativeFields = [
   "megaplexSlug",
 ];
 
+test("Welsh venues require explicit selection and cannot be mixed into an English review", () => {
+  const venues = selectEnglandVenues(undefined, undefined, true);
+  expect(venues.every((venue) => venue.nation === "Wales")).toBe(true);
+  expect(selectEnglandVenues("OdeonUK", "760", true)[0]?.name).toBe(
+    "ODEON Llanelli",
+  );
+  expect(() => selectEnglandVenues("OdeonUK", "760")).toThrow();
+  const mixed = [...englandVenues, ...venues];
+  expect(() => englandReview(mixed, mixed)).toThrow();
+  expect(() => parseEnglandArgs(["--wales", "--discover"])).toThrow();
+});
+
 describe("English allowlist and idempotent onboarding planner", () => {
   test("includes all five providers with strings, addresses and venue geotags", () => {
     expect(new Set(englandVenues.map((venue) => venue.provider)).size).toBe(5);

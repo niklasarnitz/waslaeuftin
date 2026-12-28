@@ -12,6 +12,7 @@ import {
   filterTagLabel,
   formatShowingTime,
   formatTime,
+  isCinemaListingUrl,
   screeningTickets,
   TAG_OPTIONS,
 } from "@waslaeuftin/core";
@@ -112,9 +113,7 @@ export const ShowingTimePill = ({
     ...notes,
   ].join(", ");
   const bookingUrl = showing.bookingUrl?.trim();
-  const listing = bookingUrl?.startsWith(
-    "https://www.picturehouses.com/cinema/",
-  );
+  const listing = isCinemaListingUrl(bookingUrl);
   const ariaLabelText = bookingUrl
     ? listing
       ? english

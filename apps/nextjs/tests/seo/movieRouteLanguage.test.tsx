@@ -29,7 +29,7 @@ const findCinemas = mock((_query: unknown) =>
       ? [
           {
             country: london.country,
-            showings: [{ rawMovieName: "Members' Preview: Club Kid" }],
+            showings: [{ id: 42, rawMovieName: "Members' Preview: Club Kid" }],
           },
         ]
       : [],
@@ -57,6 +57,13 @@ mock.module("@waslaeuftin/db/client", () => ({
     movie: { findUnique: () => Promise.resolve(movie) },
     city: { findMany: () => Promise.resolve(cities) },
     cinema: { findMany: findCinemas },
+    $queryRaw: async () => [
+      {
+        id: 42,
+        rawMovieName: "Club Kid",
+        fallback: { overview: "London synopsis", certification: "12A" },
+      },
+    ],
   },
 }));
 mock.module("@waslaeuftin/components/SiteWrapper", () => ({
@@ -89,9 +96,13 @@ test("UK metadata and watchlist use the cinema title without changing the canoni
   const metadata = await route.generateMetadata(props());
   expect(metadata.title).toContain("Members' Preview: Club Kid (2026)");
   expect(metadata.alternates?.canonical).toBe("/movie/7");
-  expect(renderToStaticMarkup(await route.default(props()))).toContain(
-    "Watchlist: Members&#x27; Preview: Club Kid (2026)",
-  );
+  const html = renderToStaticMarkup(await route.default(props()));
+  expect(html).toContain("Watchlist: Members&#x27; Preview: Club Kid (2026)");
+  expect(html).toContain("London synopsis");
+  expect(html).toContain("12A");
+  expect(html).toContain("90 Min.");
+  expect(html).not.toContain("Komödie");
+  expect(html).not.toContain("https://example.org/trailer");
 });
 
 test.each([true, false])(
@@ -145,7 +156,10 @@ test.each([true, false])(
 );
 
 test("movie comparison queries bound each week by venue-local midnight", async () => {
-  await route.default(props());
+  await route.default({
+    ...props(),
+    searchParams: Promise.resolve({ date: "2099-10-06T22:00:00Z" }),
+  });
   expect(findCinemas).toHaveBeenCalledWith(
     expect.objectContaining({
       select: expect.objectContaining({
@@ -154,21 +168,33 @@ test("movie comparison queries bound each week by venue-local midnight", async (
           where: expect.objectContaining({
             OR: [
               {
-                cinema: { country: { notIn: ["UNITED_KINGDOM"] } },
+                cinema: {
+                  country: {
+                    notIn: ["UNITED_KINGDOM", "IRELAND", "ITALY", "DENMARK"],
+                  },
+                },
                 dateTime: {
                   gt: expect.any(Date),
                   gte: new Date("2099-10-06T22:00:00Z"),
                   lt: new Date("2099-10-13T22:00:00Z"),
                 },
               },
-              {
-                cinema: { country: "UNITED_KINGDOM" },
+              ...["UNITED_KINGDOM", "IRELAND"].map((country) => ({
+                cinema: { country },
                 dateTime: {
                   gt: expect.any(Date),
                   gte: new Date("2099-10-06T23:00:00Z"),
                   lt: new Date("2099-10-13T23:00:00Z"),
                 },
-              },
+              })),
+              ...["ITALY", "DENMARK"].map((country) => ({
+                cinema: { country },
+                dateTime: {
+                  gt: expect.any(Date),
+                  gte: new Date("2099-10-06T22:00:00Z"),
+                  lt: new Date("2099-10-13T22:00:00Z"),
+                },
+              })),
             ],
           }),
         }),

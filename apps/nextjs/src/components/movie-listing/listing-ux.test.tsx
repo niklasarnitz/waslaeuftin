@@ -15,6 +15,7 @@ import { MoviesByCinemaList } from "@waslaeuftin/components/MoviesByCinemaList";
 import { ShowingFilterBar } from "@waslaeuftin/components/ShowingFilterBar";
 import { Form } from "@waslaeuftin/components/ui/form";
 import { useProgramme } from "@waslaeuftin/hooks/useProgramme";
+import { EnglishContext } from "@waslaeuftin/lib/language";
 
 const showing: ListingShowing = {
   id: 1,
@@ -88,6 +89,30 @@ test("missing booking URLs are not links and ticket names identify date, cinema 
     expect(unavailable).toContain("Kein Buchungslink");
   }
 });
+
+test.each([
+  ["https://www.odeoncinemas.ie/cinemas/coolock/", true],
+  ["https://odeoncinemas.ie/cinemas/naas/", true],
+  ["https://www.cineworld.ie/", true],
+  ["https://moviesatswords.admit-one.eu/?p=tickets&perfCode=355379", false],
+] as const)(
+  "Irish ticket links describe their destination: %s",
+  (bookingUrl, listing) => {
+    const html = renderToStaticMarkup(
+      <EnglishContext value={true}>
+        <ShowingTimePill
+          showing={{ ...showing, timeZone: "Europe/Dublin", bookingUrl }}
+          movieName="Dune"
+          cinemaName="Dublin"
+        />
+      </EnglishContext>,
+    );
+    expect(html).toContain(
+      listing ? "View cinema listings for" : "Check tickets for",
+    );
+    expect(html.includes(">Cinema listings<")).toBe(listing);
+  },
+);
 
 test("a link is not availability; sold-out screenings still link to the cinema", () => {
   for (const compact of [true, false]) {

@@ -108,10 +108,19 @@ export function programmeTitle(
   raw: string,
   canonical: string,
 ) {
-  return country === "UNITED_KINGDOM"
+  return usesLocalTitle(country)
     ? (plainText(raw, 500) ?? canonical)
     : canonical;
 }
+
+export const localTitleCountries: Countries[] = [
+  "UNITED_KINGDOM",
+  "ITALY",
+  "DENMARK",
+  "IRELAND",
+];
+const usesLocalTitle = (country: Countries) =>
+  localTitleCountries.includes(country);
 
 const mediaUrl = (value: unknown) => {
   if (typeof value !== "string" || value.length > 2048 || !URL.canParse(value))
@@ -179,7 +188,7 @@ export const groupProgramme = async <
   const grouped = cinemas.map(groupCinemaShowings);
   const localListings = grouped.flatMap((cinema) =>
     cinema.movies.filter(
-      (movie) => !movie.tmdbMetadata || cinema.country === "UNITED_KINGDOM",
+      (movie) => !movie.tmdbMetadata || usesLocalTitle(cinema.country),
     ),
   );
   const details = await providerFilmDetails(
@@ -193,7 +202,7 @@ export const groupProgramme = async <
     if (!first) continue;
     const fallback = details.get(first.id);
     if (movie.tmdbMetadata) {
-      // Keep identity and credits. Never label German FSK or copy as British.
+      // Keep identity and credits, but use local copy and certification.
       movie.tmdbMetadata = {
         ...movie.tmdbMetadata,
         title: movie.name,

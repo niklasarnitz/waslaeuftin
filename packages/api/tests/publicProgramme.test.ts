@@ -68,35 +68,45 @@ const slot = (id: number, movieId: number, cinemaId: number) => ({
     },
   },
 });
-test("a UK listing uses its own title and rating without changing the German film", async () => {
-  const de = slot(10, 1, 2);
-  de.movie.name = "Der Wüstenplanet";
-  const gb = { ...de, id: 11, cinemaId: 3, rawMovieName: "Dune" };
-  const db = {
-    $queryRaw: () =>
-      Promise.resolve([
-        {
-          id: 11,
-          rawMovieName: "Dune",
-          fallback: { certification: "12A", overview: "English synopsis" },
-        },
-      ]),
-  } as unknown as typeof prismaDb;
-  const result = await groupProgramme(db, [
-    { country: "GERMANY", showings: [de] },
-    { country: "UNITED_KINGDOM", showings: [gb] },
-  ]);
-  expect(result[0]?.movies[0]?.name).toBe("Der Wüstenplanet");
-  expect(result[1]?.movies[0]).toMatchObject({
-    name: "Dune",
-    movieId: 1,
-    tmdbMetadata: {
-      tmdbId: 1,
-      certification: "12A",
-      overview: "English synopsis",
-    },
-  });
-});
+test.each(["UNITED_KINGDOM", "IRELAND", "ITALY"] as const)(
+  "a %s listing uses its own title and rating without changing the German film",
+  async (country) => {
+    const de = slot(10, 1, 2);
+    de.movie.name = "Der Wüstenplanet";
+    const gb = { ...de, id: 11, cinemaId: 3, rawMovieName: "Dune" };
+    const db = {
+      $queryRaw: () =>
+        Promise.resolve([
+          {
+            id: 11,
+            rawMovieName: "Dune",
+            fallback: { certification: "12A", overview: "English synopsis" },
+          },
+        ]),
+    } as unknown as typeof prismaDb;
+    const result = await groupProgramme(db, [
+      { country: "GERMANY", showings: [de] },
+      { country, showings: [gb] },
+    ]);
+    expect(result[0]?.movies[0]?.name).toBe("Der Wüstenplanet");
+    expect(result[1]?.movies[0]).toMatchObject({
+      name: "Dune",
+      movieId: 1,
+      tmdbMetadata: {
+        tmdbId: 1,
+        certification: "12A",
+        overview: "English synopsis",
+      },
+    });
+    expect(result[1]?.movies[0]?.showings[0]?.timeZone).toBe(
+      country === "ITALY"
+        ? "Europe/Rome"
+        : country === "IRELAND"
+          ? "Europe/Dublin"
+          : "Europe/London",
+    );
+  },
+);
 
 const fixtures = [
   {
@@ -428,6 +438,9 @@ test("search skips unused movie queries and retains year information by default"
         coverUrl: null,
         tmdbMovieId: 841,
         tmdbMetadata: { releaseDate: "1984-12-14" },
+        showings: [
+          { rawMovieName: "Dune: Part One", cinema: { country: "IRELAND" } },
+        ],
       },
     ]),
   );
@@ -447,6 +460,8 @@ test("search skips unused movie queries and retains year information by default"
     select: { tmdbMetadata: { select: { releaseDate: true } } },
   });
   expect(result.movies[0]?.tmdbMetadata?.releaseDate).toBe("1984-12-14");
+  expect(result.movies[0]).toMatchObject({ id: 10, name: "Dune: Part One" });
+  expect(result.movies[0]).not.toHaveProperty("showings");
 });
 
 test("location search ranks the whole candidate set and retains city coordinate fallback", async () => {

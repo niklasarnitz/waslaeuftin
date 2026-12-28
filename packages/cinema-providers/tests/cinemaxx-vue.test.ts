@@ -8,6 +8,7 @@ import type { CinemaxxVueFilm } from "@waslaeuftin/cinema-providers/internal/pro
 import {
   createCinemaxxVueClient,
   createMyVueClient,
+  createTheSpaceClient,
   parseCinemaxxVueFilms,
   parseMyVueFilms,
 } from "@waslaeuftin/cinema-providers/internal/providers/cinemaxx-vue/getCinemaxxVueMovies";
@@ -35,6 +36,34 @@ const fixture = (): CinemaxxVueFilm[] => [
 const response = (result: unknown): RawResponse => ({
   status: 200,
   body: JSON.stringify({ result }),
+});
+
+test("The Space binds Italian booking links to the venue and Rome offset", async () => {
+  const films = fixture();
+  const session = films[0]!.showingGroups[0]!.sessions[0]!;
+  session.bookingUrl =
+    "https://thespacecinema.it/prenotare-il-biglietto/summary/1003/HO00001610/27874";
+  const client = createTheSpaceClient(async (url) => {
+    expect(new URL(url).origin).toBe("https://www.thespacecinema.it");
+    if (url.endsWith("/auth/token"))
+      return { ...response({}), cookies: ["guest=test"] };
+    return response(films);
+  });
+  const result = await client.getMovies(42, 1003);
+  expect(result.completeCinemaPrograms).toEqual([]);
+  expect(result.showings[0]).toMatchObject({
+    provider: "TheSpace",
+    cinemaId: 42,
+    providerSessionId: "27874",
+    dateTime: new Date("2026-12-15T23:01:00Z"),
+    bookingUrl:
+      "https://www.thespacecinema.it/prenotare-il-biglietto/summary/1003/HO00001610/27874",
+  });
+  await expect(client.getMovies(42, 1004)).rejects.toThrow("wrong cinema");
+  session.showTimeWithTimeZone = "2026-07-15T12:00:00+01:00";
+  await expect(client.getMovies(42, 1003)).rejects.toThrow(
+    "invalid zoned time",
+  );
 });
 
 test("identity evidence retains fetched director and runtime on movies and showings", async () => {

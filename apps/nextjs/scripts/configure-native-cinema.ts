@@ -2,10 +2,13 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { isDanishProvider } from "@waslaeuftin/cinema-providers/server";
 import { db } from "@waslaeuftin/db/client";
 import {
   fetchNativeCinema,
-  isUkProvider,
+  isEnglishLanguageProvider,
+  isIrelandProvider,
+  isItalyProvider,
   nativeCinemaSourceKey,
   nativeProviderNames,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
@@ -35,11 +38,18 @@ try {
   const austrian = ["DieselKino", "StarMovie", "Megaplex"].includes(provider);
   if (
     cinema.country !==
-    (isUkProvider(provider)
-      ? "UNITED_KINGDOM"
-      : austrian
-        ? "AUSTRIA"
-        : "GERMANY")
+    (isIrelandProvider(provider) ||
+    (provider === "MyVue" && cinema.country === "IRELAND")
+      ? "IRELAND"
+      : isEnglishLanguageProvider(provider)
+        ? "UNITED_KINGDOM"
+        : isDanishProvider(provider)
+          ? "DENMARK"
+          : isItalyProvider(provider)
+            ? "ITALY"
+            : austrian
+              ? "AUSTRIA"
+              : "GERMANY")
   )
     throw new Error("Native provider does not match this cinema's country");
   if (
@@ -66,11 +76,23 @@ try {
     dieselKinoSlug: provider === "DieselKino" ? nativeId : null,
     starMovieSlug: provider === "StarMovie" ? nativeId : null,
     megaplexSlug: provider === "Megaplex" ? nativeId : null,
+    italyProvider: isItalyProvider(provider) ? provider : null,
+    italyCinemaId: isItalyProvider(provider) ? nativeId : null,
     myVueCinemaId: provider === "MyVue" ? nativeId : null,
     everymanCinemaId: provider === "Everyman" ? nativeId : null,
     showcaseCinemaId: provider === "Showcase" ? nativeId : null,
     picturehouseCinemaId: provider === "Picturehouse" ? nativeId : null,
     theLightSlug: provider === "TheLight" ? nativeId : null,
+    odeonCinemaId: provider === "OdeonUK" ? nativeId : null,
+    cineworldCinemaId: provider === "CineworldUK" ? nativeId : null,
+    merlinSlug: provider === "Merlin" ? nativeId : null,
+    picturedromeSlug: provider === "Picturedrome" ? nativeId : null,
+    reelSlug: provider === "Reel" ? nativeId : null,
+    welshIndependentSlug: provider === "WelshIndependent" ? nativeId : null,
+    irelandProvider: isIrelandProvider(provider) ? provider : null,
+    irelandCinemaId: isIrelandProvider(provider) ? nativeId : null,
+    denmarkProvider: isDanishProvider(provider) ? provider : null,
+    denmarkCinemaId: isDanishProvider(provider) ? nativeId : null,
   };
   const catalog = await fetchNativeCinema(provider, { ...cinema, ...mapping });
   catalog.fetchedCinemaIds = [cinema.id];

@@ -410,15 +410,17 @@ export const runReminderMatching = async (
         continue;
       }
       let outcome: PushOutcome = { status: "unknown" };
-      const uk = showing.cinema.country === "UNITED_KINGDOM";
+      const english =
+        showing.cinema.country === "UNITED_KINGDOM" ||
+        showing.cinema.country === "IRELAND";
       try {
         const results = await sender.send([
           {
             to: token,
-            title: uk
+            title: english
               ? `🎬 ${reminder.title} is now showing near you`
               : `🎬 ${reminder.title} läuft jetzt in deiner Nähe`,
-            body: uk
+            body: english
               ? `${reminder.title} is playing at ${showing.cinema.name}. Tap for showtimes.`
               : `${reminder.title} wird im ${showing.cinema.name} gezeigt. Tippe für die Vorstellungen.`,
             data: {

@@ -54,11 +54,13 @@ export default function CinemaScreen() {
 
   const cinema = cinemaQuery.data;
   const programmeCountry =
-    cinema?.country === "UNITED_KINGDOM"
-      ? "UNITED_KINGDOM"
-      : cinema?.country === "AUSTRIA"
-        ? "AUSTRIA"
-        : "GERMANY";
+    cinema?.country === "IRELAND"
+      ? "IRELAND"
+      : cinema?.country === "UNITED_KINGDOM"
+        ? "UNITED_KINGDOM"
+        : cinema?.country === "AUSTRIA"
+          ? "AUSTRIA"
+          : "GERMANY";
   if (cinema && programmeCountry !== country) setCountry(programmeCountry);
   const isFavorite = cinema ? favoriteCinemaIds.includes(cinema.id) : false;
 

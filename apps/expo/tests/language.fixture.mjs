@@ -108,7 +108,7 @@ for (const language of ["de", "en", "system"]) {
   assert.equal(useSettingsStore.getState().searchRadiusKm, 50);
   assert.equal(useSettingsStore.getState().sortBy, "name");
 }
-for (const country of ["DE", "AT", "GB", "auto"]) {
+for (const country of ["DE", "AT", "GB", "IE", "auto"]) {
   useSettingsStore.getState().setUpcomingCountry(country);
   assert.equal(
     JSON.parse(storage.get("waslaeuftin_settings")).state.upcomingCountry,
@@ -144,6 +144,7 @@ for (const text of [
   "Germany",
   "Austria",
   "United Kingdom",
+  "Ireland",
   "Automatic uses your location, time zone or device region.",
   "Search radius",
   "Privacy policy",
@@ -156,7 +157,7 @@ assert.deepEqual(
   React.Children.toArray(countryPicker.children).map(
     (item) => item.props.value,
   ),
-  ["auto", "DE", "AT", "GB"],
+  ["auto", "DE", "AT", "GB", "IE"],
 );
 countryPicker.onValueChange("GB");
 assert.equal(useSettingsStore.getState().upcomingCountry, "GB");
@@ -186,7 +187,7 @@ assert.equal(pickers.at(-2).selectedValue, "GB");
 const { MovieCard } = await import("../src/components/movie-card.tsx");
 for (const language of ["de", "en"]) {
   useSettingsStore.getState().setLanguage(language);
-  for (const timeZone of ["Europe/London", "Europe/Berlin"]) {
+  for (const timeZone of ["Europe/London", "Europe/Dublin", "Europe/Berlin"]) {
     const london = timeZone !== "Europe/Berlin";
     html = renderToStaticMarkup(
       React.createElement(MovieCard, {
@@ -275,7 +276,7 @@ const { default: UpcomingScreen } =
   await import("../src/app/(upcoming)/index.tsx");
 for (const language of ["de", "en"]) {
   useSettingsStore.getState().setLanguage(language);
-  for (const country of ["DE", "AT", "GB", "auto"]) {
+  for (const country of ["DE", "AT", "GB", "IE", "auto"]) {
     useSettingsStore.getState().setUpcomingCountry(country);
     const pickerCount = pickers.length;
     renderToStaticMarkup(React.createElement(UpcomingScreen));

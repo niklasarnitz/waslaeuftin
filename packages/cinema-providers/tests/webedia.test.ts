@@ -9,11 +9,13 @@ import { createWebediaClient } from "@waslaeuftin/cinema-providers/internal/prov
 
 const UUID = "7a1ca283-70ac-5eee-976d-949d925d0bb1";
 const OTHER_UUID = "abd2b022-f620-532e-9045-2c78e313b6a7";
-type Provider = "Everyman" | "Showcase";
+type Provider = "Everyman" | "Showcase" | "VueDK";
 const ticketHost = (provider: Provider) =>
-  provider === "Everyman"
-    ? "purchase.everymancinema.com"
-    : "tickets.showcasecinemas.co.uk";
+  provider === "VueDK"
+    ? "bestilling.biografenvue.dk"
+    : provider === "Everyman"
+      ? "purchase.everymancinema.com"
+      : "tickets.showcasecinemas.co.uk";
 // Reduced fixtures retain the actual guest-response nesting and units.
 const session = (
   startsAt = "2026-12-28T01:15:00",
@@ -65,7 +67,9 @@ const response = (data: unknown): RawResponse => ({
 const fixture = (
   options: {
     provider?: Provider;
+    venue?: string;
     today?: string;
+    now?: string;
     sessions?: { filmId: string; session: Session }[];
     films?: unknown;
     transform?: (envelope: Envelope, url: URL) => unknown;
@@ -73,7 +77,13 @@ const fixture = (
   } = {},
 ) => {
   const provider = options.provider ?? "Everyman";
-  const venue = provider === "Everyman" ? "G004G" : "X06JH";
+  const venue =
+    options.venue ??
+    (provider === "VueDK"
+      ? "G029U"
+      : provider === "Everyman"
+        ? "G004G"
+        : "X06JH");
   const today = options.today ?? "2026-12-28";
   const last = moment.utc(today).add(7, "days").format("YYYY-MM-DD");
   const sessions = options.sessions ?? [
@@ -98,8 +108,11 @@ const fixture = (
       }
       expect(JSON.parse(url.searchParams.get("theaters")!)).toEqual({
         id: venue,
-        timeZone: "Europe/London",
+        timeZone: provider === "VueDK" ? "Europe/Copenhagen" : "Europe/London",
       });
+      expect(url.searchParams.get("nin")).toBe(
+        provider === "VueDK" ? "Showtime.Service.VIP" : null,
+      );
       const from = url.searchParams.get("from")!;
       const to = url.searchParams.get("to")!;
       const envelope: Envelope = {
@@ -109,7 +122,12 @@ const fixture = (
       };
       for (const entry of sessions) {
         const local = entry.session.startsAt;
-        if (local < from || local >= to) continue;
+        if (
+          local < from ||
+          local > to ||
+          (provider !== "VueDK" && local === to)
+        )
+          continue;
         const businessDay = moment
           .utc(local.slice(0, 10))
           .subtract(local.slice(11) < "03:00:00" ? 1 : 0, "day")
@@ -124,13 +142,129 @@ const fixture = (
         [venue]: options.transform?.(envelope, url) ?? envelope,
       });
     },
-    () => new Date(`${today}T12:00:00Z`),
+    () => new Date(options.now ?? `${today}T12:00:00Z`),
   );
   return {
     requests,
     get: () => client.getMovies(42, provider, venue),
   };
 };
+
+for (const venue of ["G029U", "G029T", "X0TBB"]) {
+  test(`VueDK ${venue}: Danish hosts, VIP exclusion and Copenhagen calendar coverage`, async () => {
+    const f = fixture({ provider: "VueDK", venue });
+    const catalog = await f.get();
+    expect(f.requests.every((url) => url.host === "www.biografenvue.dk")).toBe(
+      true,
+    );
+    expect(catalog.provider).toBe("VueDK");
+    expect(catalog.cinemaSourceKeys).toEqual({ 42: venue });
+    expect(catalog.completeCinemaPrograms).toEqual([
+      {
+        cinemaId: 42,
+        from: new Date("2026-12-27T23:00:00Z"),
+        to: new Date("2027-01-04T23:00:00Z"),
+      },
+    ]);
+    expect(catalog.showings).toHaveLength(2);
+    expect(catalog.showings[0]).toMatchObject({
+      provider: "VueDK",
+      providerSessionId: `${venue}:${UUID}`,
+      dateTime: new Date("2026-12-28T00:15:00Z"),
+      bookingUrl: `https://bestilling.biografenvue.dk/launch/ticketing/${UUID}`,
+    });
+  });
+}
+
+test("VueDK: missing optional screens retain sessions without inventing a screen", async () => {
+  const catalog = await fixture({
+    provider: "VueDK",
+    transform: (envelope) => {
+      for (const days of Object.values(envelope.schedule))
+        for (const entries of Object.values(days))
+          for (const s of entries) Reflect.deleteProperty(s, "screen");
+      return envelope;
+    },
+  }).get();
+  expect(catalog.showings).toHaveLength(2);
+  expect(catalog.showings[0]?.showingAdditionalData).toEqual([
+    "Closed captions",
+    "Digital",
+  ]);
+  expect(catalog.showings[0]?.sourceMetadata).not.toHaveProperty(
+    "webedia.screen",
+  );
+});
+
+test("VueDK: inclusive API boundaries deduplicate but replacement stays half-open", async () => {
+  const catalog = await fixture({
+    provider: "VueDK",
+    sessions: [
+      session("2026-12-28T01:15:00", UUID, "VueDK"),
+      session("2027-01-03T03:00:00", OTHER_UUID, "VueDK"),
+      session(
+        "2027-01-05T00:00:00",
+        "00000000-0000-0000-0000-000000000003",
+        "VueDK",
+      ),
+    ].map((s) => ({ filmId: "269068", session: s })),
+  }).get();
+  expect(catalog.showings.map((s) => s.dateTime.toISOString())).toEqual([
+    "2026-12-28T00:15:00.000Z",
+    "2027-01-03T02:00:00.000Z",
+  ]);
+});
+
+test("VueDK: Copenhagen summer time, DST boundaries, and local rather than UTC today", async () => {
+  for (const [today, from, to] of [
+    ["2026-07-06", "2026-07-05T22:00:00Z", "2026-07-13T22:00:00Z"],
+    ["2026-03-28", "2026-03-27T23:00:00Z", "2026-04-04T22:00:00Z"],
+    ["2026-10-24", "2026-10-23T22:00:00Z", "2026-10-31T23:00:00Z"],
+  ]) {
+    const catalog = await fixture({ provider: "VueDK", today }).get();
+    expect(catalog.completeCinemaPrograms).toEqual([
+      { cinemaId: 42, from: new Date(from!), to: new Date(to!) },
+    ]);
+  }
+  const catalog = await fixture({
+    provider: "VueDK",
+    now: "2026-12-27T23:30:00Z",
+  }).get();
+  expect(catalog.completeCinemaPrograms?.[0]?.from.toISOString()).toBe(
+    "2026-12-27T23:00:00.000Z",
+  );
+});
+
+test("VueDK: rejects Copenhagen gaps, folds, malformed local times and UK ticket hosts", async () => {
+  for (const [today, local] of [
+    ["2026-03-28", "2026-03-29T02:30:00"],
+    ["2026-10-24", "2026-10-25T02:30:00"],
+    ["2026-12-28", "2026-12-28T09:00:00Z"],
+    ["2026-12-28", "2026-12-28T25:00:00"],
+  ]) {
+    await expect(
+      fixture({
+        provider: "VueDK",
+        today,
+        sessions: [
+          { filmId: "269068", session: session(local, UUID, "VueDK") },
+        ],
+      }).get(),
+    ).rejects.toThrow("Copenhagen showtime");
+  }
+  await expect(
+    fixture({
+      provider: "VueDK",
+      sessions: [
+        { filmId: "269068", session: session() },
+        {
+          filmId: "269068",
+          session: session("2027-01-04T20:00:00", OTHER_UUID, "VueDK"),
+        },
+      ],
+    }).get(),
+  ).rejects.toThrow("unapproved ticket URL");
+});
 
 for (const provider of ["Everyman", "Showcase"] as const) {
   test(`${provider}: joins public schedule and films with bounded calendar coverage`, async () => {

@@ -203,6 +203,7 @@ export function KinoAbos() {
         change(latest),
         config.data ?? null,
         !!frequency && frequency !== "off",
+        [target.id],
       );
       saveSearches((current) =>
         change(current).map((s) => {
@@ -348,7 +349,9 @@ export function KinoAbos() {
                 {(config.data || s.frequency !== "off") && (
                   <label className="block space-y-1 border-t pt-3 text-xs font-medium">
                     <span>
-                      {english ? "Notifications" : "Benachrichtigungen"}
+                      {english
+                        ? "Notifications (Berlin time)"
+                        : "Benachrichtigungen (Berliner Zeit)"}
                       {s.frequency !== "off" &&
                         typeof Notification !== "undefined" &&
                         Notification.permission !== "granted" &&

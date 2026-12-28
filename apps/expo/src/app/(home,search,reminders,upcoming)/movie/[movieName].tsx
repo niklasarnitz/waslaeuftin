@@ -376,7 +376,9 @@ export default function MovieDetailScreen() {
               {meta?.certification && (
                 <View className="bg-muted border-border rounded-full border px-2 py-0.5">
                   <Text className="text-muted-foreground text-[10px] font-bold uppercase">
-                    {movie.tmdbMetadata && movieTimeZone !== "Europe/London"
+                    {movie.tmdbMetadata &&
+                    movieTimeZone !== "Europe/London" &&
+                    movieTimeZone !== "Europe/Dublin"
                       ? `FSK ${meta.certification}`
                       : meta.certification}
                   </Text>

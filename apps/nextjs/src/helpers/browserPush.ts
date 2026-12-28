@@ -37,17 +37,36 @@ export async function syncAlerts<T extends Search>(
   searches: T[],
   publicKey: string | null,
   enabling: boolean,
+  removeIds: string[] = [],
 ) {
+  if (!enabling) {
+    const searchIds = [...new Set(removeIds)];
+    if (!searchIds.length || !("serviceWorker" in navigator)) return searches;
+    const worker =
+      await navigator.serviceWorker.getRegistration("/kino-abo/sw.js");
+    const subscription = await worker?.pushManager.getSubscription();
+    if (!subscription) return searches;
+    const response = await fetch("/api/kino-abo", {
+      method: "DELETE",
+      headers,
+      body: JSON.stringify({ subscription, searchIds }),
+    });
+    if (!response.ok) throw new Error("Push update failed");
+    const { empty } = (await response.json()) as { empty?: boolean };
+    if (empty) await subscription.unsubscribe();
+    // Removal never renews the remaining searches' retention period.
+    return searches;
+  }
+  if (!publicKey) throw new Error("Push unavailable");
   const active = searches
     .filter((s) => s.frequency !== "off")
     .map((s) => searchSchema.parse(s));
+  if (!active.length) return searches;
   if (
-    enabling &&
     Notification.permission !== "granted" &&
     (await Notification.requestPermission()) !== "granted"
   )
     throw new Error("Permission denied");
-  if (!enabling && !("serviceWorker" in navigator)) return searches;
   const worker = await navigator.serviceWorker.register("/kino-abo/sw.js");
   // The push-only worker's scope excludes the page: .ready never resolves here.
   const installing = worker.installing ?? worker.waiting;
@@ -62,25 +81,22 @@ export async function syncAlerts<T extends Search>(
   }
   let subscription = await worker.pushManager.getSubscription();
   if (!subscription) {
-    if (!enabling) return searches;
-    if (!publicKey) throw new Error("Push unavailable");
     subscription = await worker.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: publicKey,
     });
   }
   const response = await fetch("/api/kino-abo", {
-    method: active.length ? "PUT" : "DELETE",
+    method: "PUT",
     headers,
-    body: JSON.stringify(
-      active.length
-        ? { subscription, searches: active, language: language() }
-        : { subscription },
-    ),
+    body: JSON.stringify({
+      subscription,
+      searches: active,
+      language: language(),
+    }),
   });
   if (response.status === 422) throw new Error("too-broad");
   if (!response.ok) throw new Error("Push update failed");
-  if (!active.length) await subscription.unsubscribe();
   const pushUntil = Date.now() + PUSH_RETENTION_MS;
   return searches.map((s) => (s.frequency === "off" ? s : { ...s, pushUntil }));
 }

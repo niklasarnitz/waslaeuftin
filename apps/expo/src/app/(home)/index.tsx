@@ -197,14 +197,19 @@ export default function HomeIndex() {
     : !!nearbyMoviesQuery.data?.[0];
   const programmeCountry = isFavoritesMode
     ? favoriteMoviesQuery.data?.[0]?.cinemas[0]?.showings[0]?.timeZone ===
-      "Europe/London"
-      ? "UNITED_KINGDOM"
-      : "GERMANY"
-    : nearbyMoviesQuery.data?.[0]?.country === "UNITED_KINGDOM"
-      ? "UNITED_KINGDOM"
-      : nearbyMoviesQuery.data?.[0]?.country === "AUSTRIA"
-        ? "AUSTRIA"
-        : "GERMANY";
+      "Europe/Dublin"
+      ? "IRELAND"
+      : favoriteMoviesQuery.data?.[0]?.cinemas[0]?.showings[0]?.timeZone ===
+          "Europe/London"
+        ? "UNITED_KINGDOM"
+        : "GERMANY"
+    : nearbyMoviesQuery.data?.[0]?.country === "IRELAND"
+      ? "IRELAND"
+      : nearbyMoviesQuery.data?.[0]?.country === "UNITED_KINGDOM"
+        ? "UNITED_KINGDOM"
+        : nearbyMoviesQuery.data?.[0]?.country === "AUSTRIA"
+          ? "AUSTRIA"
+          : "GERMANY";
   if (hasCountryContext && programmeCountry !== country)
     setCountry(programmeCountry);
 

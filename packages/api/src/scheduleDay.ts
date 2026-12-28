@@ -9,7 +9,12 @@ import {
 } from "@waslaeuftin/core/date";
 
 export { getScheduleTimeZone };
-const OTHER_TIME_ZONE_COUNTRIES: Countries[] = ["UNITED_KINGDOM"];
+const OTHER_TIME_ZONE_COUNTRIES: Countries[] = [
+  "UNITED_KINGDOM",
+  "IRELAND",
+  "ITALY",
+  "DENMARK",
+];
 
 /**
  * Start and end of the schedule day `date` in `timeZone`: the same calendar

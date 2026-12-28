@@ -176,14 +176,16 @@ test("account edits are stored with the films and cancel each other out", () => 
   expect(readWatchlist().account).toEqual(queue([2, 1], [9]));
 });
 
-test("a reply acknowledges only the edits it was sent", () => {
+test("a stale reply retries without acknowledging or overwriting pending edits", () => {
   store({ movies: [dune], account: queue([1], [3]) });
   const before = readWatchlist();
   toggleSavedMovie(dune);
   toggleSavedMovie(otherDune);
+  using heard = listen();
   applyAccountMovies(before, [dune]);
+  expect(heard.events).toEqual(["account-edit"]);
   expect(ids()).toEqual([2]);
-  expect(readWatchlist().account).toEqual(queue([2], [1]));
+  expect(readWatchlist().account).toEqual(queue([2], [3, 1]));
   applyAccountMovies(readWatchlist(), [otherDune]);
   expect(ids()).toEqual([2]);
   expect(readWatchlist().account).toEqual(queue());
@@ -214,14 +216,13 @@ test("a film the server doesn't list survives later replies", () => {
 test("replies for a disabled or lost account change nothing; lost storage deletes nothing", () => {
   store({ movies: [dune], account: queue() });
   const before = readWatchlist();
-  expect(() =>
-    applyAccountMovies(before, [{ name: "" } as SavedMovie]),
-  ).toThrow();
+  expect(() => applyAccountMovies(before, [{ name: "" }])).toThrow();
   setAccountSync(null);
-  expect(() => applyAccountMovies(before, [])).toThrow();
+  applyAccountMovies(before, []);
   expect(ids()).toEqual([1]);
   values.clear();
-  expect(() => applyAccountMovies(before, [])).toThrow();
+  applyAccountMovies(before, [alien]);
+  expect(ids()).toEqual([]);
   setAccountSync(accountId);
   expect(readWatchlist().account).toEqual(queue());
   applyAccountMovies(readWatchlist(), [dune]);

@@ -1,16 +1,16 @@
 // Imported only after explicit local apply consent and all public validations.
 import { open } from "node:fs/promises";
 
-import type { EnglandVenue } from "./england-directory";
+import type { UkVenue } from "./england-directory";
 import {
   assertLocalEnglandDatabase,
   planEnglandVenue,
 } from "./england-onboarding";
 
 export async function applyEnglandVenue(
-  venue: EnglandVenue,
+  venue: UkVenue,
   snapshot: string,
-  approvedVenues?: readonly EnglandVenue[],
+  approvedVenues?: readonly UkVenue[],
 ) {
   assertLocalEnglandDatabase(process.env.DATABASE_URL);
   if (process.env.NODE_ENV === "production")

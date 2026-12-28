@@ -97,6 +97,27 @@ and provider mappings. Cinemas absent from the database are reported, not create
 Deploy the provider code along with the migration so subsequent nightly updates
 continue using the direct source.
 
+## Italian cinemas
+
+Apply `20261228220030_italy_country` and `20261228220100_italian_cinemas` before deploying.
+Use an existing `ITALY` cinema and run `bun apps/nextjs/scripts/configure-native-cinema.ts <provider> <local-id> <mapping>`
+from the root. The command previews a live programme. Verify the venue, booking links
+and reuse permissions before adding `--apply`. It does not create cinemas.
+
+| Provider | Mapping | Examples |
+| --- | --- | --- |
+| Webtic | Numeric LocalId from the Webtic directory | Notorious Curno `6122`, Arcadia Melzo `5085`, Cinelandia Como `5343`, Astra Como `5689` |
+| 18tickets | Venue subdomain without `.18tickets.it`, not the group homepage | Eurcine `eurcine.ccroma`, Lux Aprilia `luxaprilia` |
+| 2Tickets | Numeric venue ID after `/Biglietto/Esercizio/Titoli/` | Teatro Bismantova `5767` |
+| Cinebot | Venue slug on `ticket.cinebot.it` | Cinema Teatro Corallo `corallobardolino` |
+| LiveTicket | Venue path on `www.liveticket.it` without leading or trailing slash | Cinema Aprica `cinemaaprica` |
+| UciItalia | Slug after `/cinema/` on ucicinemas.it | `uci-cinemas-bicocca-milano` |
+| TheSpace | Numeric Vue venue ID from the booking link | Bologna `1003` (unverified: guest API returned HTTP 403) |
+
+Manual and scheduled runs update observed sessions. A missing session alone does
+not withdraw a listing because these sources can return partial schedules.
+Keep TheSpace disabled until a live preview succeeds from the deployment network.
+
 ## Yorck, Cinetixx, Cineprog and UCI
 
 All four sources participate in scheduled and manual provider updates. Configured

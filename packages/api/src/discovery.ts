@@ -1,4 +1,4 @@
-import type { db as prismaDb } from "@waslaeuftin/db";
+import type { Countries, db as prismaDb } from "@waslaeuftin/db";
 import { programmeTitle } from "@waslaeuftin/api/internal/publicProgramme";
 import { scheduleMidnight } from "@waslaeuftin/api/internal/scheduleDay";
 import {
@@ -17,7 +17,7 @@ export async function discoveryProgramme(
   if (!cinemaIds.length) return [];
   const start = (
     offset: number,
-  ) => Prisma.sql`CASE WHEN c.country = 'UNITED_KINGDOM'
+  ) => Prisma.sql`CASE WHEN c.country IN ('UNITED_KINGDOM','IRELAND')
     THEN ${scheduleMidnight(now, offset, getScheduleTimeZone("UNITED_KINGDOM"))}::timestamp
     ELSE ${scheduleMidnight(now, offset, SCHEDULE_TIME_ZONE)}::timestamp END`;
   const since = start(-7);
@@ -29,6 +29,7 @@ export async function discoveryProgramme(
       cinemaName: string;
       city: string;
       slug: string;
+      country: Countries;
       region: string;
       dateTime: Date;
       rawMovieName: string;
@@ -45,7 +46,8 @@ export async function discoveryProgramme(
       GROUP BY s."movieId", s."cinemaId", s."rawMovieName", s."showingAdditionalData", c.country
     )
     SELECT v.*, c.name AS "cinemaName", city.name AS city, city.slug,
-      CASE c.country WHEN 'GERMANY' THEN 'DE' WHEN 'AUSTRIA' THEN 'AT' WHEN 'UNITED_KINGDOM' THEN 'GB' END AS region
+      c.country, CASE c.country WHEN 'GERMANY' THEN 'DE' WHEN 'AUSTRIA' THEN 'AT' WHEN 'UNITED_KINGDOM' THEN 'GB'
+        WHEN 'ITALY' THEN 'IT' WHEN 'DENMARK' THEN 'DK' WHEN 'IRELAND' THEN 'IE' END AS region
     FROM variants v JOIN "Cinema" c ON c.id=v."cinemaId" JOIN "City" city ON city.id=c."cityId"
     ORDER BY v."dateTime", v."cinemaId", v."movieId"`;
   if (!slots.length) return [];
@@ -79,7 +81,7 @@ export async function discoveryProgramme(
         (SELECT jsonb_agg(jsonb_build_object('region', country->>'iso_3166_1', 'day', left(release->>'release_date',10)))
          FROM jsonb_path_query(t."rawDetails", '$.release_dates.results[*]') country,
               jsonb_path_query(country, '$.release_dates[*] ? (@.type == 3 || @.type == 2)') release
-         WHERE country->>'iso_3166_1' IN ('DE','AT','CH','GB') AND release->>'release_date' IS NOT NULL) AS releases
+         WHERE country->>'iso_3166_1' IN ('DE','AT','CH','GB','IT','DK','IE') AND release->>'release_date' IS NOT NULL) AS releases
       FROM "Movie" m LEFT JOIN "TmdbMetadata" t ON t."tmdbId"=m."tmdbMovieId"
       WHERE m.id IN (${Prisma.join([...byFilm.keys()])})`,
   ]);
@@ -92,15 +94,14 @@ export async function discoveryProgramme(
   return films.map((film) => ({
     ...film,
     prior: prior.get(film.movieId) ?? [],
-    slots: (byFilm.get(film.movieId) ?? []).map((slot) =>
-      slot.region === "GB"
+    slots: (byFilm.get(film.movieId) ?? []).map(({ country, ...slot }) =>
+      slot.region === "GB" ||
+      slot.region === "IE" ||
+      slot.region === "IT" ||
+      slot.region === "DK"
         ? {
             ...slot,
-            title: programmeTitle(
-              "UNITED_KINGDOM",
-              slot.rawMovieName,
-              film.name,
-            ),
+            title: programmeTitle(country, slot.rawMovieName, film.name),
           }
         : slot,
     ),

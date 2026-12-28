@@ -7,7 +7,7 @@ import {
   getScheduleTimeZone,
   withScheduleTimeZone,
 } from "@waslaeuftin/api/internal/scheduleDay";
-import { formatTime } from "@waslaeuftin/core/date";
+import { formatShowingTime, formatTime } from "@waslaeuftin/core/date";
 
 // Web URLs name a day ("2026-09-29" parsed at Berlin midnight), the apps send
 // noon UTC of the day. Both must select the same day everywhere.
@@ -120,6 +120,31 @@ describe("scheduleDay", () => {
     expect(getScheduleTimeZone("GERMANY")).toBe("Europe/Berlin");
     expect(getScheduleTimeZone("AUSTRIA")).toBe("Europe/Berlin");
     expect(getScheduleTimeZone("UNITED_KINGDOM")).toBe("Europe/London");
+    expect(getScheduleTimeZone("IRELAND")).toBe("Europe/Dublin");
+  });
+
+  test("Dublin dates use English formatting and local summer midnight", () => {
+    expect(formatShowingTime("2027-07-01T22:30Z", "Europe/Dublin")).toBe(
+      "01/07 23:30",
+    );
+    expect(
+      getScheduleDayRange(new Date("2027-07-01T12:00Z"), "Europe/Dublin"),
+    ).toEqual({
+      gte: new Date("2027-06-30T23:00Z"),
+      lt: new Date("2027-07-01T23:00Z"),
+    });
+    const filter = getScheduleDayShowingFilter(appDate);
+    expect(filter.OR?.[0]).toHaveProperty(
+      "cinema.country.notIn",
+      expect.arrayContaining(["IRELAND"]),
+    );
+    expect(filter.OR).toContainEqual({
+      cinema: { country: "IRELAND" },
+      dateTime: {
+        gte: new Date("2026-09-28T23:00Z"),
+        lt: new Date("2026-09-29T23:00Z"),
+      },
+    });
   });
 
   test("London days end at the next local midnight across both clock changes", () => {
@@ -133,6 +158,12 @@ describe("scheduleDay", () => {
         cinema: { country: "UNITED_KINGDOM" },
         dateTime: { gte: new Date(start), lt: new Date(end) },
       });
+      expect(
+        getScheduleDayShowingFilter(new Date(`${date}T12:00Z`)).OR,
+      ).toContainEqual({
+        cinema: { country: "IRELAND" },
+        dateTime: { gte: new Date(start), lt: new Date(end) },
+      });
     }
   });
 
@@ -140,6 +171,9 @@ describe("scheduleDay", () => {
     expect(formatTime("2027-10-31T00:30Z", "Europe/London")).toBe("01:30 BST");
     expect(formatTime("2027-10-31T01:30Z", "Europe/London")).toBe("01:30 GMT");
     expect(formatTime("2027-11-01T01:30Z", "Europe/London")).toBe("01:30");
+    expect(formatTime("2027-10-31T00:30Z", "Europe/Dublin")).toBe("01:30 IST");
+    expect(formatTime("2027-10-31T01:30Z", "Europe/Dublin")).toBe("01:30 GMT");
+    expect(formatTime("2027-11-01T01:30Z", "Europe/Dublin")).toBe("01:30");
   });
 
   test("selects the day in the cinema's local time", () => {

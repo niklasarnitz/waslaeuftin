@@ -151,7 +151,14 @@ export class TmdbMovieMatcher {
   ): Promise<TmdbMatchEvaluation> {
     const evidence = MovieIdentityEvidenceSchema.parse(suppliedEvidence);
     const market = evidence.releaseMarket ?? "DE";
-    const searchLanguage = market === "GB" ? "en-GB" : "de-DE";
+    const searchLanguage =
+      market === "DK"
+        ? "da-DK"
+        : market === "IT"
+          ? "it-IT"
+          : market === "DE"
+            ? "de-DE"
+            : `en-${market}`;
     // KinoHeld can supply the production year only in its original-title
     // field. Parse the explicit reissue format, not a standalone release year.
     const reissue = evidence.originalTitle?.match(
@@ -846,7 +853,7 @@ export class TmdbMovieMatcher {
         searchUrl.searchParams.set("api_key", env.TMDB_API_KEY);
         searchUrl.searchParams.set("query", query);
         searchUrl.searchParams.set("language", language);
-        if (market === "GB") searchUrl.searchParams.set("region", market);
+        if (market !== "DE") searchUrl.searchParams.set("region", market);
         searchUrl.searchParams.set("include_adult", "false");
         searchUrl.searchParams.set("page", "1");
         if (

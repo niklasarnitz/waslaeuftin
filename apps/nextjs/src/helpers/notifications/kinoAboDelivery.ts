@@ -126,6 +126,40 @@ export async function deleteKinoAbo(db: Db, { endpoint, keys }: Subscription) {
   });
 }
 
+/** Removes explicit IDs only, even if another tab has added other alerts. */
+export async function removeKinoAboSearches(
+  db: Db,
+  subscription: Subscription,
+  searchIds: string[],
+): Promise<"saved" | "empty" | "forbidden" | "conflict"> {
+  const id = endpointHash(subscription.endpoint);
+  const remove = new Set(searchIds);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await db.kinoAbo.findUnique({
+      where: { endpointHash: id },
+    });
+    if (!existing) return "empty";
+    if (!sameSecret(existing, subscription.keys)) return "forbidden";
+    const history = existing.searches as DeliveryState;
+    const states = history.states.filter(
+      (state) => !remove.has(state.search.id),
+    );
+    if (states.length === history.states.length) return "saved";
+    const where = { endpointHash: id, version: existing.version };
+    const { count } = states.length
+      ? await db.kinoAbo.updateMany({
+          where,
+          data: {
+            searches: { ...history, states },
+            version: { increment: 1 },
+          },
+        })
+      : await db.kinoAbo.deleteMany({ where });
+    if (count) return states.length ? "saved" : "empty";
+  }
+  return "conflict";
+}
+
 /**
  * Replaces the browser's searches. New or changed searches start with their
  * current results as already seen; unchanged ones keep their state, so saving

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import {
+  localTitleCountries,
   programmeTitle,
   providerFilmDetails,
 } from "@waslaeuftin/api/internal/publicProgramme";
@@ -18,7 +19,7 @@ import { WatchlistButton } from "@waslaeuftin/components/WatchlistButton";
 import {
   createScheduleDate,
   getScheduleTimeZone,
-  parseScheduleDate,
+  parseProgrammeDate,
   SCHEDULE_TIME_ZONE,
   scheduleDateKey,
 } from "@waslaeuftin/core/date";
@@ -94,7 +95,7 @@ export async function generateMetadata({
 const getMovieWeek = cache(
   async (movieId: number, day: string | undefined, ...requested: string[]) => {
     const now = new Date();
-    const start = parseScheduleDate(day);
+    const start = parseProgrammeDate(day);
     const where = {
       movieId,
       ...getScheduleWeekFilter(now, start),
@@ -144,13 +145,37 @@ const getMovieWeek = cache(
           orderBy: { name: "asc" },
         })
       : [];
-    const source = cinemas[0]?.showings[0];
+    const scope = selected.length ? selected : cities;
+    const market = scope[0]?.country;
+    const local =
+      market &&
+      localTitleCountries.includes(market) &&
+      scope.every((city) => city.country === market);
+    const source =
+      cinemas[0]?.showings[0] ??
+      (local && !selected.length
+        ? await db.showing.findFirst({
+            where,
+            orderBy: { dateTime: "asc" },
+            select: { id: true, rawMovieName: true },
+          })
+        : null);
     const name =
-      source && cinemas.every((cinema) => cinema.country === "UNITED_KINGDOM")
-        ? programmeTitle("UNITED_KINGDOM", source.rawMovieName, movie.name)
+      local && source
+        ? programmeTitle(market, source.rawMovieName, movie.name)
         : movie.name;
     const label = movieLabel({ name, tmdbMetadata: movie.tmdbMetadata });
-    return { movie, label, now, start, cities, selected, cinemas };
+    return {
+      movie,
+      label,
+      now,
+      start,
+      cities,
+      selected,
+      cinemas,
+      local,
+      source,
+    };
   },
 );
 
@@ -161,15 +186,18 @@ export default async function MovieCities({
   const movieId = listingId((await params).movieId);
   if (!movieId) notFound();
   const query = await searchParams;
-  const { movie, label, now, start, cities, selected, cinemas } =
+  const { movie, label, now, start, cities, selected, cinemas, local, source } =
     await getMovieWeek(movieId, query.date, ...[query.city ?? []].flat());
   const english = await getEnglish();
-  const first = movie.showings[0];
+  const first =
+    source ?? (!selected.length && !local ? movie.showings[0] : undefined);
   const fallback =
-    !movie.tmdbMetadata && first
+    (local || !movie.tmdbMetadata) && first
       ? (await providerFilmDetails(db, [first.id])).get(first.id)
       : undefined;
-  const details = movie.tmdbMetadata ?? fallback;
+  const details = local
+    ? { ...fallback, runtime: fallback?.runtime ?? movie.tmdbMetadata?.runtime }
+    : (movie.tmdbMetadata ?? fallback);
   const poster = movie.coverUrl ?? fallback?.posterUrl;
   const slugs = selected.map((city) => city.slug);
   // Between Berlin and London midnight two local weeks span eight dates.

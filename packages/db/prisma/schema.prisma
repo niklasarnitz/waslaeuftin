@@ -212,7 +212,10 @@ model CinemaxxVueCinemasMetadata {
 enum Countries {
   GERMANY
   AUSTRIA
+  ITALY
   UNITED_KINGDOM
+  IRELAND
+  DENMARK
 }
 
 model Cinema {
@@ -243,11 +246,23 @@ model Cinema {
   dieselKinoSlug               String?
   starMovieSlug                String?
   megaplexSlug                 String?
+  italyProvider                String?
+  italyCinemaId                String?
   myVueCinemaId                String?
   everymanCinemaId             String?
   showcaseCinemaId             String?
   picturehouseCinemaId         String?
   theLightSlug                 String?
+  odeonCinemaId                String?
+  cineworldCinemaId            String?
+  merlinSlug                   String?
+  picturedromeSlug             String?
+  reelSlug                     String?
+  welshIndependentSlug         String?
+  irelandProvider              String?
+  irelandCinemaId              String?
+  denmarkProvider              String?
+  denmarkCinemaId              String?
   lastFetchedAt                DateTime?
   cinemaxxVueCinemasMetadata   CinemaxxVueCinemasMetadata? @relation(fields: [cinemaxxVueCinemasMetadataId], references: [id], onDelete: Cascade)
   city                         City                        @relation(fields: [cityId], references: [id])
@@ -258,7 +273,10 @@ model Cinema {
 
   country Countries
 
+  @@unique([italyProvider, italyCinemaId])
   @@unique([cityId, slug])
+  @@unique([irelandProvider, irelandCinemaId])
+  @@unique([denmarkProvider, denmarkCinemaId])
   @@index([name])
   @@index([latitude, longitude])
   @@index([cinfinityCinemaId])

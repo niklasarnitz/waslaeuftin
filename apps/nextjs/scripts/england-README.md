@@ -11,6 +11,13 @@ Irish Eircodes, never currency. Unknown locations remain visibly unverified and
 cannot be registered. No UK directory is silently treated as England-only.
 GBP or a UK-wide directory entry never qualifies a venue as English.
 
+Use `--wales` to select the separate Welsh allowlist. For example, run
+`bun scripts/england.ts --wales --provider Merlin --venue rhyl --live --validate-programme > reviewed.json`
+and repeat `--wales` with the same provider and venue on local apply. Discovery
+and candidate mode remain England-only. ODEON and Cineworld schedules come from
+public CinemaTimes listings with site-specific official booking links. They do
+not authorize withdrawals. Run one probe at a time to respect the crawl delay.
+
 ```sh
 # Full live directories for all five chains (no DB); optionally filter provider.
 bun scripts/england.ts --discover > candidates.json

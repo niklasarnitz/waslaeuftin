@@ -1,6 +1,11 @@
 import type { Countries } from "@waslaeuftin/db";
+import { programmeTitle } from "@waslaeuftin/api/internal/publicProgramme";
 import { getScheduleDayRange } from "@waslaeuftin/api/internal/scheduleDay";
-import { getScheduleTimeZone, parseScheduleDate } from "@waslaeuftin/core/date";
+import {
+  getScheduleTimeZone,
+  parseProgrammeDate,
+  scheduleDateKey,
+} from "@waslaeuftin/core/date";
 import { db } from "@waslaeuftin/db/client";
 
 const CITIES = 6;
@@ -36,7 +41,7 @@ const loadCandidates = (now: Date, day?: Date) => {
   const local = bounds("GERMANY");
   const uk = bounds("UNITED_KINGDOM");
   if (local.lt <= now && uk.lt <= now) return Promise.resolve([]);
-  return db.$queryRaw<HomepageShowing[]>`
+  return db.$queryRaw<(HomepageShowing & { rawMovieName: string })[]>`
     WITH bounds AS (
       SELECT ${now}::timestamp AS now,
              ${local.gte}::timestamp AS start, ${local.lt}::timestamp AS stop,
@@ -52,8 +57,8 @@ const loadCandidates = (now: Date, day?: Date) => {
         WHERE showing."cinemaId" = cinema.id
           AND showing."isListed"
           AND showing."dateTime" > b.now
-          AND showing."dateTime" >= CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_start ELSE b.start END
-          AND showing."dateTime" < CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_stop ELSE b.stop END
+          AND showing."dateTime" >= CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_start ELSE b.start END
+          AND showing."dateTime" < CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_stop ELSE b.stop END
         LIMIT 1
       ) playing
       GROUP BY city.id
@@ -77,13 +82,13 @@ const loadCandidates = (now: Date, day?: Date) => {
       FROM "Cinema" cinema
       CROSS JOIN bounds b
       CROSS JOIN LATERAL (
-        SELECT showing.id, showing."dateTime", showing."movieId"
+        SELECT showing.id, showing."dateTime", showing."movieId", showing."rawMovieName"
         FROM "Showing" showing
         WHERE showing."cinemaId" = cinema.id
           AND showing."isListed"
           AND showing."dateTime" > b.now
-          AND showing."dateTime" >= CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_start ELSE b.start END
-          AND showing."dateTime" < CASE WHEN cinema.country = 'UNITED_KINGDOM' THEN b.uk_stop ELSE b.stop END
+          AND showing."dateTime" >= CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_start ELSE b.start END
+          AND showing."dateTime" < CASE WHEN cinema.country IN ('UNITED_KINGDOM','IRELAND') THEN b.uk_stop ELSE b.stop END
         ORDER BY showing."dateTime"
         LIMIT 4
       ) next
@@ -94,7 +99,12 @@ const loadCandidates = (now: Date, day?: Date) => {
     JOIN "Movie" movie ON movie.id = upcoming."movieId"
     LEFT JOIN "TmdbMetadata" metadata ON metadata."tmdbId" = movie."tmdbMovieId"
     ORDER BY cities.cinemas DESC, cities.name, upcoming."dateTime", upcoming.id
-  `;
+  `.then((rows) =>
+    rows.map(({ rawMovieName, ...row }) => ({
+      ...row,
+      movieName: programmeTitle(row.country, rawMovieName, row.movieName),
+    })),
+  );
 };
 
 /** Up to three different films per city, varied across cinemas and cities. */
@@ -143,8 +153,8 @@ const cache = new Map<
 /** Screenings still to come on `date`, or within a week when none is given. */
 export function homepageProgramme(date?: string): Promise<HomepageCity[]> {
   const now = Date.now();
-  const day = parseScheduleDate(date);
-  const key = day ? date! : "";
+  const day = parseProgrammeDate(date);
+  const key = day ? scheduleDateKey(day) : "";
   const cached = cache.get(key);
   if (cached && cached.expires > now) return cached.cities;
 

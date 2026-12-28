@@ -10,7 +10,6 @@ import { normalizeMovieTitle } from "@waslaeuftin/core";
 import {
   createScheduleDate,
   getScheduleTimeZone,
-  parseScheduleDate,
 } from "@waslaeuftin/core/date";
 import { db } from "@waslaeuftin/db/client";
 import {
@@ -101,7 +100,10 @@ export async function cityHighlights(
     showings.map((showing) => ({
       ...showing,
       movie:
-        country === "UNITED_KINGDOM"
+        country === "DENMARK" ||
+        country === "ITALY" ||
+        country === "UNITED_KINGDOM" ||
+        country === "IRELAND"
           ? {
               ...showing.movie,
               name:
@@ -142,7 +144,7 @@ export async function cinemaAlternatives(
         )
       : null;
   const where = {
-    ...getScheduleDayShowingFilter(parseScheduleDate(date)),
+    ...getScheduleDayShowingFilter(parseProgrammeDate(date)),
     dateTime: { gt: new Date() },
     movieId: { in: cinema.movies.map((movie) => movie.movieId) },
   };

@@ -16,7 +16,6 @@ import {
 } from "@waslaeuftin/hooks/useSavedSearches";
 import {
   applyAccountMovies,
-  isSavedMovie,
   readWatchlist,
   setAccountSync,
 } from "@waslaeuftin/hooks/useWatchlist";
@@ -36,7 +35,34 @@ export async function accountRequest<T>(body: unknown) {
 
 type State = "pending" | "synced" | "failed" | "full";
 const preferenceKey = "kino:preference-account";
-function preferenceAccount() {
+const sessionKey = "kino:account-session";
+const sessionEvent = "account-session";
+function readSession() {
+  try {
+    return localStorage.getItem(sessionKey);
+  } catch {
+    return null;
+  }
+}
+function reconcileConnections(accountId: string | null) {
+  if (preferenceAccount() !== accountId) connectPreferences(null);
+  if (searchAccount() !== accountId) connectSearches(null);
+  if (readWatchlist().account?.connectionId !== accountId) setAccountSync(null);
+}
+/** Announce only a verified session change, never a status check or a 401. */
+export function accountSessionChanged(accountId: string | null) {
+  reconcileConnections(accountId);
+  const session = JSON.stringify({ accountId, revision: crypto.randomUUID() });
+  try {
+    localStorage.setItem(sessionKey, session);
+  } catch {
+    // This tab can still resume when storage is unavailable.
+  }
+  window.dispatchEvent(new CustomEvent(sessionEvent, { detail: session }));
+  for (const event of ["account-edit", "preference-edit", "search-edit"])
+    window.dispatchEvent(new Event(event));
+}
+export function preferenceAccount() {
   try {
     return localStorage.getItem(preferenceKey);
   } catch {
@@ -56,12 +82,16 @@ export const AccountSyncContext = createContext<{
   preferenceId: string | null;
   searches: State;
   searchId: string | null;
+  authenticationRequired: boolean;
+  sessionRevision: string | null;
 }>({
   state: "pending",
   preferences: "pending",
   preferenceId: null,
   searches: "pending",
   searchId: null,
+  authenticationRequired: false,
+  sessionRevision: null,
 });
 
 export function AccountSyncProvider({
@@ -74,8 +104,17 @@ export function AccountSyncProvider({
   const [preferenceId, setPreferenceId] = useState<string | null>(null);
   const [searches, setSearches] = useState<State>("pending");
   const [searchId, setSearchId] = useState<string | null>(null);
+  const [authenticationRequired, setAuthenticationRequired] = useState(false);
+  const [sessionRevision, setSessionRevision] = useState<string | null>(null);
   useEffect(() => {
     let disposed = false;
+    let paused = false;
+    let storedSession = readSession();
+    let session = storedSession;
+    const currentSession = () => {
+      const stored = readSession();
+      return stored !== storedSession ? stored : session;
+    };
     const schedule = (
       event: string,
       enabled: () => boolean,
@@ -85,22 +124,33 @@ export function AccountSyncProvider({
       let running = false;
       let pending = false;
       const update = async () => {
-        if (disposed || !enabled() || document.hidden) return;
+        if (disposed || paused || !enabled() || document.hidden) return;
         if (running) {
           pending = true;
           return;
         }
         running = true;
         report("pending");
+        let revision = currentSession();
         try {
           do {
             pending = false;
-            if (navigator.locks) await navigator.locks.request(event, run);
-            else await run();
-          } while (pending && !disposed);
-          if (!disposed) report("synced");
+            revision = currentSession();
+            const attempt = async () => {
+              if (!disposed && !paused && revision === currentSession())
+                await run();
+            };
+            if (navigator.locks) await navigator.locks.request(event, attempt);
+            else await attempt();
+          } while (pending && !disposed && !paused);
+          if (!disposed && !paused && revision === currentSession())
+            report("synced");
         } catch (error) {
-          if (!disposed)
+          if (!disposed && revision === currentSession()) {
+            if (error instanceof Error && error.message === "401") {
+              paused = true;
+              setAuthenticationRequired(true);
+            }
             report(
               event === "search-edit" &&
                 error instanceof Error &&
@@ -108,8 +158,10 @@ export function AccountSyncProvider({
                 ? "full"
                 : "failed",
             );
+          }
         } finally {
           running = false;
+          if (pending && !disposed && !paused) void update();
         }
       };
       const trigger = () => void update();
@@ -137,24 +189,20 @@ export function AccountSyncProvider({
         const accountId = preferenceAccount();
         if (disposed || !accountId) return;
         const change = readPreferenceChange(accountId);
-        try {
-          const remote = await accountRequest<unknown>({
-            action: "preferences",
-            accountId,
-            change,
-          });
-          if (!disposed && preferenceAccount() === accountId)
-            applyPreferences(accountId, change, remote);
-        } catch (error) {
-          if (
-            !disposed &&
-            error instanceof Error &&
-            error.message === "401" &&
-            preferenceAccount() === accountId
-          )
-            connectPreferences(null);
-          throw error;
-        }
+        const revision = currentSession();
+        // Authentication can expire. Keep the connection and baseline so
+        // removals and edits can be retried after signing back in.
+        const remote = await accountRequest<unknown>({
+          action: "preferences",
+          accountId,
+          change,
+        });
+        if (
+          !disposed &&
+          revision === currentSession() &&
+          preferenceAccount() === accountId
+        )
+          applyPreferences(accountId, change, remote);
       },
     );
     const stopSearches = schedule(
@@ -168,31 +216,54 @@ export function AccountSyncProvider({
       async () => {
         const change = searchChange();
         if (disposed || !change) return;
-        try {
-          const response = await accountRequest<unknown>(change.body);
-          if (!disposed) await applySearches(change.raw, response);
-        } catch (error) {
-          if (
-            !disposed &&
-            error instanceof Error &&
-            error.message === "401" &&
-            searchAccount() === change.body.accountId
-          )
-            connectSearches(null);
-          throw error;
-        }
+        const revision = currentSession();
+        const response = await accountRequest<unknown>(change.body);
+        if (!disposed && revision === currentSession())
+          await applySearches(change.raw, response);
       },
     );
+    const resume = (raw: string | null) => {
+      if (!raw || raw === session) return;
+      let accountId: string | null;
+      try {
+        const data: unknown = JSON.parse(raw);
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !("accountId" in data) ||
+          !(data.accountId === null || typeof data.accountId === "string")
+        )
+          return;
+        accountId = data.accountId;
+      } catch {
+        return;
+      }
+      session = raw;
+      storedSession = readSession();
+      reconcileConnections(accountId);
+      paused = false;
+      setAuthenticationRequired(false);
+      setSessionRevision(raw);
+    };
+    const onSession = (event: Event) =>
+      resume((event as CustomEvent<string>).detail);
     const onStorage = (e: StorageEvent) => {
+      if (e.key === sessionKey) {
+        resume(readSession());
+        for (const event of ["account-edit", "preference-edit", "search-edit"])
+          window.dispatchEvent(new Event(event));
+      }
       if (e.key === searchStorageKey || !e.key) setSearchId(searchAccount());
       if (e.key === preferenceKey) setPreferenceId(preferenceAccount());
     };
     window.addEventListener("storage", onStorage);
+    window.addEventListener(sessionEvent, onSession);
     const run = async () => {
       const before = readWatchlist();
       const queue = before.account;
       if (!queue || disposed) return;
       if (before.temporary) throw new Error("Storage unavailable");
+      const revision = currentSession();
       const { movies, unavailable } = await accountRequest<{
         movies: unknown;
         unavailable: number[];
@@ -201,24 +272,8 @@ export function AccountSyncProvider({
         accountId: queue.connectionId,
         add: queue.add,
         remove: queue.remove,
-      }).catch((error: unknown) => {
-        if (
-          error instanceof Error &&
-          error.message === "401" &&
-          !disposed &&
-          readWatchlist().account?.connectionId === queue.connectionId
-        ) {
-          setAccountSync(null);
-        }
-        throw error;
       });
-      if (disposed) return;
-      if (!Array.isArray(movies) || !movies.every(isSavedMovie))
-        throw new Error("Missing watchlist");
-      if (readWatchlist() !== before) {
-        window.dispatchEvent(new Event("account-edit"));
-        return;
-      }
+      if (disposed || revision !== currentSession()) return;
       applyAccountMovies(before, movies, unavailable);
     };
     const stopMovies = schedule(
@@ -233,11 +288,20 @@ export function AccountSyncProvider({
       stopPreferences();
       stopSearches();
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener(sessionEvent, onSession);
     };
   }, []);
   return (
     <AccountSyncContext.Provider
-      value={{ state, preferences, preferenceId, searches, searchId }}
+      value={{
+        state,
+        preferences,
+        preferenceId,
+        searches,
+        searchId,
+        authenticationRequired,
+        sessionRevision,
+      }}
     >
       {children}
     </AccountSyncContext.Provider>

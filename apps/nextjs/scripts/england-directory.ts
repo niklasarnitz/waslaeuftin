@@ -12,6 +12,22 @@ export const englandProviderFields = {
 } as const;
 
 export type EnglandProvider = keyof typeof englandProviderFields;
+export const ukProviderFields = {
+  ...englandProviderFields,
+  OdeonUK: "odeonCinemaId",
+  CineworldUK: "cineworldCinemaId",
+  Merlin: "merlinSlug",
+  Picturedrome: "picturedromeSlug",
+  Reel: "reelSlug",
+  WelshIndependent: "welshIndependentSlug",
+} as const;
+export type WalesVenue = Omit<EnglandVenue, "provider" | "nation"> & {
+  nation: "Wales";
+  provider: keyof typeof ukProviderFields;
+  addressSource?: string;
+};
+export type UkVenue = EnglandVenue | WalesVenue;
+
 export interface EnglandVenue {
   provider: EnglandProvider;
   nativeId: string;
@@ -198,7 +214,7 @@ export function parseWebediaDirectory(value: unknown) {
 }
 
 export async function verifyEnglandDirectory(
-  venue: EnglandVenue,
+  venue: UkVenue,
   getText: (url: string) => Promise<string> = async (url) => {
     const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok)
@@ -206,6 +222,17 @@ export async function verifyEnglandDirectory(
     return response.text();
   },
 ) {
+  if (venue.nation === "Wales") {
+    const postcode = venue.postcode.replaceAll(" ", "");
+    const data = JSON.parse(
+      await getText(`https://api.postcodes.io/postcodes/${postcode}`),
+    ) as { result?: { country?: string; postcode?: string } };
+    if (
+      data.result?.country !== "Wales" ||
+      data.result.postcode !== venue.postcode
+    )
+      throw new Error(`Not a verified Welsh postcode: ${venue.name}`);
+  }
   if (venue.provider === "MyVue") {
     const entries = parseVueDirectory(
       JSON.parse(
@@ -217,7 +244,11 @@ export async function verifyEnglandDirectory(
     if (entries.length !== 1 || entries[0]?.url !== venue.url)
       throw new Error("Vue ID/venue URL mismatch");
   }
-  if (venue.provider === "Everyman" || venue.provider === "Showcase") {
+  if (
+    venue.provider === "Everyman" ||
+    venue.provider === "Showcase" ||
+    venue.provider === "CineworldUK"
+  ) {
     const base = new URL(venue.url);
     const directory = venue.provider === "Everyman" ? "venues-list" : "cinemas";
     const entries = parseWebediaDirectory(
@@ -228,7 +259,66 @@ export async function verifyEnglandDirectory(
     if (entries.length !== 1 || `/${entries[0]?.slug}/` !== base.pathname)
       throw new Error("Webedia ID/venue URL mismatch");
   }
-  const html = await getText(venue.url);
+  const html =
+    venue.provider === "OdeonUK" && !venue.addressSource
+      ? await (
+          await import("@waslaeuftin/cinema-providers/server")
+        ).getCinemaTimesPage(venue.provider, venue.nativeId)
+      : await getText(
+          venue.nation === "Wales"
+            ? (venue.addressSource ?? venue.url)
+            : venue.url,
+        );
+  if (venue.nation === "Wales") {
+    const hasPostcode = html
+      .toUpperCase()
+      .replace(/\s|&NBSP;/g, "")
+      .includes(venue.postcode.replaceAll(" ", ""));
+    const feature = /\/api\/0\.6\/(node|way)\/(\d+)(?:\/full)?\.json$/.exec(
+      venue.coordinateSource,
+    );
+    if (!feature)
+      throw new Error(`Unknown Welsh coordinate source: ${venue.name}`);
+    const { elements } = JSON.parse(
+      venue.addressSource === venue.coordinateSource
+        ? html
+        : await getText(venue.coordinateSource),
+    ) as {
+      elements: {
+        type: string;
+        id: number;
+        lat: number;
+        lon: number;
+        tags?: Record<string, string>;
+      }[];
+    };
+    const tags = elements.find(
+      (e) => e.type === feature[1] && e.id === Number(feature[2]),
+    )?.tags;
+    const points = elements.filter((e) => e.type === "node");
+    const centre = (axis: "lat" | "lon") => {
+      const values = points.map((e) => e[axis]);
+      return (Math.min(...values) + Math.max(...values)) / 2;
+    };
+    if (
+      !points.length ||
+      !tags ||
+      (tags.amenity !== "cinema" &&
+        !(venue.nativeId === "monmouth" && tags.amenity === "theatre") &&
+        !(
+          venue.nativeId === "rhyl" &&
+          tags.building === "yes" &&
+          tags["addr:housename"] === "Rhyl Childrens Village"
+        )) ||
+      (!hasPostcode && tags["addr:postcode"] !== venue.postcode) ||
+      !(
+        Math.abs(centre("lat") - venue.latitude) < 1e-7 &&
+        Math.abs(centre("lon") - venue.longitude) < 1e-7
+      )
+    )
+      throw new Error(`Coordinate/address evidence changed: ${venue.name}`);
+    return;
+  }
   if (venue.provider === "Picturehouse") {
     if (
       html.match(/\bCINEMA_ID\s*=\s*['"]([^'"]+)['"]/)?.[1] !== venue.nativeId

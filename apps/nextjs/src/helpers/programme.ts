@@ -148,6 +148,7 @@ export function ticketSource(url: string | null | undefined) {
 export function programmeProviders(
   cinema: Pick<
     Cinema,
+    | "name"
     | "cinemaxxVueCinemasMetadataId"
     | "cineStarCinemaId"
     | "cinfinityCinemaId"
@@ -157,19 +158,55 @@ export function programmeProviders(
     | "isKinoTicketsExpress"
     | "premiumKinoSubdomain"
     | "cineplexxAtCinemaId"
+    | "italyProvider"
     | "myVueCinemaId"
     | "everymanCinemaId"
     | "showcaseCinemaId"
     | "picturehouseCinemaId"
     | "theLightSlug"
+    | "odeonCinemaId"
+    | "cineworldCinemaId"
+    | "merlinSlug"
+    | "picturedromeSlug"
+    | "reelSlug"
+    | "welshIndependentSlug"
+    | "irelandProvider"
+    | "denmarkProvider"
   >,
 ) {
   return [
+    cinema.italyProvider === "TheSpace"
+      ? "The Space Cinema"
+      : cinema.italyProvider === "UciItalia"
+        ? "UCI Cinemas"
+        : cinema.italyProvider,
     cinema.myVueCinemaId ? "Vue" : null,
     cinema.everymanCinemaId ? "Everyman" : null,
     cinema.showcaseCinemaId ? "Showcase" : null,
     cinema.picturehouseCinemaId ? "Picturehouse" : null,
     cinema.theLightSlug ? "The Light" : null,
+    cinema.odeonCinemaId ? "ODEON" : null,
+    cinema.cineworldCinemaId ? "Cineworld" : null,
+    cinema.merlinSlug ? "Merlin Cinemas" : null,
+    cinema.picturedromeSlug ? "Picturedrome" : null,
+    cinema.reelSlug ? "REEL Cinemas" : null,
+    cinema.welshIndependentSlug ? cinema.name : null,
+    cinema.denmarkProvider === "VueDK"
+      ? "Vue"
+      : cinema.denmarkProvider === "NordiskFilm"
+        ? "Nordisk Film Biografer"
+        : cinema.denmarkProvider === "EBillet"
+          ? "eBillet"
+          : cinema.denmarkProvider,
+    cinema.irelandProvider === "OdeonIE"
+      ? "ODEON"
+      : cinema.irelandProvider === "CineworldIE"
+        ? "Cineworld"
+        : cinema.irelandProvider === "MoviesAt"
+          ? "Movies@"
+          : cinema.irelandProvider === "Arc"
+            ? "Arc Cinema"
+            : cinema.irelandProvider,
     cinema.cinemaxxVueCinemasMetadataId !== null ? "CinemaxX" : null,
     cinema.cineStarCinemaId !== null ? "CineStar" : null,
     cinema.cinfinityCinemaId !== null ? "cinfinity" : null,
