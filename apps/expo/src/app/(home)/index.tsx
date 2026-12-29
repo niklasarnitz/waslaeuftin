@@ -324,11 +324,6 @@ export default function HomeIndex() {
               selectedDate={selectedDate}
               onChange={setSelectedDate}
             />
-            <Text className="text-muted-foreground px-4 py-2 text-xs">
-              {english
-                ? "For nearby searches, your approximate location is saved on this device and sent to our server. Reminders use your cinema selection, not your coordinates."
-                : "Für die Umkreissuche wird dein ungefährer Standort auf diesem Gerät gespeichert und an unseren Server gesendet. Erinnerungen verwenden die Kinoauswahl, nicht deine Koordinaten."}
-            </Text>
 
             {/* Format & Time Filter Bar */}
             <ShowingFilterBar
