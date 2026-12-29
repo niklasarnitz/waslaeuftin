@@ -228,6 +228,11 @@ export const ShowingTimePill = ({
           {notes.join(" · ")}
         </p>
       )}
+      <ShortlistButton
+        showingId={showing.id}
+        dateTime={showing.dateTime}
+        description={`${movieName}, ${cinemaName}, ${formattedDate}, ${formattedTime}${english ? "" : " Uhr"}`}
+      />
     </div>
   );
   return (
@@ -329,12 +334,6 @@ export const ShowingTimePill = ({
             : label(accessTag)}
         </span>
       ))}
-      <ShortlistButton
-        showingId={showing.id}
-        dateTime={showing.dateTime}
-        description={`${movieName}, ${cinemaName}, ${formattedDate}, ${formattedTime}${english ? "" : " Uhr"}`}
-        compact={compact}
-      />
       {compact ? (
         <>
           <button type="button" popoverTarget={infoId} {...trigger} />

@@ -133,8 +133,8 @@ export default function Planner() {
           </h3>
           <p className="text-muted-foreground text-sm">
             {english
-              ? "Tap “+” or “+ Cinema night” next to a showtime."
-              : "Tippe neben einer Uhrzeit auf „+“ oder „+ Kinoabend“."}
+              ? "Open “Info” or the screen name next to a showtime, then tap “+ Cinema night”."
+              : "Tippe neben der Uhrzeit auf „Infos“ oder den Saalnamen und dann auf „+ Kinoabend“."}
           </p>
           <Link className={`${primary} inline-flex`} href="/">
             {english ? "View programme" : "Zum Programm"}
