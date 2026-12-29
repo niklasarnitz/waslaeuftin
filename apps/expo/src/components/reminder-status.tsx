@@ -19,21 +19,17 @@ export function ReminderStatus({
   mutationError,
   onRetry,
 }: ReminderStatusProps) {
+  const noCinemas = !isLoading && !isError && !names.length;
+  if (!noCinemas && !isPending && !mutationError && !isError) return null;
   return (
     <View className="mb-4 gap-2">
-      <Text className="text-muted-foreground text-xs">
-        {english
-          ? isLoading
-            ? "Loading cinemas…"
-            : names.length
-              ? `Selected cinemas (up to 200 nearby and 200 favourites): ${names.join(", ")}`
-              : "To receive reminders, save a favourite cinema or enable location on the home screen."
-          : isLoading
-            ? "Kinoauswahl wird geladen…"
-            : names.length
-              ? `Beobachtete Kinos (bis zu 200 im Umkreis und 200 Favoriten): ${names.join(", ")}`
-              : "Keine Kinos ausgewählt. Speichere Lieblingskinos oder aktiviere den Standort auf der Startseite, damit Erinnerungen zugestellt werden können."}
-      </Text>
+      {noCinemas && (
+        <Text className="text-muted-foreground text-xs">
+          {english
+            ? "To receive reminders, save a favourite cinema or enable location on the home screen."
+            : "Keine Kinos ausgewählt. Speichere Lieblingskinos oder aktiviere den Standort auf der Startseite, damit Erinnerungen zugestellt werden können."}
+        </Text>
+      )}
       {isPending && (
         <Text accessibilityLiveRegion="polite" className="text-primary text-sm">
           {english ? "Saving reminder…" : "Erinnerung wird gespeichert…"}
