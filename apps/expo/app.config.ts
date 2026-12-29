@@ -5,7 +5,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "wasläuft.in",
   slug: "waslauftin",
   scheme: "waslauftin",
-  version: "1.0.1",
+  version: "1.1.0",
   orientation: "portrait",
   icon: "./assets/icon-light.png",
   runtimeVersion: {
