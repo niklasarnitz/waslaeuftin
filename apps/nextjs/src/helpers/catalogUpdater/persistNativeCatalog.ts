@@ -94,7 +94,8 @@ export const persistNativeCatalog = async (
         activeCatalogs.flatMap((catalog) => catalog.fetchedCinemaIds ?? []),
       );
       const cinemaIds = [...activeCinemaIds];
-      if (!cinemaIds.length) return { createdCount: 0, heldShowings: 0 };
+      if (!cinemaIds.length)
+        return { createdCount: 0, heldShowings: 0, identityHolds: [] };
       return db.$transaction(
         async (tx) => {
           await progress?.assertOwner?.(tx);

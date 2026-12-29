@@ -79,7 +79,8 @@ export const persistCinemaxxVueCatalog = async (
       const cinemaIds = mappings
         .filter((mapping) => activeCinemaIds.has(mapping.id))
         .map((mapping) => mapping.id);
-      if (!cinemaIds.length) return { createdCount: 0, heldShowings: 0 };
+      if (!cinemaIds.length)
+        return { createdCount: 0, heldShowings: 0, identityHolds: [] };
       return db.$transaction(
         async (tx) => {
           await progress?.assertOwner?.(tx);

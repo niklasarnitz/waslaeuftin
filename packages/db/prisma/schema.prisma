@@ -378,6 +378,7 @@ enum ProviderUpdateRunStatus {
   QUEUED
   RUNNING
   SUCCEEDED
+  PARTIAL
   FAILED
 }
 
@@ -418,6 +419,7 @@ model ProviderUpdateRun {
   tmdbUnmatched   Int?
 
   error String?
+  identityHolds Json?
 
   queuedAt   DateTime  @default(now())
   startedAt  DateTime?

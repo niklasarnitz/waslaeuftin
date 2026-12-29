@@ -243,20 +243,27 @@ titles and verifies the two reviewed Cinema! Italia! translations against
 the original title, release year, director and runtime. An English lookup for
 unresolved retrospectives can only add a title for the same TMDB ID.
 
-Default imports check source slots under a cinema-row transaction lock. Identity
-changes are held and logged, not inserted as duplicate screenings or silently
-remapped; distinct established provider film IDs can still share a title/time.
-An ambiguous start time keeps its existing sessions without blocking the rest of
-the schedule. The venue remains due for refresh. `--retry-unmatched` can promote
-a source-local fallback to a verified TMDB match only for the same session and
-source evidence in a complete future window. For legacy Cinfinity and
+Default imports check source slots under a cinema-row transaction lock. An
+unchanged session, provider film ID and title can keep its confirmed TMDB movie
+when a new evaluation lacks evidence or rejects that movie on runtime alone.
+An ambiguous screening stays listed and the cinema remains due for refresh.
+Independent sessions at the same time can still update. Completed imports with
+holds or some failed cinemas report `PARTIAL`. `ProviderUpdateRun.identityHolds`
+stores the conflicts and `/admin` previews the first 20 for each run.
+
+Regular imports can promote a verified source-local fallback in a complete
+future window when the current matcher accepts a stored TMDB movie with at
+least 0.90 confidence. A corrected runtime can bridge a previous runtime
+rejection only for the same candidate and directing team. `--retry-unmatched`
+also retries negative decisions and can approve matches at the normal threshold.
+For legacy Cinfinity and
 KinoTicketsExpress screenings without session IDs, the same ticket identifier
 must be present in an unchanged booking URL unique within that slot, with the
 same provider, film ID and raw title. It cannot replace a confirmed film.
 Elapsed conflicts stay untouched and do not block freshness when the provider
 certifies complete coverage starting now.
 
-**Apply the nullable showing-provenance migration before deploying this resolver.**
+**Apply the showing-provenance and provider partial results migrations before deployment.**
 The Docker entrypoint does not run migrations. Existing ambiguous rows require
 separate review; importing a new decision is not a blanket historical repair.
 

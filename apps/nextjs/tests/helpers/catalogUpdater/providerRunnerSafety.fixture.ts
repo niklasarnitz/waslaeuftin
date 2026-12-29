@@ -49,7 +49,7 @@ mock.module(
 type Run = Pick<
   ProviderUpdateRun,
   "id" | "batchId" | "provider" | "trigger" | "status" | "updatedAt"
-> & { error?: string };
+> & { error?: string; identityHolds?: unknown[] };
 let rows: Run[] = [];
 const writes: {
   where: Record<string, unknown>;
@@ -118,10 +118,6 @@ const tx = {
       );
       return { count: matches.length };
     },
-    findMany: async () => {
-      batchReads++;
-      return rawRows;
-    },
   },
 };
 function active(row: Run) {
@@ -133,7 +129,10 @@ const count = async () => {
 };
 const mockDb = {
   ...tx,
-  $queryRaw: async () => rawRows,
+  $queryRaw: async (query: TemplateStringsArray) => {
+    if (query.join("").includes('WHERE run."batchId"')) batchReads++;
+    return rawRows;
+  },
   $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => {
     // Serial transaction emulator; the separate local PostgreSQL check covers
     // the actual advisory lock across independent DB connections.
@@ -222,6 +221,13 @@ mock.module(
       catalogueWrites++;
       return {
         heldShowings,
+        identityHolds: Array.from({ length: heldShowings }, () => ({
+          cinemaId: 1,
+          dateTime: "2027-01-28T13:00:00.000Z",
+          movieId: 2,
+          previousMovieId: 1,
+          reason: "Changed film",
+        })),
         totalShowings: 0,
         canonicalMovies: 0,
         tmdbMatched: 0,
@@ -500,13 +506,21 @@ includeCatalog = true;
 heldShowings = 7;
 failedCinemaIds = [2, 3];
 const partial = await runner.runProviderUpdates({ providers: ["One"] });
-assert.deepEqual(partial.failedProviders, ["One"]);
+assert.deepEqual(partial.failedProviders, []);
+assert.deepEqual(partial.partialProviders, ["One"]);
+assert.equal(rows.at(-1)?.status, "PARTIAL");
+assert.equal(rows.at(-1)?.identityHolds?.length, 7);
 assert.equal(
   rows.at(-1)?.error,
-  "Error; 2 failed cinemas; 7 screenings held for identity review",
+  "2 failed cinemas; 7 screenings held for identity review",
 );
 includeCatalog = false;
 heldShowings = 0;
+assert.deepEqual(
+  (await runner.runProviderUpdates({ providers: ["One"] })).failedProviders,
+  ["One"],
+);
+assert.equal(rows.at(-1)?.status, "FAILED");
 failedCinemaIds = [];
 
 const secretError = new Error(

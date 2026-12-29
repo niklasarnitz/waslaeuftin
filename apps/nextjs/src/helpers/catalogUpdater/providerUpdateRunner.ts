@@ -149,7 +149,7 @@ const executeRun = async (
 
   let cinemasProcessed = 0;
   let cinemasFailed = 0;
-  let heldShowings = 0;
+  let identityHolds: Prisma.InputJsonArray = [];
 
   try {
     if (!isActive()) return false;
@@ -235,14 +235,34 @@ const executeRun = async (
         tmdbMatched: result.tmdbMatched,
         tmdbUnmatched: result.tmdbUnmatched,
       });
-      heldShowings = result.heldShowings;
+      if (result.heldShowings) identityHolds = result.identityHolds;
     }
 
     cinemasFailed = Math.max(
       cinemasFailed,
       catalog.failedCinemaIds?.length ?? 0,
     );
-    if (cinemasFailed || heldShowings) throw new Error("Incomplete programme");
+    const heldShowings = identityHolds.length;
+    if (cinemasFailed || heldShowings) {
+      if (!catalog.fetchedCinemaIds?.length && !heldShowings)
+        throw new Error("No cinema fetched");
+      const summary = [
+        ...(cinemasFailed ? [`${cinemasFailed} failed cinemas`] : []),
+        ...(heldShowings
+          ? [`${heldShowings} screenings held for identity review`]
+          : []),
+      ].join("; ");
+      await updateRun({
+        status: "PARTIAL",
+        phase: "DONE",
+        cinemasFailed,
+        identityHolds,
+        error: summary,
+        finishedAt: new Date(),
+      });
+      console.warn(`[ProviderUpdate] ${fetcher.name}: ${summary}`);
+      return "partial" as const;
+    }
     await updateRun({
       status: "SUCCEEDED",
       phase: "DONE",
@@ -256,9 +276,6 @@ const executeRun = async (
     const errorOutput = [
       errorToString(error),
       ...(cinemasFailed ? [`${cinemasFailed} failed cinemas`] : []),
-      ...(heldShowings
-        ? [`${heldShowings} screenings held for identity review`]
-        : []),
     ].join("; ");
     console.error(
       `[ProviderUpdate] ${fetcher.name}, run ${run.id}: ${errorOutput}`,
@@ -361,12 +378,16 @@ const executeBatch = async (
       })
       .map((run) => run.provider);
 
+    const partialProviders = runs
+      .filter((_, index) => {
+        const result = results[index]!;
+        return result.status === "fulfilled" && result.value === "partial";
+      })
+      .map((run) => run.provider);
     console.info(
-      failedProviders.length > 0
-        ? `[ProviderUpdate] Batch ${batchId} finished with failures: ${failedProviders.join(", ")}`
-        : `[ProviderUpdate] Batch ${batchId} finished successfully`,
+      `[ProviderUpdate] Batch ${batchId} finished: ${failedProviders.length} failed, ${partialProviders.length} partial`,
     );
-    return { batchId, failedProviders };
+    return { batchId, failedProviders, partialProviders };
   } finally {
     const runtimeExceeded = !isActive();
     closed = true;
