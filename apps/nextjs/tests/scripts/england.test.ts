@@ -406,12 +406,18 @@ describe("researched location evidence (not an activation allowlist)", () => {
     const entry: EnglandCandidate = {
       provider: row.provider,
       nativeId: row.nativeId,
-      name: "Unreviewed cinema",
+      name:
+        "locality" in row ? `The Light ${row.locality}` : "Unreviewed cinema",
       url: `${new URL(row.addressSource).origin}${row.path}`,
       directoryUrl: "https://example.invalid/directory",
       address: row.originalAddress,
-      postcode: "",
-      locality: row.provider === "Picturehouse" ? "London" : "Town",
+      postcode: "locality" in row ? row.postcode : "",
+      locality:
+        "locality" in row
+          ? row.locality
+          : row.provider === "Picturehouse"
+            ? "London"
+            : "Town",
       latitude: null,
       longitude: null,
       nation: "Unverified",
@@ -421,23 +427,39 @@ describe("researched location evidence (not an activation allowlist)", () => {
     if (row.provider === "MyVue")
       entry.url = `https://www.myvue.com${row.path}`;
     const pin = "pin" in row ? row.pin : undefined;
+    const snapshot =
+      pin && "geometry" in pin
+        ? (JSON.parse(pin.geometry) as [number, number, number][])
+        : undefined;
     const object = {
       type: pin ? "way" : "node",
       id: Number(pin?.way ?? row.osmNode),
-      lat: 51.5,
-      lon: -0.2,
-      tags: { amenity: "cinema", ...row.osmTags },
-      nodes: pin ? [1, 2, 3, 4, 1] : undefined,
+      lat: "coordinates" in row ? row.coordinates[0] : 51.5,
+      lon: "coordinates" in row ? row.coordinates[1] : -0.2,
+      tags: {
+        ...("venueBuilding" in row ? {} : { amenity: "cinema" }),
+        ...row.osmTags,
+      },
+      nodes: snapshot?.map(([id]) => id) ?? (pin ? [1, 2, 3, 4, 1] : undefined),
     };
-    const geometry = pin
-      ? [
-          { type: "node", id: 1, lat: 54.339, lon: -1.432 },
-          { type: "node", id: 2, lat: 54.3393, lon: -1.432 },
-          { type: "node", id: 3, lat: 54.3393, lon: -1.431 },
-          { type: "node", id: 4, lat: 54.339, lon: -1.431 },
-        ]
-      : [];
-    const html = `<div class="cinemaAdrass"><div>${row.sourceText.join("</div><div>")}</div></div>`;
+    // OSM full.json returns each node once, even though a closed way references
+    // its first node again at the end of the ordered geometry snapshot.
+    const geometry =
+      snapshot
+        ?.slice(0, -1)
+        .map(([id, lat, lon]) => ({ type: "node", id, lat, lon })) ??
+      (pin
+        ? [
+            { type: "node", id: 1, lat: 54.339, lon: -1.432 },
+            { type: "node", id: 2, lat: 54.3393, lon: -1.432 },
+            { type: "node", id: 3, lat: 54.3393, lon: -1.431 },
+            { type: "node", id: 4, lat: 54.339, lon: -1.431 },
+          ]
+        : []);
+    const html =
+      row.provider === "TheLight"
+        ? `<p class="address">${row.originalAddress}</p>${"venueBuilding" in row ? row.venueBuilding : ""}`
+        : `<div class="cinemaAdrass"><div>${row.sourceText.join("</div><div>")}</div></div>`;
     const country =
       "terminated" in row
         ? {
@@ -459,7 +481,7 @@ describe("researched location evidence (not an activation allowlist)", () => {
               ? { elements: [object, ...geometry] }
               : country,
           );
-    return { entry, getText, object, html, country };
+    return { entry, getText, object, geometry, html, country };
   }
 
   test.each([...englandLocationEvidence])(
@@ -486,13 +508,209 @@ describe("researched location evidence (not an activation allowlist)", () => {
     },
   );
 
-  test("all fifteen identities are explicit, unique and outside the six pilots", () => {
-    expect(englandLocationEvidence).toHaveLength(15);
+  test.each(englandLocationEvidence.filter((row) => "locality" in row))(
+    "The Light $nativeId rejects identity, official-address, object, geometry and country drift",
+    async (row) => {
+      const { entry, getText, object, geometry, html } = fixture(row);
+      for (const changed of [
+        { url: entry.url.replace(row.nativeId, "another") },
+        { url: `${entry.url}?changed=1` },
+        { address: `${entry.address} annex` },
+        { postcode: "CB1 7DY" },
+        { locality: "Another town" },
+        { name: "Another operator" },
+        { error: "Directory unavailable" },
+      ])
+        await expect(
+          resolveCandidateLocation({ ...entry, ...changed }, getText),
+        ).rejects.toThrow("identity/directory");
+      for (const nation of [
+        "Wales",
+        "Scotland",
+        "Ireland",
+        "Northern Ireland",
+      ]) {
+        const foreign = { ...entry, nation };
+        expect(
+          await resolveCandidateLocation(foreign, async () => {
+            throw new Error("must not fetch");
+          }),
+        ).toBe(foreign);
+        expect(() => candidateVenue(foreign)).toThrow();
+      }
+      for (const changedHtml of [
+        "Challenge page",
+        html.replace(row.postcode, "CB1 7DY"),
+        html.replace('class="address"', 'class="footer"'),
+        `<p class="address">Another address</p>${html}`,
+        ...("venueBuilding" in row
+          ? [html.replace(row.venueBuilding, "former cinema")]
+          : []),
+      ])
+        await expect(
+          resolveCandidateLocation(entry, async (url) =>
+            url === row.addressSource ? changedHtml : getText(url),
+          ),
+        ).rejects.toThrow("First-party");
+      const changedObjects = [
+        { ...object, id: object.id + 1 },
+        { ...object, type: object.type === "way" ? "node" : "way" },
+        { ...object, tags: { ...object.tags, amenity: "parking" } },
+        ...Object.keys(row.osmTags).flatMap((key) => [
+          { ...object, tags: { ...object.tags, [key]: "changed" } },
+          {
+            ...object,
+            tags: Object.fromEntries(
+              Object.entries(object.tags).filter(([tag]) => tag !== key),
+            ),
+          },
+        ]),
+      ];
+      for (const changed of changedObjects)
+        await expect(
+          resolveCandidateLocation(entry, async (url) =>
+            url.includes("openstreetmap.org")
+              ? JSON.stringify({ elements: [changed, ...geometry] })
+              : getText(url),
+          ),
+        ).rejects.toThrow("Independent cinema");
+      const invalidGeometry =
+        object.type === "way"
+          ? [
+              { elements: [object] },
+              { elements: [{ ...object, nodes: undefined }, ...geometry] },
+              {
+                elements: [
+                  { ...object, nodes: object.nodes?.slice(0, -1) },
+                  ...geometry,
+                ],
+              },
+              {
+                elements: [
+                  { ...object, nodes: [...(object.nodes ?? [])].reverse() },
+                  ...geometry,
+                ],
+              },
+              { elements: [object, ...geometry.slice(1)] },
+              {
+                elements: [
+                  object,
+                  ...geometry.map((node) => ({
+                    ...node,
+                    lat: node.lat + 0.000001,
+                  })),
+                ],
+              },
+            ]
+          : [
+              { elements: [{ ...object, lat: undefined }] },
+              { elements: [{ ...object, lon: undefined }] },
+              { elements: [{ ...object, lat: object.lat + 0.000001 }] },
+              { elements: [{ ...object, lon: object.lon + 0.000001 }] },
+            ];
+      for (const changed of [{ elements: [] }, ...invalidGeometry])
+        await expect(
+          resolveCandidateLocation(entry, async (url) =>
+            url.includes("openstreetmap.org")
+              ? JSON.stringify(changed)
+              : getText(url),
+          ),
+        ).rejects.toThrow();
+      for (const result of [
+        null,
+        { country: "Wales", postcode: row.postcode },
+        { country: "England", postcode: "CB1 7DY" },
+        { country: "England" },
+      ])
+        await expect(
+          resolveCandidateLocation(entry, async (url) =>
+            url.includes("postcodes.io")
+              ? JSON.stringify({ result })
+              : getText(url),
+          ),
+        ).rejects.toThrow();
+      await expect(
+        resolveCandidateLocation(entry, async () => {
+          throw new Error("unavailable");
+        }),
+      ).rejects.toThrow("unavailable");
+    },
+  );
+
+  test.each(englandLocationEvidence.filter((row) => "locality" in row))(
+    "The Light $nativeId discovery fails closed without a usable stale pin",
+    async (row) => {
+      const { getText, object } = fixture(row);
+      let failure = "none";
+      const fetchMock = spyOn(globalThis, "fetch").mockImplementation(
+        Object.assign(
+          async (input: Parameters<typeof fetch>[0]) => {
+            const url = String(input);
+            if (url === "https://cambridge.thelight.co.uk/cinema/guide")
+              return new Response(
+                `var __sites = ${JSON.stringify([{ title: failure === "identity" ? "Another town" : row.locality, url: `https://${row.nativeId}.thelight.co.uk` }])};`,
+              );
+            if (url === "https://api.postcodes.io/postcodes")
+              return Response.json({
+                result: [
+                  { query: row.postcode, result: { country: "England" } },
+                ],
+              });
+            if (url === `https://${row.nativeId}.thelight.co.uk/cinema/guide`)
+              return new Response(
+                `<p class="address">${row.originalAddress}</p>`,
+              );
+            if (failure === "address" && url === row.addressSource)
+              return new Response("Missing venue address");
+            if (failure === "geometry" && url.includes("openstreetmap.org"))
+              return Response.json({
+                elements: [{ ...object, lat: object.lat + 1 }],
+              });
+            if (failure === "country" && url.includes("postcodes.io"))
+              return Response.json({ result: null });
+            if (failure === "unavailable" && url.includes("openstreetmap.org"))
+              return new Response("Unavailable", { status: 503 });
+            return new Response(await getText(url));
+          },
+          { preconnect: fetch.preconnect },
+        ),
+      );
+      try {
+        const valid = (await discoverEngland("TheLight", row.nativeId))
+          .candidates[0];
+        if (!valid) throw new Error("Missing valid fixture");
+        expect(() => candidateVenue(valid)).not.toThrow();
+        for (failure of [
+          "identity",
+          "address",
+          "geometry",
+          "country",
+          "unavailable",
+        ]) {
+          const result = await discoverEngland("TheLight", row.nativeId);
+          const entry = result.candidates[0];
+          if (!entry) throw new Error("Missing failed fixture");
+          expect(entry.nation).toBe("Unverified");
+          expect(entry.locationSource).toBeNull();
+          expect(entry.latitude).toBeNull();
+          expect(entry.longitude).toBeNull();
+          expect(entry.error).toBeTruthy();
+          expect(entry.reviewed).toBe(false);
+          expect(() => candidateVenue(entry)).toThrow();
+        }
+      } finally {
+        fetchMock.mockRestore();
+      }
+    },
+  );
+
+  test("all 27 identities are explicit, unique and outside the six pilots", () => {
+    expect(englandLocationEvidence).toHaveLength(27);
     expect(
       new Set(
         englandLocationEvidence.map((row) => `${row.provider}:${row.nativeId}`),
       ).size,
-    ).toBe(15);
+    ).toBe(27);
     for (const row of englandLocationEvidence)
       expect(
         englandVenues.some(

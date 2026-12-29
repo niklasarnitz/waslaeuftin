@@ -15,6 +15,7 @@ import {
 } from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 type Provider = "Everyman" | "Showcase" | "VueDK";
+const soldOutQuery = "?x-wwm-soldout=1";
 const sites = {
   Everyman: ["www.everymancinema.com", "purchase.everymancinema.com"],
   Showcase: ["www.showcasecinemas.co.uk", "tickets.showcasecinemas.co.uk"],
@@ -259,7 +260,8 @@ export const createWebediaClient = (
           url.host !== ticketHost ||
           url.username ||
           url.password ||
-          url.search ||
+          (url.search &&
+            (provider === "VueDK" || url.search !== soldOutQuery)) ||
           url.hash ||
           !/^\/launch\/ticketing\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
             url.pathname,
@@ -276,7 +278,7 @@ export const createWebediaClient = (
       const providerSessionId = `${venueId}:${booking.pathname.split("/").at(-1)!.toLowerCase()}`;
       const identity = [filmId, session];
       const screenData =
-        provider === "VueDK" && session.screen === undefined
+        session.screen === undefined && provider !== "Showcase"
           ? {}
           : object(session.screen);
       const rawKey = JSON.stringify([session.id, screenData.name]);
@@ -332,9 +334,11 @@ export const createWebediaClient = (
             tags,
             ...(screen ? { screen } : {}),
           },
-          ...(session.isExpired === true
-            ? { booking: { bookable: false } }
-            : {}),
+          ...(booking.search === soldOutQuery
+            ? { booking: { soldOut: true, bookable: false } }
+            : session.isExpired === true
+              ? { booking: { bookable: false } }
+              : {}),
         },
       });
     }

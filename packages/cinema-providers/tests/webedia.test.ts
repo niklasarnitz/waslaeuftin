@@ -176,25 +176,28 @@ for (const venue of ["G029U", "G029T", "X0TBB"]) {
   });
 }
 
-test("VueDK: missing optional screens retain sessions without inventing a screen", async () => {
-  const catalog = await fixture({
-    provider: "VueDK",
-    transform: (envelope) => {
-      for (const days of Object.values(envelope.schedule))
-        for (const entries of Object.values(days))
-          for (const s of entries) Reflect.deleteProperty(s, "screen");
-      return envelope;
-    },
-  }).get();
-  expect(catalog.showings).toHaveLength(2);
-  expect(catalog.showings[0]?.showingAdditionalData).toEqual([
-    "Closed captions",
-    "Digital",
-  ]);
-  expect(catalog.showings[0]?.sourceMetadata).not.toHaveProperty(
-    "webedia.screen",
-  );
-});
+test.each(["VueDK", "Everyman"] as const)(
+  "%s: missing optional screens retain sessions without inventing a screen",
+  async (provider) => {
+    const catalog = await fixture({
+      provider,
+      transform: (envelope) => {
+        for (const days of Object.values(envelope.schedule))
+          for (const entries of Object.values(days))
+            for (const s of entries) Reflect.deleteProperty(s, "screen");
+        return envelope;
+      },
+    }).get();
+    expect(catalog.showings).toHaveLength(2);
+    expect(catalog.showings[0]?.showingAdditionalData).toEqual([
+      "Closed captions",
+      "Digital",
+    ]);
+    expect(catalog.showings[0]?.sourceMetadata).not.toHaveProperty(
+      "webedia.screen",
+    );
+  },
+);
 
 test("VueDK: inclusive API boundaries deduplicate but replacement stays half-open", async () => {
   const catalog = await fixture({
@@ -564,9 +567,41 @@ test("omits invalid optional identity and media instead of guessing runtime unit
   }
 });
 
+test.each(["Everyman", "Showcase"] as const)(
+  "%s: a sold-out session keeps its identity and does not close other sessions",
+  async (provider) => {
+    const sold = session(undefined, UUID, provider);
+    const url = `https://${ticketHost(provider)}/launch/ticketing/${UUID}?x-wwm-soldout=1`;
+    sold.data.ticketing[0]!.urls = [url];
+    const catalog = await fixture({
+      provider,
+      sessions: [
+        { filmId: "269068", session: sold },
+        {
+          filmId: "269068",
+          session: session("2027-01-04T20:00:00", OTHER_UUID, provider),
+        },
+      ],
+    }).get();
+    expect(catalog.showings).toHaveLength(2);
+    expect(catalog.showings[0]).toMatchObject({
+      providerSessionId: `${provider === "Everyman" ? "G004G" : "X06JH"}:${UUID}`,
+      bookingUrl: url,
+      sourceMetadata: { booking: { soldOut: true, bookable: false } },
+    });
+    expect(catalog.showings[1]?.sourceMetadata).not.toHaveProperty("booking");
+  },
+);
+
 test("rejects malicious, mismatched-provider, missing and conflicting ticket URLs", async () => {
   for (const urls of [
     [],
+    [
+      `https://purchase.everymancinema.com/launch/ticketing/${UUID}?x-wwm-soldout=1&redirect=evil`,
+    ],
+    [
+      `https://purchase.everymancinema.com/launch/ticketing/${UUID}?x-wwm-soldout=2`,
+    ],
     ["https://purchase.everymancinema.com.evil.test/launch/ticketing/" + UUID],
     [`http://purchase.everymancinema.com/launch/ticketing/${UUID}`],
     [`https://u:p@purchase.everymancinema.com/launch/ticketing/${UUID}`],

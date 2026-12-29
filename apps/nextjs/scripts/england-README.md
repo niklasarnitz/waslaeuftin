@@ -36,7 +36,7 @@ bun scripts/england.ts --candidate --provider Everyman --venue G01VT > reviewed-
 # Where a directory omits a cinema pin, explicitly select a matching OSM cinema
 # node using --osm-node ID. Its postcode/operator must match, and its postcode
 # country must independently resolve to England. No arbitrary coordinates.
-# The fifteen researched exceptions below are supplemented automatically, but
+# The 27 researched locations below are supplemented automatically, but
 # remain unreviewed. This also repeats their live address/independent checks.
 bun scripts/england.ts --candidate --provider Picturehouse --venue 032
 ```
@@ -126,12 +126,12 @@ Of the 173 English locations, **168 use current postcode-country data and five
 retain operator-published terminated postcodes** as explicitly noted below.
 English location verification is not a claim of postal deliverability, programme
 availability, permission to ingest, or readiness to register the whole estate.
-In particular, non-pilot Light venues other than Redhill still lack verified
-cinema coordinates and cannot pass `candidateVenue` without further evidence.
+At that recheck, non-pilot Light venues other than Redhill still lacked verified
+cinema coordinates. The 2026-12-29 Light-only recheck below closes that gap.
 
 ### Guarded evidence, not a second activation allowlist
 
-`england-location-evidence.ts` records the 15 exact provider/native-ID/venue-path
+`england-location-evidence.ts` records 27 exact provider/native-ID/venue-path
 identities, original directory addresses, address-source URLs, required source
 text and independent OSM cinema-object tags. Discovery re-fetches each selected
 address source and OSM object. Changed identities/addresses, mismatching cinema
@@ -210,3 +210,85 @@ are also emitted as `addressSource`, `coordinateSource`, `locationSource` and
   Chester has no selector pin, and Ealing/Finsbury Park/West Norwood in
   particular have offset selector points. The linked named cinema nodes replace
   them. No nearby car park, travel-map viewport or ArtHouse Crouch End pin is used.
+
+## The Light coordinate completion, 2026-12-29
+
+The reviewed `light-check.json` and `eng-now.json` observations were rechecked
+against the live operator addresses and direct OSM API objects. Normal discovery
+now supplies cinema-specific coordinates for all **14 Light candidates**;
+`candidateVenue` accepts all 14 without `--osm-node`. Addlestone's existing
+explicit node 5903956340 is included automatically. Cambridge's pilot and
+Redhill's existing postcode correction are unchanged. The Light count remains
+14 English / 1 reviewed / 0 unverified; the other 13 are **not activated or
+approved for registration**. The six-pilot list and registration gates did not change.
+
+For each addition, discovery requires the exact native hostname/guide URL,
+directory title/locality, full directory address and postcode. It re-fetches
+`https://SLUG.thelight.co.uk/our-venue`, requiring that venue's exact `p.address`
+block, and independently verifies the exact official postcode's country as
+England. Mapping address conflicts are retained as guards, not silently used
+to overwrite the operator address.
+
+Five additions use exact reviewed **cinema nodes**. Seven use the reviewed
+**venue-footprint bounding-box midpoint** (latitude and longitude min/max
+midpoints over all referenced way nodes), not a polygon centroid, entrance,
+postcode or shopping-centre geocode. Full way geometry must match the recorded
+ordered node IDs and coordinates exactly, remain closed and contain the pin.
+Node coordinates must also match exactly. Any change or missing evidence fails
+closed: the candidate becomes unverified with no usable coordinates, rather than
+accepting a moved object or recalculating a new unreviewed midpoint. Numeric
+precision preserves source detail; it is not a claim of survey accuracy.
+
+| Native ID     | Official address / postcode retained                          | Independent object                                                 | Latitude, longitude      | Kind             |
+| ------------- | ------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------ | ---------------- |
+| addlestone    | Addlestone One, KT15 2GN                                      | [node 5903956340](https://www.openstreetmap.org/node/5903956340)   | 51.3707171, -0.4897469   | Cinema node      |
+| banbury       | Spiceball Park Road, Banbury, Oxfordshire, OX16 2PA           | [way 961013015](https://www.openstreetmap.org/way/961013015)       | 52.06464095, -1.33437405 | Venue footprint  |
+| bolton        | Market Place Shopping Centre, Bolton, BL1 2AL                 | [node 5569615582](https://www.openstreetmap.org/node/5569615582)   | 53.5810559, -2.4298031   | Cinema node      |
+| bradford      | The Broadway, Hall Ings, Bradford, BD1 1JR                    | [way 1115286743](https://www.openstreetmap.org/way/1115286743)     | 53.79376685, -1.75089145 | Cinema footprint |
+| huddersfield  | Kingsgate Shopping Centre, King Street, Huddersfield, HD1 2QB | [node 12961701254](https://www.openstreetmap.org/node/12961701254) | 53.6453452, -1.7783161   | Cinema node      |
+| newbrighton   | Marine Point, New Brighton, CH45 2HZ                          | [node 1925219262](https://www.openstreetmap.org/node/1925219262)   | 53.4404287, -3.0455153   | Cinema node      |
+| sheffield     | The Moor, Sheffield, S1 4PF                                   | [way 1040609209](https://www.openstreetmap.org/way/1040609209)     | 53.3772763, -1.4733386   | Cinema footprint |
+| sittingbourne | Bourne Place, St Michaels Road, Sittingbourne, ME10 3JY       | [way 1233849645](https://www.openstreetmap.org/way/1233849645)     | 51.3414104, 0.73421535   | Cinema footprint |
+| stockport     | Redrock, Bridgefield Street, Stockport, SK1 1SA               | [way 1445788355](https://www.openstreetmap.org/way/1445788355)     | 53.41227165, -2.1613151  | Cinema footprint |
+| thetford      | Bridge Street, 1 Anchor Place, Thetford, IP24 3AQ             | [way 445670338](https://www.openstreetmap.org/way/445670338)       | 52.41338545, 0.7457813   | Cinema footprint |
+| walsall       | Walsall Waterfront Development, Walsall, WS2 8DD              | [way 562425592](https://www.openstreetmap.org/way/562425592)       | 52.5860742, -1.990183    | Cinema footprint |
+| wisbech       | Cromwell Road, Wisbech, PE14 0RG                              | [node 3130214703](https://www.openstreetmap.org/node/3130214703)   | 52.6518209, 0.1436992    | Cinema node      |
+
+Important limitations and rejected alternatives:
+
+- **Banbury:** the exact named five-level entertainment building has no
+  `amenity=cinema` tag or postal tags. Only this recorded identity/geometry is
+  allowed as a venue building, requiring the exact operator website, building
+  tags and the official page's `7 cinema screens` description on every recheck.
+  It is not a generic relaxation for arbitrary retail buildings.
+- **Bolton:** retain official BL1 2AL; the guarded OSM cinema address says Market
+  Place Shopping Centre, Knowsley Street, BL1 2AR, with the legacy exact Bolton
+  Light website. **Bradford:** retain official Hall Ings / BD1 1JR, not the
+  mapped 23–33 Broadway / BD1 1TW. **New Brighton:** retain official New Brighton
+  / CH45 2HZ, not OSM's broader Wallasey / CH45 2PB at Marine Point.
+- **Huddersfield:** the level-4 Light cinema node lacks postal/website tags;
+  its reviewed position at Kingsgate and exact identity/coordinates are guarded.
+  **Wisbech:** the older Light Cinema node lacks postal/website tags; its exact
+  position and Wikidata Q41251983 are guarded. These are weaker independent
+  address matches, not claims that OSM confirms the full official address.
+- **Sittingbourne:** use only the Bourne Place / ME10 3JY footprint above,
+  not contradictory cinema way 49731168 roughly 0.49 km away. Name/website alone
+  cannot authorize that substitute. Nearby bowling geometry is not used.
+- **Thetford:** the pin is the footprint midpoint, not the separately tagged
+  entrance node 5926336131. **Walsall:** OSM's source is `visual survey;estimate`,
+  so the footprint position is not presented as a surveyed entrance.
+- **Redhill:** RH1 1RU remains the existing independently supported correction;
+  the operator still publishes RH1 1RA. No new operator confirmation is claimed.
+
+Verification is non-writing and requires no database environment or imports:
+
+```sh
+env -u DATABASE_URL bun --no-env-file scripts/england.ts --discover --provider TheLight
+env -u DATABASE_URL bun --no-env-file test tests/scripts/england.test.ts
+```
+
+Before completion only Cambridge and Redhill passed `candidateVenue` (12 missing
+pins); after completion all 14 passed. The targeted tests exercise each added
+identity's changed/missing official address, OSM tags/object/geometry and postcode
+country, plus foreign exclusions and discovery's fail-closed result. No activation,
+programme import, database connection or write is part of these checks.

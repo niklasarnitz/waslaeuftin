@@ -441,10 +441,14 @@ export async function resolveCandidateLocation(
         ? "https://www.everymancinema.com"
         : entry.provider === "Picturehouse"
           ? "https://www.picturehouses.com"
-          : "https://redhill.thelight.co.uk";
+          : `https://${evidence.nativeId}.thelight.co.uk`;
   if (
     entry.url !== `${origin}${evidence.path}` ||
     entry.address !== evidence.originalAddress ||
+    ("locality" in evidence &&
+      (entry.locality !== evidence.locality ||
+        entry.name !== `The Light ${evidence.locality}` ||
+        entry.postcode !== evidence.postcode)) ||
     entry.error
   )
     throw new Error("Location evidence identity/directory address changed");
@@ -452,6 +456,9 @@ export async function resolveCandidateLocation(
   // Picturehouse pages also contain other cinemas/travel postcodes. Scope the
   // address check to this venue's address block, including its nested divs.
   let addressHtml = html;
+  if (entry.provider === "TheLight")
+    addressHtml =
+      html.match(/<p class="address">([^<]+)<\/p>/)?.[1]?.trim() ?? "";
   if (entry.provider === "Picturehouse") {
     const start = html.indexOf('<div class="cinemaAdrass">');
     addressHtml = "";
@@ -466,7 +473,12 @@ export async function resolveCandidateLocation(
       }
     }
   }
-  if (!evidence.sourceText.every((part) => addressHtml.includes(part)))
+  if (
+    !evidence.sourceText.every((part) => addressHtml.includes(part)) ||
+    (entry.provider === "TheLight" &&
+      addressHtml !== evidence.originalAddress) ||
+    ("venueBuilding" in evidence && !html.includes(evidence.venueBuilding))
+  )
     throw new Error("First-party venue address evidence changed");
   const pin = "pin" in evidence ? evidence.pin : undefined;
   const osmUrl = pin
@@ -492,12 +504,21 @@ export async function resolveCandidateLocation(
       String(element.id) === (pin ? pin.way : evidence.osmNode),
   );
   if (
-    object?.tags?.amenity !== "cinema" ||
+    !object ||
+    ("venueBuilding" in evidence
+      ? object?.tags?.amenity !== undefined
+      : object?.tags?.amenity !== "cinema") ||
     !Object.entries(evidence.osmTags).every(
       ([key, value]) => object.tags?.[key] === value,
     )
   )
     throw new Error("Independent cinema identity/address evidence changed");
+  if (
+    "coordinates" in evidence &&
+    (object.lat !== evidence.coordinates[0] ||
+      object.lon !== evidence.coordinates[1])
+  )
+    throw new Error("Observed cinema node geometry changed");
   if (pin) {
     const polygon = object.nodes?.map((id) =>
       elements.find((node) => node.type === "node" && node.id === id),
@@ -508,6 +529,14 @@ export async function resolveCandidateLocation(
       polygon.some((node) => node?.lat == null || node.lon == null)
     )
       throw new Error("Missing cinema footprint geometry");
+    if (
+      "geometry" in pin &&
+      (object.nodes?.[0] !== object.nodes?.at(-1) ||
+        JSON.stringify(
+          polygon.map((node) => [node?.id, node?.lat, node?.lon]),
+        ) !== pin.geometry)
+    )
+      throw new Error("Observed cinema footprint geometry changed");
     let inside = false;
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
       const a = polygon[i];
@@ -566,7 +595,9 @@ export async function resolveCandidateLocation(
     ],
     locationNotes: terminated
       ? `Operator still publishes postcode terminated ${terminated}; ONS historical country verified, not a current delivery postcode.`
-      : "First-party address and independent cinema-node evidence; no centroid coordinates.",
+      : pin && "geometry" in pin
+        ? "First-party address and exact reviewed OSM venue footprint; bounding-box midpoint, not an entrance or postcode centroid."
+        : "First-party address and independent cinema-node evidence; no centroid coordinates.",
   };
 }
 
