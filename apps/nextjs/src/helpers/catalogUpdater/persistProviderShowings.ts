@@ -252,6 +252,23 @@ export const reconcileProgramme = async (
     times.set(time, group);
     byCinema.set(row.cinemaId, times);
   }
+  const sessionKey = (
+    cinemaId: number,
+    provider?: string | null,
+    session?: string | null,
+  ) => JSON.stringify([cinemaId, provider, session]);
+  const keptLinks = new Map<string, string>();
+  for (const catalog of catalogs)
+    for (const row of catalog.showings)
+      if (row.keepBookingUrlSuffix && row.providerSessionId)
+        keptLinks.set(
+          sessionKey(
+            row.cinemaId,
+            row.provider ?? catalog.provider,
+            row.providerSessionId,
+          ),
+          row.keepBookingUrlSuffix,
+        );
   const held = new Map<number, Date[]>();
   const retained = new Map<number, number[]>();
   const admitted: typeof showings = [];
@@ -270,8 +287,21 @@ export const reconcileProgramme = async (
         select,
       });
       for (const row of occupied) {
+        const group = groups.get(row.dateTime.getTime())!;
+        const suffix =
+          keptLinks.size &&
+          keptLinks.get(
+            sessionKey(cinemaId, row.sourceProvider, row.providerSessionId),
+          );
+        if (suffix && row.bookingUrl?.endsWith(suffix))
+          for (const next of group.incoming)
+            if (
+              next.sourceProvider === row.sourceProvider &&
+              next.providerSessionId === row.providerSessionId
+            )
+              next.bookingUrl ??= row.bookingUrl;
         if (row.isListed === false) continue;
-        groups.get(row.dateTime.getTime())!.previous.push(row);
+        group.previous.push(row);
       }
     }
     const protectedTimes: Date[] = [];

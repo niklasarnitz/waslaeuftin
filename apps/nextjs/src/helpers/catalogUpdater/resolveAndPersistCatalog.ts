@@ -77,6 +77,17 @@ const sourceKeyFor = (source: RawProviderMovie) =>
       : []),
   ]);
 
+// More or fewer published names do not contradict a film. Different names do.
+const castsAgree = (
+  a: RawProviderMovie["evidence"],
+  b: RawProviderMovie["evidence"],
+) => {
+  const [short, long] = [a?.cast ?? [], b?.cast ?? []].sort(
+    (x, y) => x.length - y.length,
+  );
+  return short!.every((name) => long!.includes(name));
+};
+
 type CreateResolvedMovieParams = Pick<
   ResolvedMovie,
   "canonicalKey" | "name" | "normalizedTitle"
@@ -185,6 +196,7 @@ export const resolveAndPersistCatalog = async (
           ...movie?.evidence,
           ...showing.evidence,
         }),
+        evidenceUnavailable: movie?.evidenceUnavailable,
       };
       const booking = showing.sourceMetadata?.booking;
       const info = new Set(showing.showingAdditionalData);
@@ -257,10 +269,8 @@ export const resolveAndPersistCatalog = async (
     }
   }
 
-  const sourceKeys = Array.from(sources.keys());
-
   console.info(
-    `[Resolver] Resolving ${sourceKeys.length} source identities from ${allShowings.length} showings`,
+    `[Resolver] Resolving ${sources.size} source identities from ${allShowings.length} showings`,
   );
 
   // Load only identities previously used by these source titles/venues.
@@ -306,6 +316,45 @@ export const resolveAndPersistCatalog = async (
     GROUP BY 1,2,3,4,5,6,7,8
     ORDER BY "matchEvaluatedAt" DESC
   `;
+  // A failed detail request says nothing about the film. Continue with the
+  // evidence last evaluated for the same native film instead of a new identity.
+  const missing = [...sources].filter(
+    ([, source]) => source.evidenceUnavailable,
+  );
+  const storedEvidence = new Map<string, RawProviderMovie["evidence"]>();
+  for (const row of missing.length ? cacheRows : []) {
+    const evidence = MovieIdentityEvidenceSchema.safeParse(
+      row.sourceEvidence ?? {},
+    );
+    if (!row.providerFilmId?.trim() || !evidence.success) continue;
+    const native = sourceKeyFor({
+      cinemaId: row.cinemaId,
+      name: row.rawMovieName,
+      provider: row.sourceProvider ?? "unknown",
+      providerFilmId: row.providerFilmId,
+    });
+    // Rows are newest first. Earlier failures may have stored no evidence.
+    if (!storedEvidence.has(native) && Object.keys(evidence.data).length)
+      storedEvidence.set(native, evidence.data);
+  }
+  const restored = new Map<string, RawProviderMovie["evidence"]>();
+  for (const [key, source] of missing) {
+    const stored = storedEvidence.get(
+      sourceKeyFor({ ...source, evidence: undefined }),
+    );
+    if (!stored) continue;
+    const evidence = { ...stored, ...source.evidence };
+    restored.set(key, evidence);
+    sources.delete(key);
+    sources.set(sourceKeyFor({ ...source, evidence }), { ...source, evidence });
+  }
+  if (restored.size)
+    for (const showing of allShowings)
+      showing.evidence =
+        restored.get(sourceKeyFor({ ...showing, name: showing.movieName })) ??
+        showing.evidence;
+  const sourceKeys = Array.from(sources.keys());
+
   const dbMovies = await db.movie.findMany({
     where: { id: { in: [...new Set(cacheRows.map((row) => row.movieId))] } },
     select: {
@@ -351,6 +400,8 @@ export const resolveAndPersistCatalog = async (
     byNativeFilm.set(native, byNativeFilm.has(native) ? null : key);
   }
   const previousFallback = new Map<string, number | null>();
+  // Decisions whose evidence differs from the current source only in cast size.
+  const castVariants = new Map<string, Set<string>>();
   for (const row of cacheRows) {
     const evidence = MovieIdentityEvidenceSchema.safeParse(
       row.sourceEvidence ?? {},
@@ -377,11 +428,25 @@ export const resolveAndPersistCatalog = async (
     );
     if (currentKey && currentKey !== key) {
       const current = sources.get(currentKey)!;
+      const sameCast = castsAgree(current.evidence, evidence.data);
+      const cast = current.evidence?.cast;
       const compatible =
+        sameCast &&
         sourceKeyFor({
           ...current,
-          evidence: { ...current.evidence, ...evidence.data },
+          evidence: { ...current.evidence, ...evidence.data, cast },
         }) === currentKey;
+      if (
+        sameCast &&
+        sourceKeyFor({
+          ...previousSource,
+          evidence: { ...evidence.data, cast },
+        }) === currentKey
+      )
+        castVariants.set(
+          currentKey,
+          (castVariants.get(currentKey) ?? new Set()).add(key),
+        );
       const prior = previousFallback.get(currentKey);
       previousFallback.set(
         currentKey,
@@ -420,6 +485,20 @@ export const resolveAndPersistCatalog = async (
   }
   for (const [key, id] of previousFallback) {
     if (id && !fallbackIds.has(key)) fallbackIds.set(key, id);
+  }
+  // A longer or shorter cast list must not undo a confirmed film. Abstentions are searched
+  // again, and a newer abstention still vetoes an older match.
+  for (const [key, variants] of castVariants) {
+    if (confirmedSources.has(key)) continue;
+    const latest = [...variants]
+      .flatMap((variant) => confirmedSources.get(variant) ?? [])
+      .sort(
+        (a, b) =>
+          b.evaluatedAt.getTime() - a.evaluatedAt.getTime() ||
+          Number(Boolean(a.evaluation.acceptedCandidate)) -
+            Number(Boolean(b.evaluation.acceptedCandidate)),
+      )[0];
+    if (latest?.evaluation.acceptedCandidate) confirmedSources.set(key, latest);
   }
   // Select the latest valid decision before applying TTL/version rules. In
   // particular, an expired negative must still veto an older positive fallback.

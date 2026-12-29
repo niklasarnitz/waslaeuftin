@@ -49,7 +49,8 @@ function reconcileConnections(accountId: string | null) {
   if (searchAccount() !== accountId) connectSearches(null);
   if (readWatchlist().account?.connectionId !== accountId) setAccountSync(null);
 }
-/** Announce only a verified session change, never a status check or a 401. */
+/** Announce only an account the server confirmed or an explicit sign-out. A 401
+ * or a status without an account may be an expired session with edits to keep. */
 export function accountSessionChanged(accountId: string | null) {
   reconcileConnections(accountId);
   const session = JSON.stringify({ accountId, revision: crypto.randomUUID() });
@@ -61,6 +62,34 @@ export function accountSessionChanged(accountId: string | null) {
   window.dispatchEvent(new CustomEvent(sessionEvent, { detail: session }));
   for (const event of ["account-edit", "preference-edit", "search-edit"])
     window.dispatchEvent(new Event(event));
+}
+/** Checks which account the session cookie belongs to. A sign-in can succeed
+ * although its response is lost, so paused sync resumes for that account and
+ * queues of another one are dropped; their 401 is what paused them. Returns
+ * nothing if the session changed meanwhile, as the answer may be outdated. */
+export async function checkAccountStatus<
+  T extends { accountId: string | null },
+>(paused: boolean) {
+  const session = readSession();
+  const status = await accountRequest<T>({ action: "status" });
+  if (session !== readSession()) return undefined;
+  if (paused && status.accountId) accountSessionChanged(status.accountId);
+  return status;
+}
+/** Whether signing out would drop edits the account has not received. */
+export function hasPendingChanges() {
+  const movies = readWatchlist().account;
+  const searches = searchAccount() ? searchChange()?.body : undefined;
+  const preferenceId = preferenceAccount();
+  const preferences = preferenceId ? readPreferenceChange(preferenceId) : null;
+  return (
+    [movies, searches].some((q) => !!q && q.add.length + q.remove.length > 0) ||
+    (!!preferences &&
+      ([preferences.areas, preferences.cinemas, preferences.genres].some(
+        (edits) => edits.set.length + edits.remove.length > 0,
+      ) ||
+        Object.keys(preferences.values).length > 0))
+  );
 }
 export function preferenceAccount() {
   try {

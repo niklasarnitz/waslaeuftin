@@ -200,24 +200,22 @@ export default async function MovieCities({
     : (movie.tmdbMetadata ?? fallback);
   const poster = movie.coverUrl ?? fallback?.posterUrl;
   const slugs = selected.map((city) => city.slug);
-  // Between Berlin and London midnight two local weeks span eight dates.
-  const countries = (selected.length ? selected : cities).map(
-    (city) => city.country,
+  // Keep the earliest local day when the selected markets straddle midnight.
+  const countries = new Set(
+    (selected.length ? selected : cities).map((city) => city.country),
   );
-  const country = countries.includes("UNITED_KINGDOM")
-    ? "UNITED_KINGDOM"
-    : "GERMANY";
+  const localDay = (country: string) =>
+    scheduleDateKey(start ?? now, getScheduleTimeZone(country));
+  const country =
+    [...countries].sort((a, b) => localDay(a).localeCompare(localDay(b)))[0] ??
+    "GERMANY";
   const firstDay = createScheduleDate(
     0,
     start ?? now,
     getScheduleTimeZone(country),
   );
   const date = scheduleDateKey(firstDay);
-  const length = countries.some(
-    (c) => scheduleDateKey(start ?? now, getScheduleTimeZone(c)) !== date,
-  )
-    ? 8
-    : 7;
+  const length = [...countries].some((c) => localDay(c) !== date) ? 8 : 7;
   const range = new Intl.DateTimeFormat(english ? "en-GB" : "de-DE", {
     dateStyle: "medium",
     timeZone: SCHEDULE_TIME_ZONE,

@@ -134,6 +134,43 @@ test("CineStar optional enrichment ignores events, failures, wrong IDs and inval
   expect(requests).toBe(0);
 });
 
+test("CineStar retries failed details instead of caching them and marks what is unknown", async () => {
+  for (const failure of [undefined, { ...detail, id: 999 }]) {
+    let online = false;
+    let requests = 0;
+    const client = createCineStarClient((url) => {
+      if (url.includes("/movie/")) {
+        requests++;
+        if (online) return Promise.resolve(detail);
+        return failure
+          ? Promise.resolve(failure)
+          : Promise.reject(new Error("offline"));
+      }
+      if (url.endsWith("/cinema/"))
+        return online
+          ? Promise.resolve(cinemas)
+          : Promise.reject(new Error("offline"));
+      return Promise.resolve(url.endsWith("/show/") ? fixture() : []);
+    });
+    const failed = await client(9, 1);
+    expect(failed.movies[0]?.evidenceUnavailable).toBe(true);
+    expect(failed.showings.flat()[0]).toMatchObject({
+      bookingUrl: null,
+      keepBookingUrlSuffix: "&movieSessionId=131947",
+    });
+    online = true;
+    const recovered = await client(9, 1);
+    expect(requests).toBe(2);
+    expect(recovered.movies[0]?.evidence?.productionYear).toBe(2002);
+    expect(recovered.movies[0]).not.toHaveProperty("evidenceUnavailable");
+    expect(recovered.showings.flat()[0]).not.toHaveProperty(
+      "keepBookingUrlSuffix",
+    );
+    await client(9, 1);
+    expect(requests).toBe(2);
+  }
+});
+
 test("CineStar only uses verified templates and retains programme when links are unsafe", async () => {
   for (const ticketingLink of [
     "https://webticketing3.cinestar.de/?cinemaId=1&movieSessionId=%SYSTEM_SESSION_ID%",
@@ -152,6 +189,10 @@ test("CineStar only uses verified templates and retains programme when links are
     const catalog = await client(9, 1, false);
     expect(catalog.showings.flat()).toHaveLength(1);
     expect(catalog.showings.flat()[0]?.bookingUrl).toBeNull();
+    // The directory answered: an unsafe template must also clear a stored link.
+    expect(catalog.showings.flat()[0]).not.toHaveProperty(
+      "keepBookingUrlSuffix",
+    );
   }
 });
 

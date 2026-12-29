@@ -2023,6 +2023,213 @@ describe("resolveAndPersistCatalog", () => {
     ]);
   });
 
+  const cineStarDetail = (casts: string[], duration = 100) => ({
+    id: 915,
+    duration,
+    productionYear: "2020",
+    unmappedStars: { directors: ["D"], casts },
+  });
+  const cineStarLink =
+    "https://webticketing3.cinestar.de/?cinemaId=37094&movieSessionId=";
+  // `null` stands for a failed request.
+  const refreshCineStar = async (
+    detail: object | null,
+    { directory = true, systemId = "131947" } = {},
+  ) => {
+    const { createCineStarClient } =
+      await import("@waslaeuftin/cinema-providers/internal/providers/cinestar/getCineStarMovies");
+    const { resolveAndPersistCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+    const catalog = standardCatalog();
+    const programme = await createCineStarClient((url) => {
+      if (url.includes("/movie/"))
+        return detail
+          ? Promise.resolve(detail)
+          : Promise.reject(new Error("HTTP 503"));
+      if (url.endsWith("/cinema/"))
+        return directory
+          ? Promise.resolve([
+              {
+                id: 101,
+                cinemaNumber: 37094,
+                ticketingLink: `${cineStarLink}%SYSTEM_SESSION_ID%`,
+              },
+            ])
+          : Promise.reject(new Error("HTTP 503"));
+      return Promise.resolve(
+        url.endsWith("/show/")
+          ? [
+              {
+                _type: "movie",
+                movie: 915,
+                title: "Film",
+                poster: "",
+                showtimes: [
+                  {
+                    id: 42,
+                    cinema: 101,
+                    system: "vista",
+                    systemId,
+                    datetime: "2099-12-01 19:00 CET",
+                    attributes: [],
+                  },
+                ],
+              },
+            ]
+          : [],
+      );
+    })(10, 101);
+    const update: ProviderCatalog = {
+      ...catalog,
+      ...programme,
+      showings: programme.showings.flat(),
+    };
+    const writes = freshnessWrites();
+    const { heldShowings } = await resolveAndPersistCatalog([update]);
+    return {
+      held: heldShowings,
+      fresh: freshnessWrites() - writes === 1,
+      failed: update.failedCinemaIds ?? [],
+    };
+  };
+  const refreshed = { held: 0, fresh: true, failed: [] };
+  const matchOnly2020 = () => {
+    storedTmdbMetadataIds.add(670);
+    acceptedCandidatesByYear.set(2020, {
+      tmdbMovieId: 670,
+      title: "Film",
+      posterPath: null,
+      confidence: 0.99,
+    });
+  };
+
+  test.each(["unmatched", "matched"])(
+    "failed CineStar details keep the stored %s film and its evidence",
+    async (state) => {
+      if (state === "matched") matchOnly2020();
+      await refreshCineStar(cineStarDetail(["A"]));
+      const { movieId, sourceEvidence } = storedShowings[0]!;
+      // Also when the stored decision has expired and is evaluated again.
+      for (const ageDays of [0, 8]) {
+        storedShowings[0]!.matchEvaluatedAt = new Date(
+          Date.now() - ageDays * 24 * 60 * 60 * 1000,
+        );
+        expect(await refreshCineStar(null)).toEqual(refreshed);
+        expect(storedShowings).toHaveLength(1);
+        expect(storedShowings[0]).toMatchObject({ movieId, sourceEvidence });
+        expect(existingMovies).toHaveLength(1);
+      }
+      expect(await refreshCineStar(cineStarDetail(["A"]))).toEqual(refreshed);
+      expect(existingMovies).toHaveLength(1);
+    },
+  );
+
+  test("a film first seen without CineStar details keeps its identity once they load", async () => {
+    expect(await refreshCineStar(null)).toEqual(refreshed);
+    const { canonicalKey } = existingMovies[0]!;
+    expect(await refreshCineStar(cineStarDetail(["A"]))).toEqual(refreshed);
+    expect(existingMovies.map((movie) => movie.canonicalKey)).toEqual([
+      canonicalKey,
+    ]);
+  });
+
+  test("a growing or shrinking cast keeps an unmatched film across repeated refreshes", async () => {
+    await refreshCineStar(cineStarDetail(["A"]));
+    const { canonicalKey } = existingMovies[0]!;
+    for (const cast of [["A", "B"], ["A", "B"], ["C", "B", "A"], ["B"], []]) {
+      expect(await refreshCineStar(cineStarDetail(cast))).toEqual(refreshed);
+      expect(storedShowings).toHaveLength(1);
+      expect(existingMovies.map((movie) => movie.canonicalKey)).toEqual([
+        canonicalKey,
+      ]);
+    }
+  });
+
+  test.each(["abstention", "outage"])(
+    "a longer cast keeps a confirmed film despite a TMDB %s",
+    async (scenario) => {
+      matchOnly2020();
+      await refreshCineStar(cineStarDetail(["A"]));
+      const { movieId, matchEvaluatedAt } = storedShowings[0]!;
+      acceptedCandidatesByYear.clear();
+      if (scenario === "outage") evaluationError = new Error("TMDB HTTP 503");
+      expect(await refreshCineStar(cineStarDetail(["A", "B"]))).toEqual(
+        refreshed,
+      );
+      expect(storedShowings).toHaveLength(1);
+      expect(storedShowings[0]).toMatchObject({
+        movieId,
+        matchEvaluatedAt,
+        sourceEvidence: { cast: ["A", "B"] },
+      });
+    },
+  );
+
+  test("a newer abstention for another cast vetoes an older match", async () => {
+    matchOnly2020();
+    await refreshCineStar(cineStarDetail(["A"]));
+    const positive = storedShowings[0]!;
+    positive.matchEvaluatedAt = new Date(Date.now() - 2000);
+    cachedShowings = [
+      {
+        ...positive,
+        sourceEvidence: { ...(positive.sourceEvidence as object), cast: ["B"] },
+        matchEvaluatedAt: new Date(Date.now() - 1000),
+        matchEvaluation: {
+          ...(positive.matchEvaluation as object),
+          acceptedCandidate: null,
+        },
+      },
+    ];
+    evaluationError = new Error("TMDB HTTP 503");
+    const before = structuredClone(storedShowings);
+    expect(await refreshCineStar(cineStarDetail(["A", "B"]))).toEqual({
+      held: 0,
+      fresh: false,
+      failed: [10],
+    });
+    expect(storedShowings).toEqual(before);
+  });
+
+  test.each([
+    ["different cast", cineStarDetail(["B", "C"])],
+    ["different runtime with a longer cast", cineStarDetail(["A", "B"], 140)],
+  ])("still holds a real identity conflict: %s", async (_name, detail) => {
+    await refreshCineStar(cineStarDetail(["A"]));
+    const before = structuredClone(storedShowings);
+    for (let i = 0; i < 2; i++) {
+      expect(await refreshCineStar(detail)).toEqual({
+        held: 1,
+        fresh: false,
+        failed: [],
+      });
+      expect(storedShowings).toEqual(before);
+    }
+  });
+
+  test("a failed CineStar directory keeps only the ticket link of the same session", async () => {
+    const detail = cineStarDetail(["A"]);
+    await refreshCineStar(detail);
+    const url = `${cineStarLink}131947`;
+    expect(storedShowings[0]!.bookingUrl).toBe(url);
+    expect(await refreshCineStar(detail, { directory: false })).toEqual(
+      refreshed,
+    );
+    expect(storedShowings[0]!.bookingUrl).toBe(url);
+    // A withdrawn session can reappear while the directory is offline.
+    storedShowings[0]!.isListed = false;
+    await refreshCineStar(detail, { directory: false });
+    expect(storedShowings[0]).toMatchObject({
+      isListed: true,
+      bookingUrl: url,
+    });
+    // The old link would sell tickets for another performance.
+    await refreshCineStar(detail, { directory: false, systemId: "31947" });
+    expect(storedShowings[0]!.bookingUrl).toBeNull();
+    await refreshCineStar(detail, { systemId: "31947" });
+    expect(storedShowings[0]!.bookingUrl).toBe(`${cineStarLink}31947`);
+  });
+
   test("explicit retry promotes only a verified source fallback inside complete coverage", async () => {
     const { resolveAndPersistCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");

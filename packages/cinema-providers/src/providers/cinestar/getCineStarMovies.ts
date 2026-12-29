@@ -54,7 +54,7 @@ export const createCineStarClient = (
 ) => {
   const cache = new Map<
     number,
-    { expires: number; value: Record<string, unknown> | undefined }
+    { expires: number; value: Record<string, unknown> }
   >();
   return async (
     cinemaId: number,
@@ -118,19 +118,23 @@ export const createCineStarClient = (
               const result = await request(
                 `https://www.cinestar.de/api/movie/${id}/`,
               ).catch(() => undefined);
-              const value =
-                result &&
-                typeof result === "object" &&
-                "id" in result &&
-                result.id === id
-                  ? (result as Record<string, unknown>)
-                  : undefined;
-              entry = { expires: Date.now() + 60 * 60 * 1000, value };
+              // Never cache a failure: the next programme must retry it.
+              if (
+                !result ||
+                typeof result !== "object" ||
+                !("id" in result) ||
+                result.id !== id
+              )
+                continue;
+              entry = {
+                expires: Date.now() + 60 * 60 * 1000,
+                value: result,
+              };
               cache.delete(id);
               cache.set(id, entry);
               if (cache.size > 256) cache.delete(cache.keys().next().value!);
             }
-            if (entry.value) details.set(id, entry.value);
+            details.set(id, entry.value);
           }
         }),
       );
@@ -187,6 +191,9 @@ export const createCineStarClient = (
         provider: "CineStar",
         providerFilmId: movie.movie > 0 ? String(movie.movie) : undefined,
         ...(Object.keys(evidence).length ? { evidence } : {}),
+        ...(movie._type === "movie" && movie.movie > 0 && !detail
+          ? { evidenceUnavailable: true }
+          : {}),
         ...(Object.keys(fallback).length
           ? { sourceMetadata: { fallback } }
           : {}),
@@ -195,6 +202,13 @@ export const createCineStarClient = (
 
     const showings = data.map((movie, index) =>
       movie.showtimes.map((showtime) => ({
+        // Without this cinema's directory entry its ticket link is unknown.
+        ...(!cinema &&
+        showtime.cinema === cinestarCinemaId &&
+        showtime.system === "vista" &&
+        /^\d+$/.test(showtime.systemId)
+          ? { keepBookingUrlSuffix: `&movieSessionId=${showtime.systemId}` }
+          : {}),
         cinemaId,
         movieName: movie.title,
         provider: movies[index]!.provider,

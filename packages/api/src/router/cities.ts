@@ -180,8 +180,8 @@ export const citiesRouter = createTRPCRouter({
 
       // Rank before limiting, or a short name such as "Hof" could be cut off by
       // alphabetically earlier cities that merely contain it.
+      const needle = query.toLowerCase();
       const byNameMatch = <T extends { name: string }>(rows: T[]) => {
-        const needle = query.toLowerCase();
         const rank = (row: T) => {
           const name = row.name.toLowerCase();
           return name === needle ? 0 : name.startsWith(needle) ? 1 : 2;
@@ -274,7 +274,7 @@ export const citiesRouter = createTRPCRouter({
         ),
         movies: movies.map(({ showings, ...movie }) => {
           const listing = showings[0];
-          return listing
+          return listing && !movie.name.toLowerCase().includes(needle)
             ? {
                 ...movie,
                 name: programmeTitle(

@@ -2,12 +2,21 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { syncAlerts, syncPushLanguage } from "@waslaeuftin/helpers/browserPush";
 import { PUSH_RETENTION_MS } from "@waslaeuftin/helpers/savedSearch";
+import {
+  applySearches,
+  currentSearches,
+  searchStorageKey,
+} from "@waslaeuftin/hooks/useSavedSearches";
 
 const originals = new Map(
-  ["navigator", "document", "Notification", "fetch"].map((key) => [
-    key,
-    Object.getOwnPropertyDescriptor(globalThis, key),
-  ]),
+  [
+    "navigator",
+    "document",
+    "Notification",
+    "fetch",
+    "window",
+    "localStorage",
+  ].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]),
 );
 const requestPermission = mock(() => Promise.resolve("granted"));
 const unsubscribe = mock(() => Promise.resolve(true));
@@ -41,11 +50,17 @@ beforeEach(() => {
   ])
     fn.mockClear();
   documentMock.cookie = "language=en";
+  const storage = new Map<string, string>();
   for (const [key, value] of Object.entries({
     navigator: {
       serviceWorker: { register, getRegistration: async () => worker },
     },
     document: documentMock,
+    window: globalThis,
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    },
     Notification: { permission: "default", requestPermission },
     fetch: fetchPush,
   }))
@@ -97,6 +112,20 @@ test("without a service worker there is no local expiry renewal", async () => {
     searches,
   );
   expect(fetchPush).not.toHaveBeenCalled();
+});
+
+test("remote deletion clears a server alert even after a lost enable response", async () => {
+  const raw = JSON.stringify({
+    accountId: crypto.randomUUID(),
+    searches: [{ ...search, frequency: "off", cinemas: [], seen: [] }],
+    ids: { [search.id]: crypto.randomUUID() },
+    remove: [],
+  });
+  localStorage.setItem(searchStorageKey, raw);
+  await applySearches(raw, []);
+  expect(fetchPush.mock.calls[0]?.[1].method).toBe("DELETE");
+  expect(body().searchIds).toEqual([search.id]);
+  expect(currentSearches()).toEqual([]);
 });
 
 test("failed removal leaves the local alerts and browser subscription untouched", async () => {
