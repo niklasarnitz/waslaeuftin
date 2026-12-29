@@ -33,6 +33,20 @@ const programme: RouterOutputs["cinemas"]["getDiscovery"] = [
   },
 ];
 let state = "success";
+const london = {
+  id: 1,
+  name: "Home",
+  cityName: "London",
+  latitude: 51.5,
+  longitude: -0.1,
+  radiusKm: 12,
+};
+let activeArea: typeof london | null = london;
+const savedAreas = await import("@waslaeuftin/hooks/useSavedAreas");
+await mock.module("@waslaeuftin/hooks/useSavedAreas", () => ({
+  ...savedAreas,
+  useSavedAreas: () => ({ areas: activeArea ? [activeArea] : [], activeArea }),
+}));
 await mock.module("@waslaeuftin/trpc/react", () => ({
   api: {
     cinemas: {
@@ -53,17 +67,25 @@ const { Discovery } = await import("./Discovery");
 const render = (english: boolean) =>
   renderToStaticMarkup(
     <EnglishContext value={english}>
-      <Discovery
-        example={{ name: "London", latitude: 51.5, longitude: -0.1 }}
-      />
+      <Discovery />
     </EnglishContext>,
   );
+
+test("without a location, discovery offers an area choice instead of example screenings", () => {
+  activeArea = null;
+  const html = render(true);
+  activeArea = london;
+  expect(html).toContain("My location");
+  expect(html).toContain("Save area");
+  expect(html).not.toContain("Original cinema name");
+});
 
 test.each([true, false])(
   "discovery translates categories and cards without shifting UK dates or identifiers (English: %s)",
   (english) => {
     state = "success";
     const html = render(english);
+    expect(html).toContain("12 km");
     for (const label of english
       ? [
           "7 days around London",

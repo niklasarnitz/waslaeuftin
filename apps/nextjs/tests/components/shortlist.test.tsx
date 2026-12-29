@@ -88,7 +88,6 @@ const click = (showingId: number, dateTime = future) => {
     showingId,
     dateTime,
     description: "Dune",
-    compact: false,
   }) as ReactElement<{ children: [ReactElement<{ onClick: () => void }>] }>;
   props.children[0].props.onClick();
 };
@@ -172,10 +171,13 @@ test("mounted lists hear about changes here and in other tabs", () => {
   expect(listener).toHaveBeenCalledTimes(2);
 });
 
-test("both pill layouts offer a named toggle, but not for past starts", () => {
+test("both layouts keep the toggle inside screening details and omit it for past starts", () => {
   for (const compact of [false, true]) {
     const html = pill(1, future, compact);
-    expect(html).toMatch(
+    const details = compact
+      ? /popover="auto".*?<\/div>/.exec(html)
+      : /<\/summary>.*?<\/details>/.exec(html);
+    expect(details?.[0]).toMatch(
       /aria-label="Kinoabend: Dune, Kino Mitte, [^"]*27\. Dezember 2099, 20:00 Uhr auswählen" aria-pressed="false"/,
     );
     expect(pill(1, past, compact)).not.toContain("aria-pressed");
@@ -206,7 +208,6 @@ test("a screening that starts while the page is open is not added", () => {
       showingId: 1,
       dateTime: future,
       description: "Dune",
-      compact: false,
     }) as ReactElement<{ children: [ReactElement<{ onClick: () => void }>] }>;
     Date.now = () => start;
     props.children[0].props.onClick();
