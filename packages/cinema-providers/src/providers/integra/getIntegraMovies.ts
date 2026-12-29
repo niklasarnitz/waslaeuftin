@@ -10,26 +10,37 @@ const venues = {
   Integra: new Set([
     "aarupbio",
     "aggerbio",
+    "basbio",
+    "biffen-odder",
     "biohuset",
+    "cinema4",
+    "driveinbio",
     "formatbio",
     "gillelejebio",
     "haarbybio",
+    "hadstenbio",
     "hadsundbio",
     "heliosbio",
+    "hjallerup-kino",
+    "holstebro",
     "hundestedkino",
     "ikastbio",
+    "kerteminde-kino",
     "kino-kalundborg",
     "kulturbiografen",
     "morkovkino",
+    "palads-teatret",
     "pandrupkino",
     "paradisbio",
     "parkbio",
     "roeddingbio",
     "ronnebio",
+    "storebjorn",
     "toftlundbiograf",
     "valbykino",
     "vamdrupkino",
     "vardebio",
+    "victoriateatret",
   ]),
 };
 const ZONE = "Europe/Copenhagen";
@@ -51,10 +62,15 @@ export const getIntegraMovies = async (
     !venues[provider].has(slug)
   )
     throw new Error("Integra: invalid cinema configuration");
-  const origin =
+  const host =
     provider === "MovieHouse"
-      ? `https://${slug}.moviehouse.dk`
-      : `https://www.${slug}.dk`;
+      ? `${slug}.moviehouse.dk`
+      : slug === "holstebro"
+        ? "holstebro.bigbio.dk"
+        : slug === "cinema4"
+          ? "www.cinema4.kcskive.dk"
+          : `www.${slug}.dk`;
+  const origin = `https://${host}`;
   const read = async (sourceUrl: string) => {
     const response = await request(sourceUrl, {
       headers: { Accept: "text/html" },
@@ -63,7 +79,14 @@ export const getIntegraMovies = async (
     });
     if (response.status !== 200)
       throw new Error(`Integra: programme HTTP ${response.status}`);
-    const $ = load(await response.text());
+    return load(await response.text());
+  };
+  if (slug === "basbio" || slug === "victoriateatret") {
+    const url = `${origin}/NextDaysProgramme.aspx?offset=0`;
+    return parseLegacyProgramme(await read(url), cinemaId, slug, url);
+  }
+  const readDay = async (sourceUrl: string) => {
+    const $ = await read(sourceUrl);
     if (
       $("#movieListByShowTime").length !== 1 ||
       $("#currentDateControl").length !== 1 ||
@@ -72,7 +95,7 @@ export const getIntegraMovies = async (
       throw new Error("Integra: unrecognised or filtered programme");
     return $;
   };
-  const home = await read(`${origin}/`);
+  const home = await readDay(`${origin}/`);
   const today = moment.tz(ZONE).format("YYYY-MM-DD");
   if (home("#currentDateControl").attr("value") !== today)
     throw new Error("Integra: stale homepage date");
@@ -103,12 +126,14 @@ export const getIntegraMovies = async (
     const sourceUrl = useHome
       ? `${origin}/`
       : `${origin}/next_day_programme_date/${date}`;
-    const $ = useHome ? home : await read(sourceUrl);
+    const $ = useHome ? home : await readDay(sourceUrl);
     if ($("#currentDateControl").attr("value") !== date)
       throw new Error("Integra: programme date mismatch");
     // The same films may be repeated in alternate visual layouts. Read one
     // known layout and reject changed/missing markup instead of guessing.
-    const cards = $("#movieListByShowTime .timeonside .film-wrap-item");
+    const sideBySide = slug === "holstebro";
+    const layout = sideBySide ? ".sidebyside" : ".timeonside";
+    const cards = $(`#movieListByShowTime ${layout} .film-wrap-item`);
     const count = $("#movieListByShowTime input[name='TotalMoviesCount']").attr(
       "value",
     );
@@ -125,11 +150,23 @@ export const getIntegraMovies = async (
     for (const node of cards.toArray()) {
       const card = $(node);
       const name = card.find("h5").text().replace(/\s+/g, " ").trim();
+      // These calendars also sell lectures, audio-only sessions and club
+      // memberships without a film title. Some closures even have ticket IDs.
+      if (slug === "cinema4" && /^Foredrag:/i.test(name)) continue;
+      if (slug === "hadstenbio" && /^Musik i mørket - /i.test(name)) continue;
+      if (
+        slug === "biffen-odder" &&
+        /^(?:Lukket |MGP \d{4} i Biffen|(?:B-Tween|Mini|Big|My) Bif$)| - Odder Teater$/i.test(
+          name,
+        )
+      )
+        continue;
       const href = card.find("a.filmLink").attr("href");
       const filmUrl = new URL(href || "", origin);
-      const filmId = /^\/movie_details\/(\d+)_date=all_dage$/.exec(
-        filmUrl.pathname,
-      )?.[1];
+      const filmPath = sideBySide
+        ? /^\/movie_details\/(\d+)$/
+        : /^\/movie_details\/(\d+)_date=all_dage$/;
+      const filmId = filmPath.exec(filmUrl.pathname)?.[1];
       if (
         !name ||
         !href ||
@@ -156,7 +193,9 @@ export const getIntegraMovies = async (
             filmUrl: filmUrl.href,
             fallback: movieFallback(
               {
-                posterUrl: card.find("img").attr("data-src"),
+                posterUrl: card
+                  .find("img")
+                  .attr(sideBySide ? "src" : "data-src"),
                 trailerUrl: card.find("[data-youtube]").attr("data-youtube"),
               },
               origin,
@@ -164,10 +203,15 @@ export const getIntegraMovies = async (
           },
         });
       const buttons = card.find(".btn-filmtime");
-      if (!card.find(".filmtimes").length)
+      if (sideBySide ? !buttons.length : !card.find(".filmtimes").length)
         throw new Error("Integra: missing film showtimes layout");
       for (const button of buttons.toArray()) {
         const control = $(button);
+        if (
+          slug === "biffen-odder" &&
+          /^(?:Foredrag|Live musik|Koncert)$/i.test(control.attr("title") ?? "")
+        )
+          continue;
         const booking = control.closest("a").attr("href");
         // The daily grid also advertises later films/events with a "Fra ..."
         // or event label linking to film details, not to a native session.
@@ -224,7 +268,9 @@ export const getIntegraMovies = async (
           dateTime,
           bookingUrl: bookingUrl.href,
           showingAdditionalData: [
-            control.attr("data-hall-name"),
+            sideBySide
+              ? control.children("span").first().text().trim()
+              : control.attr("data-hall-name"),
             control.attr("title"),
           ].filter((value): value is string => !!value),
           sourceMetadata: {
@@ -257,3 +303,101 @@ export const getIntegraMovies = async (
     // In particular, do not withdraw disabled/unidentified or unseen sessions.
   };
 };
+
+// The ASP.NET sites serve every day in one page. Only the date picker has
+// the year; join on the displayed day instead of guessing at New Year.
+function parseLegacyProgramme(
+  $: ReturnType<typeof load>,
+  cinemaId: number,
+  slug: string,
+  sourceUrl: string,
+): ProviderCatalog {
+  const dates = new Map<string, string>();
+  for (const link of $("#dateList a[onclick*='date=']").toArray()) {
+    const key = $(link).text().trim().toLowerCase();
+    const date = /[&?]date=(\d{4})(\d{2})(\d{2})'/.exec(
+      $(link).attr("onclick")!,
+    );
+    if (!date || dates.has(key))
+      throw new Error("Integra: invalid date selector");
+    dates.set(key, `${date[1]}-${date[2]}-${date[3]}`);
+  }
+  const provider = "Integra";
+  const fetchedAt = new Date().toISOString();
+  const movies = new Map<string, ProviderCatalog["movies"][number]>();
+  const showings = new Map<string, ProviderCatalog["showings"][number]>();
+  for (const section of $("section.programmeList").toArray()) {
+    const day = $(section)
+      .children("header")
+      .find("h1")
+      .text()
+      .trim()
+      .toLowerCase();
+    const date = dates.get(day);
+    if (!date) throw new Error("Integra: unrecognised programme date");
+    for (const node of $(section).children("article.four").toArray()) {
+      const card = $(node);
+      const name = card.find("h2").text().trim();
+      const href = card
+        .find("a[href^='MovieDetails.aspx?movieId=']")
+        .attr("href");
+      const filmId = /^MovieDetails\.aspx\?movieId=(\d+)$/.exec(
+        href ?? "",
+      )?.[1];
+      if (!name || !href || !filmId)
+        throw new Error("Integra: invalid film identity");
+      // BAS also sells tickets for community events (category K) and
+      // fireworks. Victoria lists lectures and stand-up in the same grid.
+      if (
+        /^(?:Krudt for kulturen|LOF i Victoria|Comedy i Victoria)\b/i.test(name)
+      )
+        continue;
+      const filmUrl = new URL(href, sourceUrl).href;
+      const sourceMetadata = { sourceUrl, filmUrl, fetchedAt };
+      for (const button of card
+        .find("input[onclick*='OrderMovieTicket']")
+        .toArray()) {
+        const control = $(button);
+        if (
+          slug === "basbio" &&
+          control.siblings(".kategoriMark").text().trim() === "K"
+        )
+          continue;
+        const id =
+          /^location\.href='OrderMovieTicket\.aspx\?showId=(\d+)'$/.exec(
+            control.attr("onclick")!,
+          )?.[1];
+        const time = control.attr("value");
+        if (!id || !time || showings.has(id))
+          throw new Error("Integra: invalid or duplicate ticket");
+        const dateTime = parseCopenhagenTime(`${date}T${time}:00`);
+        if (dateTime.getTime() < Date.now()) continue;
+        const previous = movies.get(filmId);
+        if (previous && previous.name !== name)
+          throw new Error("Integra: conflicting film identity");
+        const film = {
+          cinemaId,
+          provider,
+          providerFilmId: filmId,
+          sourceMetadata,
+        };
+        movies.set(filmId, { ...film, name });
+        showings.set(id, {
+          ...film,
+          movieName: name,
+          dateTime,
+          providerSessionId: `${slug}:${id}`,
+          bookingUrl: new URL(`OrderMovieTicket.aspx?showId=${id}`, sourceUrl)
+            .href,
+        });
+      }
+    }
+  }
+  if (!showings.size) throw new Error("Integra: empty programme");
+  return {
+    provider,
+    fetchedCinemaIds: [cinemaId],
+    movies: [...movies.values()],
+    showings: [...showings.values()],
+  };
+}

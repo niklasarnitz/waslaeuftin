@@ -157,6 +157,11 @@ export const nativeProviderWhere = {
   MovieHouse: { denmarkProvider: "MovieHouse" },
   Integra: { denmarkProvider: "Integra" },
   EBillet: { denmarkProvider: "EBillet" },
+  ProTickets: { denmarkProvider: "ProTickets" },
+  AtlasDK: { denmarkProvider: "AtlasDK" },
+  Glamsbjerg: { denmarkProvider: "Glamsbjerg" },
+  HerlevTeaterbio: { denmarkProvider: "HerlevTeaterbio" },
+  DanishLocal: { denmarkProvider: "DanishLocal" },
 } satisfies Record<NativeProviderName, Prisma.CinemaWhereInput>;
 
 export const nativeCinemaSourceKey = (cinema: Cinema) =>
