@@ -10,7 +10,11 @@ import { CinemaShowingsCard } from "@waslaeuftin/components/movie-listing/Cinema
 import { NearbyScreenings } from "@waslaeuftin/components/movie-listing/NearbyScreenings";
 import { MovieCover } from "@waslaeuftin/components/MovieCover";
 import { WatchlistButton } from "@waslaeuftin/components/WatchlistButton";
-import { displayMetadata, formatShowingTime } from "@waslaeuftin/core";
+import {
+  certificationLabel,
+  displayMetadata,
+  formatShowingTime,
+} from "@waslaeuftin/core";
 import { cinemaPreferenceScore } from "@waslaeuftin/helpers/programmePreferences";
 import { movieLabel, movieWeekPath } from "@waslaeuftin/helpers/seo";
 import { useEnglish } from "@waslaeuftin/lib/language";
@@ -36,9 +40,6 @@ export const MovieCard = ({
   const detailsId = useId();
   const [expanded, setExpanded] = useState(false);
   const cinemaEntries = movie.cinemaEntries ?? movie.cinemas;
-  const timeZone = cinemaEntries[0]?.showings[0]?.timeZone;
-  const localRating =
-    timeZone === "Europe/London" || timeZone === "Europe/Dublin";
   // A collapsed card shows only the first cinema: the best match for the
   // preferences, then the nearest, or without a location the one that plays
   // the film next.
@@ -130,13 +131,7 @@ export const MovieCard = ({
             )}
           </div>
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-            {meta?.certification && (
-              <span>
-                {movie.tmdbMetadata && !localRating
-                  ? `FSK ${meta.certification}`
-                  : meta.certification}
-              </span>
-            )}
+            {meta?.certification && <span>{certificationLabel(movie)}</span>}
             {meta?.runtime ? (
               <span>
                 {meta.runtime} {english ? "min" : "Min."}
