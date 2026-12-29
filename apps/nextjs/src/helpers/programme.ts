@@ -156,6 +156,8 @@ export function programmeProviders(
     | "comtradaCineOrderMetadataId"
     | "kinoHeldCinemasMetadataId"
     | "isKinoTicketsExpress"
+    | "dolphinHost"
+    | "cinetixxCinemaId"
     | "premiumKinoSubdomain"
     | "cineplexxAtCinemaId"
     | "italyProvider"
@@ -214,6 +216,8 @@ export function programmeProviders(
     cinema.comtradaCineOrderMetadataId !== null ? "CineOrder" : null,
     cinema.kinoHeldCinemasMetadataId !== null ? "Kinoheld" : null,
     cinema.isKinoTicketsExpress ? "KinoTickets Express" : null,
+    cinema.dolphinHost ? "Dolphin / Cinster" : null,
+    cinema.cinetixxCinemaId ? "Cinetixx" : null,
     cinema.premiumKinoSubdomain !== null ? "Premiumkino" : null,
     cinema.cineplexxAtCinemaId !== null ? "Cineplexx" : null,
   ].filter((name): name is string => name !== null);

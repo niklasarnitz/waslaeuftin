@@ -13,6 +13,7 @@ import {
   getCinetixxMovies,
   getCineworldIeMovies,
   getDieselKinoMovies,
+  getDolphinMovies,
   getImcMovies,
   getLiveTicketMovies,
   getMegaplexMovies,
@@ -82,6 +83,7 @@ export const nativeProviderNames = [
   "Yorck",
   "Cinetixx",
   "Cineprog",
+  "Dolphin",
   "UCI",
   "DieselKino",
   "StarMovie",
@@ -97,6 +99,7 @@ export const noNativeCinemaProvider = {
   yorckCinemaId: null,
   cinetixxCinemaId: null,
   cineprogBaseUrl: null,
+  dolphinHost: null,
   uciCinemaId: null,
   dieselKinoSlug: null,
   starMovieSlug: null,
@@ -124,6 +127,7 @@ export const nativeProviderWhere = {
   Yorck: { yorckCinemaId: { not: null } },
   Cinetixx: { cinetixxCinemaId: { not: null } },
   Cineprog: { cineprogBaseUrl: { not: null } },
+  Dolphin: { dolphinHost: { not: null } },
   UCI: { uciCinemaId: { not: null } },
   DieselKino: { dieselKinoSlug: { not: null } },
   StarMovie: { starMovieSlug: { not: null } },
@@ -171,6 +175,7 @@ export const nativeCinemaSourceKey = (cinema: Cinema) =>
     cinema.yorckCinemaSlug,
     cinema.cinetixxCinemaId,
     cinema.cineprogBaseUrl,
+    cinema.dolphinHost,
     cinema.uciCinemaId,
     cinema.uciCinemaSlug,
     cinema.dieselKinoSlug,
@@ -244,7 +249,7 @@ export const fetchNativeCinema = async (
   catalog.cinemaSourceKeys = { [cinema.id]: nativeCinemaSourceKey(cinema) };
   // Legacy native feeds return the full programme. New adapters own coverage;
   // absent windows permit upserts but never withdrawals.
-  if (!english && !italian && !danish)
+  if (!english && !italian && !danish && provider !== "Dolphin")
     catalog.completeCinemaPrograms = [{ cinemaId: cinema.id, from }];
   // Vue batches both countries into one catalog. Keep the market per listing.
   if (irish || italian || danish) {
@@ -367,6 +372,10 @@ const fetchConfiguredCinema = (
       if (!cinema.cineprogBaseUrl)
         throw new Error(`Missing Cineprog mapping for cinema ${cinema.id}`);
       return getCineprogMovies(cinema.id, cinema.cineprogBaseUrl);
+    case "Dolphin":
+      if (!cinema.dolphinHost || cinema.country !== "GERMANY")
+        throw new Error(`Invalid Dolphin mapping for cinema ${cinema.id}`);
+      return getDolphinMovies(cinema.id, cinema.dolphinHost);
     case "UCI":
       if (!cinema.uciCinemaId || !cinema.uciCinemaSlug)
         throw new Error(`Incomplete UCI mapping for cinema ${cinema.id}`);

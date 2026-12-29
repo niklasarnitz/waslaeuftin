@@ -11,6 +11,7 @@ export { getOmniplexMovies } from "@waslaeuftin/cinema-providers/internal/provid
 export { getYorckMovies } from "@waslaeuftin/cinema-providers/internal/providers/yorck/getYorckMovies";
 export { getCinetixxMovies } from "@waslaeuftin/cinema-providers/internal/providers/cinetixx/getCinetixxMovies";
 export { getCineprogMovies } from "@waslaeuftin/cinema-providers/internal/providers/cineprog/getCineprogMovies";
+export { getDolphinMovies } from "@waslaeuftin/cinema-providers/internal/providers/dolphin/getDolphinMovies";
 export { getUciMovies } from "@waslaeuftin/cinema-providers/internal/providers/uci/getUciMovies";
 export { getDieselKinoMovies } from "@waslaeuftin/cinema-providers/internal/providers/dieselkino/getDieselKinoMovies";
 export { getStarMovieMovies } from "@waslaeuftin/cinema-providers/internal/providers/starmovie/getStarMovieMovies";

@@ -4,7 +4,7 @@ import moment from "moment-timezone";
 // occurrence. A provider without an offset cannot disambiguate either case.
 export function parseWallTime(
   value: string,
-  zone: "Europe/London" | "Europe/Dublin" | "Europe/Rome",
+  zone: "Europe/London" | "Europe/Dublin" | "Europe/Rome" | "Europe/Berlin",
 ): Date {
   const format = "YYYY-MM-DDTHH:mm:ss";
   const start = moment.tz(value, format, true, zone);

@@ -355,6 +355,26 @@ test("slug-only collisions do not select an arbitrary cinema; ID wins over stale
   expect(queries).toHaveLength(5);
 });
 
+test("an old cinema link returns the retained venue and its programme", async () => {
+  const db = {
+    cinema: {
+      findFirst: ({ where }: Query) =>
+        Promise.resolve(
+          where.id === 17
+            ? { ...fixtures[2], id: 17, canonicalCinemaId: 2 }
+            : fixtures.find((row) => row.id === where.id),
+        ),
+    },
+  } as unknown as typeof prismaDb;
+  const caller = cinemaRouter.createCaller({ db, headers: new Headers() });
+  const cinema = await caller.getCinemaBySlug({
+    cinemaId: 17,
+    cinemaSlug: "old",
+  });
+  expect(cinema?.id).toBe(2);
+  expect(cinema?.movies.map((movie) => movie.movieId)).toEqual([10]);
+});
+
 test("day movie details retain metadata after the last slot without expired tickets or invented distance", async () => {
   const db = {
     cinema: {

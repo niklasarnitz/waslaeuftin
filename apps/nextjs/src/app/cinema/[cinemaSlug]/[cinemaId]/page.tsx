@@ -101,7 +101,7 @@ export default async function CinemaPage({
   }
   // Next passes dynamic segments percent-encoded; comparing them undecoded would
   // redirect every slug with an umlaut to itself.
-  if (decodeURIComponent(cinemaSlug) !== cinema.slug)
+  if (id !== cinema.id || decodeURIComponent(cinemaSlug) !== cinema.slug)
     permanentRedirect(
       listingPath("cinema", cinema.slug, decodedParams.date, cinema.id),
     );
