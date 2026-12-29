@@ -80,7 +80,12 @@ if ("showings" in queue) {
     });
     const cinemas = await db.cinema.findMany({
       where: { id: { in: [...new Set(showings.map((row) => row.cinemaId))] } },
-      select: { id: true, slug: true, isKinoTicketsExpress: true },
+      select: {
+        id: true,
+        slug: true,
+        isKinoTicketsExpress: true,
+        kinoTicketsExpressSlug: true,
+      },
     });
     const catalogs: ProviderCatalog[] = [];
     const fetches = [];
@@ -92,7 +97,7 @@ if ("showings" in queue) {
       try {
         const catalog = await getKinoTicketsExpressMovies(
           cinema.id,
-          cinema.slug,
+          cinema.kinoTicketsExpressSlug ?? cinema.slug,
         );
         catalogs.push(catalog);
         fetches.push({

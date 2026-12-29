@@ -35,6 +35,10 @@ try {
     where: { id: Number(id) },
     include: { city: true },
   });
+  if (cinema.canonicalCinemaId)
+    throw new Error(
+      `Configure the retained cinema ${cinema.canonicalCinemaId} instead`,
+    );
   const austrian = ["DieselKino", "StarMovie", "Megaplex"].includes(provider);
   if (
     cinema.country !==
@@ -71,6 +75,7 @@ try {
     yorckCinemaSlug: provider === "Yorck" ? (slug ?? null) : null,
     cinetixxCinemaId: provider === "Cinetixx" ? nativeId : null,
     cineprogBaseUrl: provider === "Cineprog" ? nativeId : null,
+    dolphinHost: provider === "Dolphin" ? nativeId : null,
     uciCinemaId: provider === "UCI" ? nativeId : null,
     uciCinemaSlug: provider === "UCI" ? (slug ?? null) : null,
     dieselKinoSlug: provider === "DieselKino" ? nativeId : null,

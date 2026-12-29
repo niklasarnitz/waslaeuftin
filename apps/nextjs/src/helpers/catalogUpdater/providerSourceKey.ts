@@ -20,6 +20,8 @@ export const providerSourceKey = (
     cinema.cinfinityCinemaId,
     cinema.cineplexxAtCinemaId,
     cinema.isKinoTicketsExpress,
+    cinema.kinoTicketsExpressSlug,
+    cinema.dolphinHost,
     cinema.slug,
     cinema.premiumKinoSubdomain,
     cinema.kinoHeldCinemasMetadataId,

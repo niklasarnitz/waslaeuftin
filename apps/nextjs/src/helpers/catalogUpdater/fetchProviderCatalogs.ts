@@ -271,7 +271,11 @@ export const fetchKinoTicketsExpressCatalog = (
   fetchVenues(
     "KinoTicketsExpress",
     { isKinoTicketsExpress: true },
-    (cinema) => getKinoTicketsExpressMovies(cinema.id, cinema.slug),
+    (cinema) =>
+      getKinoTicketsExpressMovies(
+        cinema.id,
+        cinema.kinoTicketsExpressSlug ?? cinema.slug,
+      ),
     progress,
     options,
   );

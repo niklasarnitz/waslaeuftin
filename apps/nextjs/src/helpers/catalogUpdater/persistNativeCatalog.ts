@@ -18,6 +18,7 @@ export type NativeCinemaMapping = Pick<
   | "yorckCinemaSlug"
   | "cinetixxCinemaId"
   | "cineprogBaseUrl"
+  | "dolphinHost"
   | "uciCinemaId"
   | "uciCinemaSlug"
   | "dieselKinoSlug"
@@ -106,7 +107,10 @@ export const persistNativeCatalog = async (
             const previous = await tx.cinema.findUniqueOrThrow({
               where: { id },
             });
-            if (nativeCinemaSourceKey(previous) !== previousSourceKey)
+            if (
+              previous.canonicalCinemaId ||
+              nativeCinemaSourceKey(previous) !== previousSourceKey
+            )
               throw new Error(
                 "Native provider mapping changed before activation",
               );

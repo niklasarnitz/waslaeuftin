@@ -226,6 +226,11 @@ model Cinema {
   longitude                    Float?
   comtradaCineOrderMetadataId  Int?
   isKinoTicketsExpress         Boolean?
+  kinoTicketsExpressSlug       String?                     @unique
+  dolphinHost                  String?                     @unique
+  canonicalCinemaId            Int?
+  canonicalCinema              Cinema?                     @relation("CinemaAliases", fields: [canonicalCinemaId], references: [id], onDelete: Restrict)
+  aliases                      Cinema[]                    @relation("CinemaAliases")
   kinoHeldCinemasMetadataId    Int?
   cityId                       Int
   createdAt                    DateTime                    @default(now())

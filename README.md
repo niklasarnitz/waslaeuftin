@@ -118,6 +118,22 @@ Manual and scheduled runs update observed sessions. A missing session alone does
 not withdraw a listing because these sources can return partial schedules.
 Keep TheSpace disabled until a live preview succeeds from the deployment network.
 
+## German cinema feed repairs
+
+Apply `20261229130000_german_cinema_feeds` and `20261229130100_cinema_aliases`
+before deploying the updater. With the importer environment loaded, run
+`bun apps/nextjs/scripts/activate-german-cinemas.ts` from the root to check the
+reviewed mappings against live programmes without writing to the database.
+Review the venues and counts before adding `--apply` outside a provider run.
+The script saves the prior mappings under `.cache`, resolves films, then
+commits the mappings, aliases and listings in one transaction. A source
+change with new future listings requires fresh review. Old IDs and favourites
+resolve to the retained cinema. Express keeps its own booking slug.
+
+Dolphin reads the public quick selector at Xinedome, Kino-Center Nastätten
+and Linden-Theater Geisenheim. The latter two use the compatible Cinster
+format. Missing sessions in this partial feed never imply cancellation.
+
 ## Yorck, Cinetixx, Cineprog and UCI
 
 All four sources participate in scheduled and manual provider updates. Configured

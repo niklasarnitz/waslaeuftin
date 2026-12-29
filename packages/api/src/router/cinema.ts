@@ -67,7 +67,8 @@ export const getNearbyCinemaDistances = async (
         ) AS distance_km
       FROM "Cinema" c
       JOIN "City" city ON city.id = c."cityId"
-      WHERE COALESCE(c.latitude, city.latitude) BETWEEN ${minLat} AND ${maxLat}
+      WHERE c."canonicalCinemaId" IS NULL
+        AND COALESCE(c.latitude, city.latitude) BETWEEN ${minLat} AND ${maxLat}
         AND COALESCE(c.longitude, city.longitude) BETWEEN ${minLng} AND ${maxLng}
     ) sub
     WHERE sub.distance_km <= ${input.maxDistanceKm}
@@ -261,14 +262,20 @@ export const cinemaRouter = createTRPCRouter({
         if (candidates.length !== 1 || !candidate) return null;
         cinemaId = candidate.id;
       }
-      const rawCinema = await ctx.db.cinema.findFirst({
+      const include = programmeInclude(
+        input.date
+          ? getScheduleDayShowingFilter(input.date)
+          : { isListed: true, dateTime: { gte: new Date() } },
+      );
+      let rawCinema = await ctx.db.cinema.findFirst({
         where: { id: cinemaId },
-        include: programmeInclude(
-          input.date
-            ? getScheduleDayShowingFilter(input.date)
-            : { isListed: true, dateTime: { gte: new Date() } },
-        ),
+        include,
       });
+      if (rawCinema?.canonicalCinemaId)
+        rawCinema = await ctx.db.cinema.findFirst({
+          where: { id: rawCinema.canonicalCinemaId },
+          include,
+        });
       if (!rawCinema) return null;
       void trackCinemaView(
         rawCinema,
@@ -304,7 +311,13 @@ export const cinemaRouter = createTRPCRouter({
         : null;
       if (input.tmdbMovieId && !movie) return [];
       const cinemas = await ctx.db.cinema.findMany({
-        where: { id: { in: input.cinemaIds } },
+        where: {
+          canonicalCinemaId: null,
+          OR: [
+            { id: { in: input.cinemaIds } },
+            { aliases: { some: { id: { in: input.cinemaIds } } } },
+          ],
+        },
         include: programmeInclude({
           ...(input.tmdbMovieId && !input.date
             ? { isListed: true, dateTime: { gt: new Date() } }
