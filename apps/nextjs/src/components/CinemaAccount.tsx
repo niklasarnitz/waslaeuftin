@@ -15,7 +15,9 @@ import { Fingerprint } from "lucide-react";
 import {
   accountSessionChanged,
   AccountSyncContext,
+  checkAccountStatus,
   connectPreferences,
+  hasPendingChanges,
   accountRequest as request,
 } from "@waslaeuftin/components/AccountSync";
 import { connectSearches } from "@waslaeuftin/hooks/useSavedSearches";
@@ -59,9 +61,9 @@ export function CinemaAccount() {
   useEffect(() => {
     let active = true;
     setSupported(browserSupportsWebAuthn());
-    void request<Status>({ action: "status" })
+    void checkAccountStatus<Status>(authenticationRequired)
       .then((data) => {
-        if (active) setStatus(data);
+        if (active && data) setStatus(data);
       })
       .catch(() => {
         if (active)
@@ -100,9 +102,10 @@ export function CinemaAccount() {
     )
       return;
     if (
-      (action === "logout" || (action === "sync" && enabled)) &&
-      account &&
-      (account.add.length || account.remove.length) &&
+      ((action === "logout" && hasPendingChanges()) ||
+        (action === "sync" &&
+          enabled &&
+          account.add.length + account.remove.length > 0)) &&
       !window.confirm(
         t(
           "Es gibt noch nicht übertragene Änderungen. Abgleich trotzdem stoppen und Änderungen nur lokal behalten?",
@@ -200,10 +203,21 @@ export function CinemaAccount() {
           );
       }
     } catch (error) {
-      if (error instanceof Error && ["409", "401"].includes(error.message)) {
-        setStatus(
-          await request<Status>({ action: "status" }).catch(() => undefined),
-        );
+      const signingIn =
+        action === "login" || action === "register" || action === "recover";
+      if (
+        signingIn ||
+        (error instanceof Error && ["409", "401"].includes(error.message))
+      ) {
+        const current = await checkAccountStatus<Status>(
+          signingIn || authenticationRequired,
+        ).catch(() => undefined);
+        if (current) setStatus(current);
+        // The server signed us in, but its response got lost.
+        if (signingIn && current?.accountId) {
+          setRecovery("");
+          return;
+        }
       }
       setMessage(
         action === "polls"

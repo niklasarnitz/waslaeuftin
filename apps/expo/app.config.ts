@@ -5,7 +5,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "wasläuft.in",
   slug: "waslauftin",
   scheme: "waslauftin",
-  version: "1.0.1",
+  version: "1.1.0",
   orientation: "portrait",
   icon: "./assets/icon-light.png",
   runtimeVersion: {
@@ -67,6 +67,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     reactCompiler: true,
   },
   plugins: [
+    // Apps built with the iOS 27 SDK crash at launch without this. SDK 58 has
+    // it built in, so remove it when upgrading.
+    ["expo-build-properties", { ios: { enableSceneSupport: true } }],
     "expo-router",
     "expo-secure-store",
     "expo-sqlite",

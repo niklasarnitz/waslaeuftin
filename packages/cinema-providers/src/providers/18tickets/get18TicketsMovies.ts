@@ -13,6 +13,12 @@ import {
 } from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
 const PROVIDER = "18tickets";
+// These venue pages also publish film and checkout links on their own domains.
+const venueOrigins = new Map([
+  ["astoria.anzioastoria", "https://astoria.anzioastoria.cinemadianzio.it"],
+  ["lacittadelcinema", "https://lacittadelcinema.lacittadelcinema.it"],
+  ["plaza.plazanapoli", "https://plaza.plazanapoli.multisalaplaza.it"],
+]);
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** A venue subdomain, not a URL or a circuit-wide mapping (e.g. eurcine.ccroma). */
@@ -46,7 +52,7 @@ export const get18TicketsMovies = async (
   const movies = new Map<string, ProviderCatalog["movies"][number]>();
   const sessions = new Map<string, ProviderCatalog["showings"][number]>();
 
-  const scopedUrl = (href: string | undefined) => {
+  const scopedUrl = (href: string | undefined, kind: "film" | "session") => {
     if (!href) throw new Error("18tickets: missing native link");
     let url: URL;
     try {
@@ -56,14 +62,25 @@ export const get18TicketsMovies = async (
     }
     // Circuit landing pages contain several venues. Never assign a sibling
     // venue's sessions to this cinema, even when they share the same film ID.
-    if (url.origin !== origin || url.username || url.password) return;
+    if (url.username || url.password) return;
+    if (
+      kind === "film" &&
+      mapping === "lacittadelcinema" &&
+      [
+        "https://lacittadelcinema.it",
+        "https://www.lacittadelcinema.it",
+      ].includes(url.origin)
+    )
+      return url;
+    if (url.origin !== origin && url.origin !== venueOrigins.get(mapping))
+      return;
     return url;
   };
 
   for (const element of $(".movie--preview").toArray()) {
     const card = $(element);
     const title = card.find("h6 .movie__title, h5 .movie__title").first();
-    const filmUrl = scopedUrl(title.attr("href"));
+    const filmUrl = scopedUrl(title.attr("href"), "film");
     if (!filmUrl) continue;
     const filmId = /^\/film\/([1-9]\d*)\/?$/.exec(filmUrl.pathname)?.[1];
     const name = clean(title.text());
@@ -106,7 +123,7 @@ export const get18TicketsMovies = async (
     let hasScopedSession = false;
     for (const anchor of card.find("a[data-time]").toArray()) {
       const link = $(anchor);
-      const url = scopedUrl(link.attr("href"));
+      const url = scopedUrl(link.attr("href"), "session");
       if (!url) continue;
       const match = /^\/film\/([1-9]\d*)\/([a-zA-Z0-9-]+)$/.exec(url.pathname);
       if (match?.[1] !== filmId)

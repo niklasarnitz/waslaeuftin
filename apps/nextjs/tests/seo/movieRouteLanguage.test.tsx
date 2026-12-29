@@ -203,23 +203,29 @@ test("movie comparison queries bound each week by venue-local midnight", async (
   );
 });
 
-test("London keeps tonight's column after Berlin midnight, even in a mixed comparison", async () => {
-  setSystemTime(new Date("2027-07-01T22:15Z"));
-  cities = [london, germanCity];
-  const render = async (city: string[]) =>
-    renderToStaticMarkup(
-      await route.default({
-        params: props().params,
-        searchParams: Promise.resolve({ city }),
-      }),
+test.each([
+  london,
+  { id: 3, name: "Dublin", slug: "dublin", country: "IRELAND" },
+])(
+  "$name keeps tonight's column after Berlin midnight, even in a mixed comparison",
+  async (city) => {
+    setSystemTime(new Date("2027-07-01T22:15Z"));
+    cities = [germanCity, city];
+    const render = async (slugs: string[]) =>
+      renderToStaticMarkup(
+        await route.default({
+          params: props().params,
+          searchParams: Promise.resolve({ city: slugs }),
+        }),
+      );
+    const week =
+      "2027-07-01,2027-07-02,2027-07-03,2027-07-04,2027-07-05,2027-07-06,2027-07-07";
+    expect(await render([city.slug])).toContain(`>${week}<`);
+    expect(await render([city.slug, germanCity.slug])).toContain(
+      `>${week},2027-07-08<`,
     );
-  const week =
-    "2027-07-01,2027-07-02,2027-07-03,2027-07-04,2027-07-05,2027-07-06,2027-07-07";
-  expect(await render([london.slug])).toContain(`>${week}<`);
-  expect(await render([london.slug, germanCity.slug])).toContain(
-    `>${week},2027-07-08<`,
-  );
-});
+  },
+);
 
 test.each([true, false])(
   "movie city selector follows UI language (English: %s)",

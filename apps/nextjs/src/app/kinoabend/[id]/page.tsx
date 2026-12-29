@@ -147,7 +147,7 @@ export default function PollPage() {
         key={JSON.stringify([
           id,
           query.data.version,
-          query.data.pollSync,
+          query.data.identity,
           query.data.ballots.find((b) => b.mine),
           query.data.favoriteId,
         ])}
@@ -302,7 +302,9 @@ function Ballot({
                   key={keep}
                   className={secondary}
                   disabled={link.isPending}
-                  onClick={() => link.mutate({ id, voter, keep })}
+                  onClick={() =>
+                    link.mutate({ id, voter, keep, identity: poll.identity })
+                  }
                 >
                   {english
                     ? keep === "account"
@@ -324,7 +326,9 @@ function Ballot({
             <button
               className={secondary}
               disabled={link.isPending}
-              onClick={() => link.mutate(access)}
+              onClick={() =>
+                link.mutate({ ...access, identity: poll.identity })
+              }
             >
               {english ? "Link to account" : "Mit Konto verbinden"}
             </button>
@@ -624,6 +628,7 @@ function Ballot({
                 id,
                 voter,
                 linkedVote: poll.linkedVote,
+                identity: poll.identity,
                 version,
                 name,
                 favoriteId,

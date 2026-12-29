@@ -26,13 +26,8 @@ import {
 } from "@waslaeuftin/helpers/discoveryLanguage";
 import { movieLabel, movieWeekPath } from "@waslaeuftin/helpers/seo";
 import { useCinemaPreferences } from "@waslaeuftin/hooks/useCinemaPreferences";
+import { useProgrammeArea } from "@waslaeuftin/hooks/useProgrammeArea";
 import { useRecommendationPreferences } from "@waslaeuftin/hooks/useRecommendationPreferences";
-import {
-  addArea,
-  DEFAULT_RADIUS_KM,
-  selectArea,
-  useSavedAreas,
-} from "@waslaeuftin/hooks/useSavedAreas";
 import { savedKey, useWatchlist } from "@waslaeuftin/hooks/useWatchlist";
 import { useEnglish } from "@waslaeuftin/lib/language";
 import { api } from "@waslaeuftin/trpc/react";
@@ -207,16 +202,21 @@ export function Discovery({
   watchlist = false,
   trackerr = false,
   accounts = false,
-  example,
 }: {
   watchlist?: boolean;
   trackerr?: boolean;
   accounts?: boolean;
-  example?: { name: string; latitude: number | null; longitude: number | null };
 }) {
   const english = useEnglish();
   const { movies } = useWatchlist();
-  const { areas, activeArea } = useSavedAreas();
+  const empty = watchlist && !movies.length;
+  const {
+    activeArea,
+    center,
+    appliedRadiusKm: radius,
+    locationError,
+    picker,
+  } = useProgrammeArea(!empty);
   const { preferences, exclusions } = useCinemaPreferences();
   const [category, setCategory] = useState<Category>("Alle");
   const [limit, setLimit] = useState(18);
@@ -227,9 +227,7 @@ export function Discovery({
     saveGenres(next);
     setLimit(18);
   };
-  const center = activeArea ?? example;
-  const radius = activeArea?.radiusKm ?? DEFAULT_RADIUS_KM;
-  const enabled = !!center && (!watchlist || !!movies.length);
+  const enabled = !!center && !empty;
   const query = api.cinemas.getDiscovery.useQuery(
     {
       latitude: center?.latitude ?? 0,
@@ -286,7 +284,6 @@ export function Discovery({
         !(m.tmdbId && matchedTmdb.has(m.tmdbId)),
     )
     .reverse();
-  const empty = watchlist && !movies.length;
   return (
     <main className="mx-auto max-w-[1200px] space-y-5 px-3 py-5 sm:p-6">
       {watchlist && accounts && <CinemaAccount />}
@@ -319,44 +316,32 @@ export function Discovery({
         <>
           <section>
             <h2 className="mb-2 text-xl font-bold tracking-tight">
-              {center
-                ? `${english ? "7 days around" : "7 Tage rund um"} ${activeArea?.cityName ?? center.name}`
-                : english
-                  ? "Where would you like to go to the cinema?"
-                  : "Wo möchtest du ins Kino?"}
-            </h2>
-            <p className="text-muted-foreground mb-3 text-sm">
               {activeArea
-                ? `${radius} km · ${english ? "Pinned cinemas, preferred languages and formats first." : "Angeheftete Kinos, bevorzugte Sprachen und Formate zuerst."}`
-                : example
+                ? `${english ? "7 days around" : "7 Tage rund um"} ${activeArea.cityName}`
+                : center
                   ? english
-                    ? `Example area · ${radius} km. Save an area for your own suggestions.`
-                    : `Beispielgebiet · ${radius} km. Speichere ein Gebiet für deine eigenen Vorschläge.`
+                    ? "7 days near you"
+                    : "7 Tage in deiner Nähe"
                   : english
-                    ? "Save an area to see local showtimes."
-                    : "Speichere ein Gebiet, um lokale Spielzeiten zu sehen."}
+                    ? "Where would you like to go to the cinema?"
+                    : "Wo möchtest du ins Kino?"}
+            </h2>
+            <p role="status" className="text-muted-foreground mb-3 text-sm">
+              {picker.isLocating
+                ? english
+                  ? "Finding your location…"
+                  : "Standort wird ermittelt…"
+                : center
+                  ? `${radius} km · ${english ? "Pinned cinemas, preferred languages and formats first." : "Angeheftete Kinos, bevorzugte Sprachen und Formate zuerst."}`
+                  : english
+                    ? "Use your location or save an area to see local showtimes."
+                    : "Nutze deinen Standort oder speichere ein Gebiet, um Spielzeiten in deiner Nähe zu sehen."}
             </p>
-            <SavedAreaPicker
-              areas={areas}
-              activeId={activeArea?.id ?? null}
-              onSelect={selectArea}
-            />
-            {!activeArea && !areas.length && example && (
-              <button
-                className="text-primary text-sm font-semibold hover:underline"
-                onClick={() => {
-                  if (example.latitude != null && example.longitude != null)
-                    addArea({
-                      name: example.name,
-                      cityName: example.name,
-                      latitude: example.latitude,
-                      longitude: example.longitude,
-                      radiusKm: radius,
-                    });
-                }}
-              >
-                {english ? `Use ${example.name}` : `${example.name} übernehmen`}
-              </button>
+            <SavedAreaPicker {...picker} />
+            {locationError && (
+              <p role="alert" className="text-destructive text-sm">
+                {locationError}
+              </p>
             )}
           </section>
           {!watchlist && center && (

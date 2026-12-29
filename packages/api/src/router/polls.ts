@@ -29,6 +29,15 @@ const hash = (secret: string) =>
   createHash("sha256").update(secret).digest("hex");
 const day = 86400000;
 
+// Lets a vote or link prove which account its form was loaded for without
+// exposing the account id. The voter secret and poll id keep it unlinkable
+// across polls.
+const voteIdentity = (
+  accountId: string | null,
+  pollId: string,
+  voter: string,
+) => (accountId ? hash(`${accountId}:${pollId}:${voter}`) : null);
+
 async function screenings(db: Prisma.TransactionClient, showingIds: number[]) {
   const rows = await db.showing.findMany({
     where: { id: { in: showingIds } },
@@ -169,11 +178,21 @@ export const pollsRouter = createTRPCRouter({
     }));
   }),
   link: pollProcedure
-    .input(access.extend({ keep: z.enum(["local", "account"]).optional() }))
+    .input(
+      access.extend({
+        keep: z.enum(["local", "account"]).optional(),
+        identity: z.string().max(64).nullish(),
+      }),
+    )
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction(async (tx) => {
         const { accountId } = ctx;
         if (!accountId) throw new TRPCError({ code: "UNAUTHORIZED" });
+        if (input.identity !== voteIdentity(accountId, input.id, input.voter))
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Die Abstimmung hat sich geändert. Bitte neu laden.",
+          });
         await tx.$queryRaw`SELECT id FROM "CinemaPoll" WHERE id=${input.id} FOR UPDATE`;
         const poll = await tx.cinemaPoll.findUnique({
           where: { id: input.id, expiresAt: { gt: new Date() } },
@@ -289,6 +308,7 @@ export const pollsRouter = createTRPCRouter({
       suggestionId: suggestion?.id ?? null,
       favoriteId: mine?.favoriteId ?? null,
       pollSync: !!ctx.accountId,
+      identity: voteIdentity(ctx.accountId, poll.id, input.voter),
       linkedVote: !!linked,
       duplicateName: linked && local ? local.name : null,
       accountOwner,
@@ -317,6 +337,7 @@ export const pollsRouter = createTRPCRouter({
       key.extend({
         voter: z.uuid(),
         linkedVote: z.boolean().optional(),
+        identity: z.string().max(64).nullish(),
         name: z.string().trim().min(1).max(40),
         yes: ids,
         maybe: ids,
@@ -354,7 +375,13 @@ export const pollsRouter = createTRPCRouter({
               },
             })
           : null;
-        if (input.linkedVote !== undefined && input.linkedVote !== !!linked)
+        // The session cookie can change in another tab after the form loaded.
+        // A missing identity counts as anonymous.
+        if (
+          (input.identity ?? null) !==
+            voteIdentity(ctx.accountId, poll.id, input.voter) ||
+          (input.linkedVote !== undefined && input.linkedVote !== !!linked)
+        )
           throw new TRPCError({
             code: "CONFLICT",
             message: "Deine Stimme hat sich geändert. Bitte neu laden.",

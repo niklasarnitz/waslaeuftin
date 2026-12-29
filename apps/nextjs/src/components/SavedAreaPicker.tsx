@@ -258,7 +258,7 @@ export function SavedAreaPicker({
             <span className="max-w-40 truncate">{area.name}</span>
           </button>
         ))}
-        {areas.length > 0 && onUseLocation && (
+        {onUseLocation && (
           <button
             type="button"
             aria-pressed={live}

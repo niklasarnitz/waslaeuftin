@@ -17,13 +17,11 @@ export const ShortlistButton = ({
   showingId,
   dateTime,
   description,
-  compact,
 }: {
   showingId: number;
   dateTime: Date | string;
   /** Names the screening for assistive technology. */
   description: string;
-  compact: boolean;
 }) => {
   const english = useEnglish();
   const selection = useShowingSelection(showingId);
@@ -63,10 +61,10 @@ export const ShortlistButton = ({
           // state change then renders again and drops the button.
           setRefused(!isUpcoming() || !toggleShowing(showingId))
         }
-        className={`focus-visible:ring-ring inline-flex min-h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-md border px-1 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted"}`}
+        className={`focus-visible:ring-ring mt-2 inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-md border px-3 font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}
       >
         <Icon aria-hidden="true" className="size-3.5" />
-        {!compact && (english ? "Cinema night" : "Kinoabend")}
+        {english ? "Cinema night" : "Kinoabend"}
       </button>
       {refused && selection === "full" && (
         <p

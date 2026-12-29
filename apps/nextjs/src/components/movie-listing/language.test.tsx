@@ -255,7 +255,12 @@ test.each([true, false])(
 test.each([true, false])(
   "age ratings and movie metadata are not translated with the UI (English: %s)",
   (english) => {
-    for (const timeZone of ["Europe/Berlin", "Europe/London"]) {
+    for (const timeZone of [
+      "Europe/Berlin",
+      "Europe/London",
+      "Europe/Rome",
+      "Europe/Copenhagen",
+    ]) {
       const html = renderToStaticMarkup(
         <EnglishContext value={english}>
           <MovieCard
@@ -263,6 +268,10 @@ test.each([true, false])(
               name: "Original title",
               coverUrl: null,
               showingsCount: 1,
+              providerMetadata:
+                timeZone === "Europe/Berlin"
+                  ? undefined
+                  : { certification: "12" },
               tmdbMetadata: {
                 certification: "12",
                 overview: "Original synopsis",

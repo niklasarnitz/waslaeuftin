@@ -95,6 +95,37 @@ test("18tickets ignores sibling venues, upcoming-only cards and exact duplicate 
   expect(catalog.showings).toHaveLength(1);
 });
 
+test("18tickets accepts a cinema's own booking domain only for that venue", async () => {
+  const plaza = "https://plaza.plazanapoli.multisalaplaza.it";
+  const sibling = "https://astoria.anzioastoria.cinemadianzio.it";
+  const body = card(link(plaza) + link(sibling, "other")).replace(
+    origin,
+    plaza,
+  );
+  const catalog = await get18TicketsMovies(
+    42,
+    "plaza.plazanapoli",
+    requestFor(body),
+  );
+  expect(catalog.showings.map((s) => s.bookingUrl)).toEqual([
+    `${plaza}/film/95430/${sessionId}#theater-init`,
+  ]);
+});
+
+test("Foggia's film domain cannot supply checkout links", async () => {
+  const film = "https://www.lacittadelcinema.it";
+  const checkout = "https://lacittadelcinema.lacittadelcinema.it";
+  const body = card(link(checkout) + link(film, "other")).replace(origin, film);
+  const catalog = await get18TicketsMovies(
+    42,
+    "lacittadelcinema",
+    requestFor(body),
+  );
+  expect(catalog.showings.map((s) => s.bookingUrl)).toEqual([
+    `${checkout}/film/95430/${sessionId}#theater-init`,
+  ]);
+});
+
 test("18tickets handles relative links and retains distinct sessions at the same instant", async () => {
   const body = card(link("", "first") + link("", "second"));
   const catalog = await get18TicketsMovies(

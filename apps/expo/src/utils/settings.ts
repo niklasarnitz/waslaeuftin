@@ -5,6 +5,8 @@ import { AppState } from "react-native";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import type { UpcomingRegion } from "@waslaeuftin/expo/utils/upcoming-region";
+
 declare const localStorage: {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -16,7 +18,7 @@ export const DEFAULT_SEARCH_RADIUS_KM = 25;
 
 export type SortByOption = "popularity" | "name";
 export type LanguagePreference = "system" | "de" | "en";
-export type UpcomingCountryPreference = "auto" | "DE" | "AT" | "GB" | "IE";
+export type UpcomingCountryPreference = "auto" | UpcomingRegion;
 
 export function resolveEnglish(
   language: LanguagePreference,

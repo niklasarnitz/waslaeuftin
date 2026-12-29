@@ -107,7 +107,6 @@ test.each([true, false])(
           showingId={42}
           dateTime="2099-01-01T18:00Z"
           description="Original title"
-          compact={false}
         />
       </EnglishContext>,
     );
