@@ -87,23 +87,21 @@ const html = (
 };
 const request =
   (body: string, status = 200): Request =>
-  async () => ({ status, text: async () => body });
+  async () => ({ status, body });
 
 test("UCI Italy requests every advertised day, resolves streamed sessions, and preserves source identity and metadata", async () => {
   const calls: string[] = [];
-  const result = await getUciItaliaMovies(900, mapping, async (url, init) => {
+  const result = await getUciItaliaMovies(900, mapping, async (url) => {
     calls.push(url);
-    expect(init?.redirect).toBe("error");
     const next = url.includes("?day=");
     return {
       status: 200,
-      text: async () =>
-        html({
-          date: day(next ? 1 : 0),
-          session: next ? "1010111" : "1010110",
-          variant: next ? "9979" : "9968",
-          duplicate: true,
-        }),
+      body: html({
+        date: day(next ? 1 : 0),
+        session: next ? "1010111" : "1010110",
+        variant: next ? "9979" : "9968",
+        duplicate: true,
+      }),
     };
   });
   expect(calls).toEqual([
@@ -142,6 +140,36 @@ test("UCI Italy requests every advertised day, resolves streamed sessions, and p
   );
 });
 
+test("UCI Italy sends every request through the UCI proxy", async () => {
+  const previous = process.env.UCI_PROXY_URL;
+  process.env.UCI_PROXY_URL = "http://proxy.invalid:3128";
+  const proxies: unknown[] = [];
+  try {
+    await getUciItaliaMovies(
+      900,
+      mapping,
+      async (url, _headers, _method, proxy) => {
+        proxies.push(proxy);
+        const next = url.includes("?day=");
+        return {
+          status: 200,
+          body: html({
+            date: day(next ? 1 : 0),
+            session: next ? "1010111" : "1010110",
+          }),
+        };
+      },
+    );
+  } finally {
+    if (previous === undefined) delete process.env.UCI_PROXY_URL;
+    else process.env.UCI_PROXY_URL = previous;
+  }
+  expect(proxies).toEqual([
+    "http://proxy.invalid:3128",
+    "http://proxy.invalid:3128",
+  ]);
+});
+
 test("UCI Italy rejects invalid mapping before requesting", async () => {
   for (const value of [
     "16",
@@ -154,7 +182,7 @@ test("UCI Italy rejects invalid mapping before requesting", async () => {
     await expect(
       getUciItaliaMovies(900, value, async () => {
         called = true;
-        return { status: 200, text: async () => html() };
+        return { status: 200, body: html() };
       }),
     ).rejects.toThrow();
     expect(called).toBe(false);
@@ -179,7 +207,7 @@ test("UCI Italy fails closed on HTTP errors, challenges, missing streamed record
   }
   await expect(
     getUciItaliaMovies(900, mapping, request(html(), 403)),
-  ).rejects.toThrow("HTTP 403");
+  ).rejects.toThrow("status code 403");
 });
 
 test("UCI Italy fails instead of returning a partial catalog when later days fail or ignore day selection", async () => {
@@ -187,9 +215,9 @@ test("UCI Italy fails instead of returning a partial catalog when later days fai
   await expect(
     getUciItaliaMovies(900, mapping, async () => ({
       status: ++count === 1 ? 200 : 500,
-      text: async () => html(),
+      body: html(),
     })),
-  ).rejects.toThrow("HTTP 500");
+  ).rejects.toThrow("status code 500");
   await expect(
     getUciItaliaMovies(900, mapping, request(html())),
   ).rejects.toThrow();
@@ -199,7 +227,7 @@ test("UCI Italy rejects conflicting native sessions across dates", async () => {
   await expect(
     getUciItaliaMovies(900, mapping, async (url) => ({
       status: 200,
-      text: async () => html({ date: url.includes("?day=") ? day(1) : day() }),
+      body: html({ date: url.includes("?day=") ? day(1) : day() }),
     })),
   ).rejects.toThrow();
 });
