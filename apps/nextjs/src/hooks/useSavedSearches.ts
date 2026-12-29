@@ -105,14 +105,10 @@ export async function applySearches(raw: string | null, response: unknown) {
     ids[id] = s.id;
     return existing ?? { ...s, frequency: "off", seen: [] };
   });
-  if (state.searches.some((s) => s.frequency !== "off" && !ids[s.id])) {
+  const removed = state.searches.filter((s) => !ids[s.id]).map((s) => s.id);
+  if (removed.length) {
     // Do not lose the local control for an alert if unsubscribing fails.
-    searches = await syncAlerts(
-      searches,
-      null,
-      false,
-      state.searches.filter((s) => !ids[s.id]).map((s) => s.id),
-    );
+    searches = await syncAlerts(searches, null, false, removed);
     if (read() !== raw) return;
   }
   store({ accountId: state.accountId, searches, ids, remove: [] });

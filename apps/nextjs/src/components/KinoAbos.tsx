@@ -197,8 +197,8 @@ export function KinoAbos() {
       const latest = currentSearches();
       const target = latest.find((s) => s.id === search.id);
       if (!target) return;
-      const send = target.frequency !== "off" || !!frequency;
-      if (!send) return saveSearches(change);
+      // A lost enable response can leave a server alert locally marked off.
+      // Removal checks only an existing device subscription, never prompting.
       const synced = await syncAlerts(
         change(latest),
         config.data ?? null,
