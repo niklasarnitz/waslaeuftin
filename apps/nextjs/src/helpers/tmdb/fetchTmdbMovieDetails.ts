@@ -1,4 +1,5 @@
 import { env } from "@waslaeuftin/env";
+import { tmdbQueue } from "@waslaeuftin/helpers/tmdb/tmdbQueue";
 import { TmdbMovieDetailsResponse } from "@waslaeuftin/types/TmdbMovieDetailsResponse";
 
 // ─── TMDB metadata & cover helpers ──────────────────────────────────────────
@@ -13,9 +14,9 @@ export const fetchTmdbMovieDetails = async (
     "videos,release_dates,credits,keywords,recommendations,similar",
   );
 
-  const response = await fetch(detailsUrl, {
-    headers: { Accept: "application/json" },
-  });
+  const response = await tmdbQueue.run(() =>
+    fetch(detailsUrl, { headers: { Accept: "application/json" } }),
+  );
 
   if (!response.ok) {
     throw new Error(

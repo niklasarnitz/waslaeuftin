@@ -5,6 +5,7 @@ export class RateLimitedQueue {
   private readonly maxConcurrent: number;
   private readonly minDelayMs: number;
   private expectedNextRequestTime = 0;
+  private readonly waiting: (() => void)[] = [];
 
   constructor(maxConcurrent: number = 3, minDelayMs: number = 334) {
     this.maxConcurrent = maxConcurrent;
@@ -12,11 +13,10 @@ export class RateLimitedQueue {
   }
 
   async run<T>(fn: () => Promise<T>): Promise<T> {
-    while (this.activeRequests >= this.maxConcurrent) {
-      await sleep(50);
-    }
-
-    this.activeRequests++;
+    // A finished request hands its slot to the longest waiting one.
+    if (this.activeRequests >= this.maxConcurrent)
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    else this.activeRequests++;
 
     // Enforce minimum delay between requests atomically
     const now = Date.now();
@@ -31,7 +31,9 @@ export class RateLimitedQueue {
     try {
       return await fn();
     } finally {
-      this.activeRequests--;
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.activeRequests--;
     }
   }
 }

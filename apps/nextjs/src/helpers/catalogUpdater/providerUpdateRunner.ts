@@ -14,8 +14,9 @@ export type ProviderUpdateTrigger = "cron" | "manual" | "cli";
 // lease. Heartbeats include queued providers, even during a long fetch.
 const STALE_RUN_MS = 30 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
-// Heartbeats must not keep a stuck fetch/enrichment alive indefinitely.
-const MAX_BATCH_RUNTIME_MS = 2 * 60 * 60 * 1000;
+// Heartbeats must not keep a stuck fetch/enrichment alive indefinitely. All
+// providers of a batch start together, so each has this long for itself.
+const MAX_PROVIDER_RUNTIME_MS = 2 * 60 * 60 * 1000;
 
 const ACTIVE_STATUSES = ["QUEUED", "RUNNING"] as const;
 
@@ -97,12 +98,15 @@ const failStaleBatches = async (tx: Prisma.TransactionClient) => {
 // Safe on any instance; startup is deliberately not evidence of abandonment.
 export const failInterruptedRuns = () => withReservationLock(failStaleBatches);
 
-const renewBatchLease = (batchId: string, isActive: () => boolean) =>
+const renewLease = (
+  where: { batchId: string; id?: number },
+  isActive: () => boolean,
+) =>
   withReservationLock((tx) =>
     // Check inside the lock too: acquiring it may outlive the deadline.
     isActive()
       ? tx.providerUpdateRun.updateMany({
-          where: { batchId, status: { in: [...ACTIVE_STATUSES] } },
+          where: { ...where, status: { in: [...ACTIVE_STATUSES] } },
           data: { updatedAt: new Date() },
         })
       : Promise.resolve({ count: 0 }),
@@ -172,7 +176,9 @@ const executeRun = async (
     // A suspended owner may resume after another instance recovered its lease.
     // Do not persist its fetched result or resurrect the recovered rows.
     if (!isActive()) return false;
-    if ((await renewBatchLease(run.batchId, isActive)).count === 0) {
+    // Only this row: another provider may hold its own while it persists.
+    const { id, batchId } = run;
+    if ((await renewLease({ id, batchId }, isActive)).count === 0) {
       throw new Error("Batch lease expired before persistence.");
     }
     if (!isActive()) return false;
@@ -200,10 +206,10 @@ const executeRun = async (
         {
           retryUnmatched,
           assertActive: () => {
-            if (!isActive()) throw new Error("Batch runtime limit exceeded");
+            if (!isActive()) throw new Error("Provider runtime limit exceeded");
           },
           assertOwner: async (tx) => {
-            if (!isActive()) throw new Error("Batch runtime limit exceeded");
+            if (!isActive()) throw new Error("Provider runtime limit exceeded");
             // Recovery must wait for the programme transaction to commit.
             const rows = await tx.$queryRaw<{ id: number }[]>`
               SELECT id FROM "ProviderUpdateRun"
@@ -301,8 +307,7 @@ const executeBatch = async (
   fetchers: ProviderFetcher[],
   retryUnmatched = false,
 ) => {
-  const failedProviders: string[] = [];
-  const deadline = Date.now() + MAX_BATCH_RUNTIME_MS;
+  const deadline = Date.now() + MAX_PROVIDER_RUNTIME_MS;
   let closed = false;
   // The clock check also fences a suspended owner before its timer can fire.
   const isActive = () => !closed && Date.now() < deadline;
@@ -313,12 +318,12 @@ const executeBatch = async (
       resolve(false);
     };
   });
-  const deadlineTimer = setTimeout(expire, MAX_BATCH_RUNTIME_MS);
+  const deadlineTimer = setTimeout(expire, MAX_PROVIDER_RUNTIME_MS);
   deadlineTimer.unref();
   let heartbeatPending: Promise<unknown> | undefined;
   const heartbeat = () => {
     if (!isActive() || heartbeatPending) return;
-    heartbeatPending = renewBatchLease(batchId, isActive)
+    heartbeatPending = renewLease({ batchId }, isActive)
       .catch((error: unknown) => {
         console.warn(
           `[ProviderUpdate] Batch ${batchId} heartbeat: ${errorToString(error)}`,
@@ -336,24 +341,32 @@ const executeBatch = async (
       `[ProviderUpdate] Batch ${batchId}: updating ${fetchers.length} provider(s)`,
     );
 
-    for (const fetcher of fetchers) {
-      const run = runs.find((r) => r.provider === fetcher.name);
-      if (!run) continue;
-
-      const succeeded = isActive()
-        ? await Promise.race([
-            executeRun(run, fetcher, retryUnmatched, isActive),
-            expired,
-          ])
-        : false;
-      if (!succeeded) failedProviders.push(fetcher.name);
-    }
+    const results = await Promise.allSettled(
+      runs.map((run) =>
+        Promise.race([
+          executeRun(
+            run,
+            fetchers.find(({ name }) => name === run.provider)!,
+            retryUnmatched,
+            isActive,
+          ),
+          expired,
+        ]),
+      ),
+    );
+    const failedProviders = runs
+      .filter((_, index) => {
+        const result = results[index]!;
+        return result.status === "rejected" || !result.value;
+      })
+      .map((run) => run.provider);
 
     console.info(
       failedProviders.length > 0
         ? `[ProviderUpdate] Batch ${batchId} finished with failures: ${failedProviders.join(", ")}`
         : `[ProviderUpdate] Batch ${batchId} finished successfully`,
     );
+    return { batchId, failedProviders };
   } finally {
     const runtimeExceeded = !isActive();
     closed = true;
@@ -367,7 +380,7 @@ const executeBatch = async (
         data: {
           status: "FAILED",
           error: runtimeExceeded
-            ? "Batch runtime limit exceeded (2 hours)."
+            ? "Provider runtime limit exceeded (2 hours)."
             : "Batch aborted before this run finished.",
           finishedAt: new Date(),
         },
@@ -378,8 +391,6 @@ const executeBatch = async (
         ),
       );
   }
-
-  return { batchId, failedProviders };
 };
 
 export type StartProviderUpdatesResult =

@@ -38,6 +38,10 @@ import { TmdbMatchEvaluationSchema } from "@waslaeuftin/types/TmdbMatchEvaluatio
 import { UploadedCover } from "@waslaeuftin/types/UploadedCover";
 import { MovieIdentityEvidenceSchema } from "@waslaeuftin/validators";
 
+// Providers import in parallel but share film rows. Concurrent transactions
+// would lock those rows in different orders and deadlock.
+const catalogWrites = new RateLimitedQueue(1, 0);
+
 const sourceKeyFor = (source: RawProviderMovie) =>
   JSON.stringify([
     source.cinemaId,
@@ -1055,9 +1059,9 @@ export const resolveAndPersistCatalog = async (
       );
     };
 
-    const batchResult = progress?.assertOwner
-      ? await db.$transaction(writeBatch)
-      : await writeBatch(db);
+    const batchResult = await catalogWrites.run(() =>
+      progress?.assertOwner ? db.$transaction(writeBatch) : writeBatch(db),
+    );
     for (const movie of batchResult) {
       movieIdByCanonicalKey.set(movie.canonicalKey, movie.id);
     }
@@ -1147,14 +1151,16 @@ export const resolveAndPersistCatalog = async (
 
   if (showingData.length !== activeShowings.length)
     throw new Error("Cannot refresh an unresolved cinema programme");
-  const { createdCount, heldShowings } = persistShowings
-    ? await persistShowings(showingData, activeCatalogs, promotions)
-    : await persistProviderShowings(
-        activeCatalogs,
-        showingData,
-        progress?.assertOwner,
-        promotions,
-      );
+  const { createdCount, heldShowings } = await catalogWrites.run(() =>
+    persistShowings
+      ? persistShowings(showingData, activeCatalogs, promotions)
+      : persistProviderShowings(
+          activeCatalogs,
+          showingData,
+          progress?.assertOwner,
+          promotions,
+        ),
+  );
 
   console.info(
     `[Resolver] Created ${createdCount} new showings (${showingData.length - createdCount - heldShowings} refreshed or skipped, ${heldShowings} identity changes held for review)`,
