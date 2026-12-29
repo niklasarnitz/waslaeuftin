@@ -1594,6 +1594,7 @@ export class TmdbMovieMatcher {
             const response = await fetch(url, {
               headers: { Accept: "application/json" },
             });
+            if (response.status === 404) return undefined;
             if (!response.ok)
               throw new Error(
                 `TMDB alternate titles failed (${response.status}) for ${candidate.id}`,
@@ -1603,6 +1604,25 @@ export class TmdbMovieMatcher {
             };
             return data.titles.map((alias) => alias.title);
           });
+          // Search can still list a deleted movie. A missing alias endpoint
+          // alone is not enough evidence to remove a competing identity.
+          if (!aliases) {
+            const url = new URL(
+              `https://api.themoviedb.org/3/movie/${candidate.id}`,
+            );
+            url.searchParams.set("api_key", env.TMDB_API_KEY);
+            const status = await tmdbQueue.run(async () => {
+              const response = await fetch(url);
+              await response.body?.cancel();
+              return response.status;
+            });
+            if (status !== 404 || candidate.id === evidence.tmdbId)
+              throw new Error(
+                `TMDB alternate titles failed (404) for ${candidate.id}; movie status ${status}`,
+              );
+            byTmdbId.delete(candidate.id);
+            continue;
+          }
           this.alternativeTitleCache.set(candidate.id, aliases);
         }
         const evidenceAliases = [
