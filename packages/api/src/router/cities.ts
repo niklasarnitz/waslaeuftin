@@ -48,6 +48,7 @@ export const citiesRouter = createTRPCRouter({
                   cinemas: {
                     some: {
                       canonicalCinemaId: null,
+                      isHidden: false,
                       name: { contains: normalizedQuery, mode: "insensitive" },
                     },
                   },
@@ -60,6 +61,7 @@ export const citiesRouter = createTRPCRouter({
             where: normalizedQuery
               ? {
                   canonicalCinemaId: null,
+                  isHidden: false,
                   OR: [
                     {
                       name: { contains: normalizedQuery, mode: "insensitive" },
@@ -74,7 +76,7 @@ export const citiesRouter = createTRPCRouter({
                     },
                   ],
                 }
-              : { canonicalCinemaId: null },
+              : { canonicalCinemaId: null, isHidden: false },
             select: {
               name: true,
               slug: true,
@@ -84,7 +86,7 @@ export const citiesRouter = createTRPCRouter({
           },
           _count: {
             select: {
-              cinemas: { where: { canonicalCinemaId: null } },
+              cinemas: { where: { canonicalCinemaId: null, isHidden: false } },
             },
           },
         },
@@ -105,7 +107,7 @@ export const citiesRouter = createTRPCRouter({
         },
         include: {
           cinemas: {
-            where: { canonicalCinemaId: null },
+            where: { canonicalCinemaId: null, isHidden: false },
             orderBy: {
               name: "asc",
             },
@@ -221,7 +223,7 @@ export const citiesRouter = createTRPCRouter({
           take: query || sortByDistance ? undefined : 5,
         }),
         ctx.db.cinema.findMany({
-          where: { ...cinemaWhere, canonicalCinemaId: null },
+          where: { ...cinemaWhere, canonicalCinemaId: null, isHidden: false },
           select: {
             id: true,
             name: true,

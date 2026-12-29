@@ -130,7 +130,12 @@ export async function cinemaAlternatives(
 ) {
   const { id, cityId, latitude, longitude } = cinema;
   const directory = await db.cinema.findMany({
-    where: { cityId, id: { not: id }, canonicalCinemaId: null },
+    where: {
+      cityId,
+      id: { not: id },
+      canonicalCinemaId: null,
+      isHidden: false,
+    },
     orderBy: { name: "asc" },
     take: 6,
     select: { id: true, name: true, slug: true },
