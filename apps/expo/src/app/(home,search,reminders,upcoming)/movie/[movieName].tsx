@@ -11,7 +11,11 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
 import type { ListingMovieCard as GroupedMovie } from "@waslaeuftin/core";
-import { displayMetadata, groupMoviesByTitle } from "@waslaeuftin/core";
+import {
+  certificationLabel,
+  displayMetadata,
+  groupMoviesByTitle,
+} from "@waslaeuftin/core";
 import { AppIcon } from "@waslaeuftin/expo/components/app-icon";
 import { CinemaShowingsCard } from "@waslaeuftin/expo/components/cinema-showings-card";
 import { MoviePoster } from "@waslaeuftin/expo/components/movie-poster";
@@ -174,9 +178,6 @@ export default function MovieDetailScreen() {
         }).find(matchesMovie)
       : null
     : contextQuery.data?.find(matchesMovie);
-  const movieTimeZone =
-    freshMovie?.cinemas[0]?.showings[0]?.timeZone ??
-    paramMovie?.cinemas[0]?.showings[0]?.timeZone;
   const futureCinemas = (freshMovie?.cinemas ?? [])
     .map((entry) => ({
       ...entry,
@@ -376,11 +377,7 @@ export default function MovieDetailScreen() {
               {meta?.certification && (
                 <View className="bg-muted border-border rounded-full border px-2 py-0.5">
                   <Text className="text-muted-foreground text-[10px] font-bold uppercase">
-                    {movie.tmdbMetadata &&
-                    movieTimeZone !== "Europe/London" &&
-                    movieTimeZone !== "Europe/Dublin"
-                      ? `FSK ${meta.certification}`
-                      : meta.certification}
+                    {certificationLabel(movie)}
                   </Text>
                 </View>
               )}
