@@ -77,6 +77,37 @@ afterEach(() => {
 });
 
 describe("TmdbMovieMatcher audited cinema titles", () => {
+  test("a deleted search hit cannot block a programme or win a match", async () => {
+    const results = [
+      movie(1, "Wonka", 2023),
+      movie(2, "Willy Wonka - Saga", 2026),
+    ];
+    mockTmdb((url) => {
+      if (url.pathname.startsWith("/3/movie/2"))
+        return new Response(null, { status: 404 });
+      if (url.pathname.endsWith("/alternative_titles"))
+        return Response.json({ titles: [] });
+      return Response.json({ results });
+    });
+    const result = await new TmdbMovieMatcher().evaluate(
+      "Musical Mittwoch: Wonka",
+    );
+    expect(result.candidates?.map((c) => c.tmdbMovieId)).toEqual([1]);
+  });
+
+  test("missing aliases alone do not disqualify an existing film", async () => {
+    mockTmdb((url) => {
+      if (url.pathname.endsWith("/alternative_titles"))
+        return new Response(null, { status: 404 });
+      if (url.pathname.endsWith("/movie/1"))
+        return Response.json(movie(1, "Wonka", 2023));
+      return Response.json({ results: [movie(1, "Wonka", 2023)] });
+    });
+    await expect(
+      new TmdbMovieMatcher().evaluate("Musical Mittwoch: Wonka"),
+    ).rejects.toThrow("TMDB alternate titles failed (404)");
+  });
+
   test("a lone localized prefix cannot establish the film", async () => {
     const film = movie(1, "Nurejew - The White Crow", 2018, "The White Crow");
     expect((await evaluate("Nurejew", [film])).acceptedCandidate).toBeNull();
