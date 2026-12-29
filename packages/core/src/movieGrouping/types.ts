@@ -69,6 +69,13 @@ export function displayMetadata(movie: ListingMovieCard): TmdbMetadata | null {
   return movie.providerMetadata ? { ...movie.providerMetadata } : null;
 }
 
+export function certificationLabel(movie: ListingMovieCard) {
+  const rating = displayMetadata(movie)?.certification;
+  // Local programme data can override the TMDB certificate, even on matched films.
+  if (!rating || movie.providerMetadata?.certification) return rating;
+  return /^(0|6|12|16|18)$/.test(rating) ? `FSK ${rating}` : rating;
+}
+
 export interface CinemaFilterOption {
   id: number;
   slug: string;
