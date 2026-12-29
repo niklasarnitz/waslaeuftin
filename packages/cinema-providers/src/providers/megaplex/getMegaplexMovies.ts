@@ -151,6 +151,7 @@ export const getMegaplexMovies = async (
     );
 
     let index = 0;
+    let previousStart: string | undefined;
     for (const group of $(".day-group").toArray()) {
       const heading = clean($(group).find("h3").first().text());
       const explicit = /(\d{2})\.(\d{2})\.(\d{4})/.exec(heading);
@@ -167,11 +168,16 @@ export const getMegaplexMovies = async (
         throw new Error("Megaplex: missing screening date");
       for (const element of links) {
         const anchor = $(element);
-        const event = events[index++];
         const time = /^(\d{2}:\d{2})(?:\s*\*)?$/.exec(
           clean(anchor.attr("title")),
         )?.[1];
         const start = `${day}T${time}:00`;
+        // JSON-LD can list simultaneous screenings of a film only once.
+        const event =
+          start === previousStart && events[index]?.startDate !== start
+            ? undefined
+            : events[index++];
+        previousStart = start;
         const bookingUrl = new URL(anchor.attr("href")!, ORIGIN);
         const ids = /^\/ticket\/([1-9]\d*)\/([1-9]\d*)$/.exec(
           bookingUrl.pathname,
@@ -229,6 +235,8 @@ export const getMegaplexMovies = async (
         sessions.set(sessionId, showing);
       }
     }
+    if (index < events.length)
+      throw new Error(`Megaplex: unmatched screening event at ${filmUrl}`);
   }
   if (!sessions.size) throw new Error("Megaplex: empty cinema programme");
   return {

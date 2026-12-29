@@ -302,6 +302,28 @@ test("Megaplex imports the full HTML programme beyond the 20-event JSON-LD cap",
   );
 });
 
+test("Megaplex keeps simultaneous screenings that JSON-LD lists once, but rejects any other gap", async () => {
+  const html = await fixture("megaplex-linz-detail");
+  const before = (await megaplex("linz")).showings.length;
+  const $ = load(html);
+  const first = $(".day-group a[href^='/ticket/']").first();
+  first.after(first.clone().attr("href", "/ticket/58380/999999"));
+  const catalog = await megaplex("linz", $.html());
+  expect(catalog.showings).toHaveLength(before + 1);
+  expect(catalog.showings.slice(0, 2)).toMatchObject([
+    {
+      providerSessionId: "linz:547011",
+      dateTime: new Date("2026-11-06T14:15:00Z"),
+    },
+    {
+      providerSessionId: "linz:999999",
+      dateTime: new Date("2026-11-06T14:15:00Z"),
+    },
+  ]);
+  first.next().attr("title", "15:20");
+  await expect(megaplex("linz", $.html())).rejects.toThrow("mismatch");
+});
+
 test("Metropol accepts its first-party venue domain but rejects another Megaplex venue", async () => {
   const catalog = await megaplex("metropol");
   expect(catalog.showings).toHaveLength(9);
