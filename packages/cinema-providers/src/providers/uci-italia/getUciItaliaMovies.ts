@@ -3,14 +3,14 @@ import moment from "moment-timezone";
 
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/internal/ProviderCatalog";
 import {
+  describeFailedResponse,
+  fetchTextWithBun,
+} from "@waslaeuftin/cinema-providers/internal/fetchText";
+import {
   movieFallback,
   plainText,
 } from "@waslaeuftin/cinema-providers/internal/providers/nativeMetadata";
 
-type Request = (
-  url: string,
-  init?: RequestInit,
-) => Promise<Pick<Response, "status" | "text">>;
 type Node = [string, string, unknown, Record<string, unknown>];
 // Canonical public origin; www redirects through Queue-it before redirecting here.
 const origin = "https://ucicinemas.it";
@@ -114,7 +114,7 @@ const localTime = (date: string, time: string) => {
 export const getUciItaliaMovies = async (
   cinemaId: number,
   mapping: string,
-  request: Request = fetch,
+  request: typeof fetchTextWithBun = fetchTextWithBun,
 ): Promise<ProviderCatalog> => {
   if (
     !Number.isSafeInteger(cinemaId) ||
@@ -124,14 +124,16 @@ export const getUciItaliaMovies = async (
     fail();
   const sourceUrl = `${origin}/cinema/${mapping}`;
   const read = async (url: string) => {
-    const response = await request(url, {
-      headers: { Accept: "text/html" },
-      redirect: "error",
-      signal: AbortSignal.timeout(60_000),
-    });
+    // Like UCI Germany, the site blocks the production datacenter IP.
+    const response = await request(
+      url,
+      { Accept: "text/html" },
+      undefined,
+      process.env.UCI_PROXY_URL || undefined,
+    );
     if (response.status !== 200)
-      throw new Error(`UciItalia: programme HTTP ${response.status}`);
-    return flight(await response.text());
+      throw new Error(`UciItalia: ${describeFailedResponse(response)}`);
+    return flight(response.body);
   };
   const initial = await read(sourceUrl);
   const selector = (page: ReturnType<typeof flight>) => {

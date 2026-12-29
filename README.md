@@ -104,15 +104,15 @@ Use an existing `ITALY` cinema and run `bun apps/nextjs/scripts/configure-native
 from the root. The command previews a live programme. Verify the venue, booking links
 and reuse permissions before adding `--apply`. It does not create cinemas.
 
-| Provider | Mapping | Examples |
-| --- | --- | --- |
-| Webtic | Numeric LocalId from the Webtic directory | Notorious Curno `6122`, Arcadia Melzo `5085`, Cinelandia Como `5343`, Astra Como `5689` |
-| 18tickets | Venue subdomain without `.18tickets.it`, not the group homepage | Eurcine `eurcine.ccroma`, Lux Aprilia `luxaprilia` |
-| 2Tickets | Numeric venue ID after `/Biglietto/Esercizio/Titoli/` | Teatro Bismantova `5767` |
-| Cinebot | Venue slug on `ticket.cinebot.it` | Cinema Teatro Corallo `corallobardolino` |
-| LiveTicket | Venue path on `www.liveticket.it` without leading or trailing slash | Cinema Aprica `cinemaaprica` |
-| UciItalia | Slug after `/cinema/` on ucicinemas.it | `uci-cinemas-bicocca-milano` |
-| TheSpace | Numeric Vue venue ID from the booking link | Bologna `1003` (unverified: guest API returned HTTP 403) |
+| Provider   | Mapping                                                             | Examples                                                                                |
+| ---------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Webtic     | Numeric LocalId from the Webtic directory                           | Notorious Curno `6122`, Arcadia Melzo `5085`, Cinelandia Como `5343`, Astra Como `5689` |
+| 18tickets  | Venue subdomain without `.18tickets.it`, not the group homepage     | Eurcine `eurcine.ccroma`, Lux Aprilia `luxaprilia`                                      |
+| 2Tickets   | Numeric venue ID after `/Biglietto/Esercizio/Titoli/`               | Teatro Bismantova `5767`                                                                |
+| Cinebot    | Venue slug on `ticket.cinebot.it`                                   | Cinema Teatro Corallo `corallobardolino`                                                |
+| LiveTicket | Venue path on `www.liveticket.it` without leading or trailing slash | Cinema Aprica `cinemaaprica`                                                            |
+| UciItalia  | Slug after `/cinema/` on ucicinemas.it                              | `uci-cinemas-bicocca-milano`                                                            |
+| TheSpace   | Numeric Vue venue ID from the booking link                          | Bologna `1003` (unverified: guest API returned HTTP 403)                                |
 
 Manual and scheduled runs update observed sessions. A missing session alone does
 not withdraw a listing because these sources can return partial schedules.
@@ -135,8 +135,8 @@ templates are not assumed compatible.
 
 UCI blocks the production datacenter IP, including browser-like TLS clients.
 Set `UCI_PROXY_URL` to the private home-egress HTTP CONNECT proxy managed in
-`niklasarnitz/ops` (`stacks/uci-proxy`). It permits only delta → UCI on port 443
-over Tailscale, without intercepting TLS. Discovery and programme fetches use
+`niklasarnitz/ops` (`stacks/uci-proxy`). It permits only delta → UCI Germany and
+UCI Italy on port 443 over Tailscale, without intercepting TLS. Discovery and programme fetches use
 this proxy in both Node and Bun; other providers remain direct. Leave it empty
 for local direct requests. Proxy failures fail the refresh normally, retaining
 previous listings and freshness rather than silently returning an empty feed.
