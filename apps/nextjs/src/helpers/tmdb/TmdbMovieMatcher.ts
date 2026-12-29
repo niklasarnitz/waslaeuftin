@@ -10,7 +10,6 @@ import {
   normalizeTitleOrdinals,
 } from "@waslaeuftin/core";
 import { env } from "@waslaeuftin/env";
-import { RateLimitedQueue } from "@waslaeuftin/helpers/RateLimitedQueue";
 import {
   hasTmdbTitleConflict,
   scoreTmdbCandidate,
@@ -28,6 +27,7 @@ import {
   publishedCredits,
   publishedDirectingTeams,
 } from "@waslaeuftin/helpers/tmdb/screeningEvidence";
+import { tmdbQueue } from "@waslaeuftin/helpers/tmdb/tmdbQueue";
 import { TmdbMatchEvaluation } from "@waslaeuftin/types/TmdbMatchEvaluation";
 import { TmdbMovieSearchResponse } from "@waslaeuftin/types/TmdbMovieSearchResponse";
 import { TmdbMovieSearchResult } from "@waslaeuftin/types/TmdbMovieSearchResult";
@@ -54,7 +54,6 @@ export class TmdbMovieMatcher {
   private readonly alternativeTitleCache = new Map<number, string[]>();
   private readonly personAliasCache = new Map<number, string[]>();
   private readonly detailsCache = new Map<string, TmdbMovieDetailsResponse>();
-  private readonly rateLimitQueue = new RateLimitedQueue(3, 334); // 3 concurrent requests, ~334ms between requests
 
   async evaluate(
     title: string,
@@ -848,7 +847,7 @@ export class TmdbMovieMatcher {
     const searchCandidates = new Map<number, TmdbMovieSearchResult>();
 
     const search = (query: string, language: string, broaden = false) =>
-      this.rateLimitQueue.run(async () => {
+      tmdbQueue.run(async () => {
         const searchUrl = new URL("https://api.themoviedb.org/3/search/movie");
         searchUrl.searchParams.set("api_key", env.TMDB_API_KEY);
         searchUrl.searchParams.set("query", query);
@@ -1027,7 +1026,7 @@ export class TmdbMovieMatcher {
     if (evidence.tmdbId) {
       // An explicit native ID selects a candidate, not an unconditional match.
       // It still goes through the same title, year, director and runtime checks.
-      const details = await this.rateLimitQueue.run(async () => {
+      const details = await tmdbQueue.run(async () => {
         const url = new URL(
           `https://api.themoviedb.org/3/movie/${evidence.tmdbId}`,
         );
@@ -1587,7 +1586,7 @@ export class TmdbMovieMatcher {
         .slice(0, 7)) {
         let aliases = this.alternativeTitleCache.get(candidate.id);
         if (!aliases) {
-          aliases = await this.rateLimitQueue.run(async () => {
+          aliases = await tmdbQueue.run(async () => {
             const url = new URL(
               `https://api.themoviedb.org/3/movie/${candidate.id}/alternative_titles`,
             );
@@ -2329,7 +2328,7 @@ export class TmdbMovieMatcher {
         this.personAliasCache.has(person.id)
       )
         continue;
-      const aliases = await this.rateLimitQueue.run(async () => {
+      const aliases = await tmdbQueue.run(async () => {
         const url = new URL(`https://api.themoviedb.org/3/person/${person.id}`);
         url.searchParams.set("api_key", env.TMDB_API_KEY);
         const response = await fetch(url, {
@@ -2358,7 +2357,7 @@ export class TmdbMovieMatcher {
     const cacheKey = `${tmdbMovieId}:${language}`;
     const cached = this.detailsCache.get(cacheKey);
     if (cached) return cached;
-    const details = await this.rateLimitQueue.run(async () => {
+    const details = await tmdbQueue.run(async () => {
       const url = new URL(`https://api.themoviedb.org/3/movie/${tmdbMovieId}`);
       url.searchParams.set("api_key", env.TMDB_API_KEY);
       if (language) url.searchParams.set("language", language);

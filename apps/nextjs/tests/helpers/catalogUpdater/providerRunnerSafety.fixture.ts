@@ -164,6 +164,7 @@ const mockDb = {
 mock.module("@waslaeuftin/db/client", () => ({ db: mockDb }));
 let releaseFetch = () => {};
 let fetchGate = Promise.resolve();
+let gatedProvider: string | undefined;
 let fetchError: unknown;
 let fetchProgress: FetchProgressReporter | undefined;
 let persistProgress: ResolveProgressReporter | undefined;
@@ -180,7 +181,7 @@ mock.module("@waslaeuftin/helpers/catalogUpdater/providerFetchers", () => ({
     cinemaWhere: {},
     fetch: async (progress?: FetchProgressReporter) => {
       fetchProgress = progress;
-      await fetchGate;
+      if (!gatedProvider || gatedProvider === name) await fetchGate;
       if (fetchError) throw fetchError;
       return {
         movies: [],
@@ -366,7 +367,7 @@ const releaseLateFetch = releaseFetch;
 const fetchRows = rows.slice(-2);
 assert.deepEqual(
   fetchRows.map((row) => row.status),
-  ["RUNNING", "QUEUED"],
+  ["RUNNING", "RUNNING"],
 );
 assert.ok(expireBatch);
 // A heartbeat already waiting for the reservation lock must not renew later.
@@ -382,12 +383,32 @@ assert.deepEqual((await stuck).failedProviders, ["One", "Two"]);
 assert.ok(fetchRows.every((row) => row.status === "FAILED"));
 assert.ok(
   fetchRows.every(
-    (row) => row.error === "Batch runtime limit exceeded (2 hours).",
+    (row) => row.error === "Provider runtime limit exceeded (2 hours).",
   ),
 );
 assert.ok(
   writes.slice(beforeExpiredHeartbeat).every(({ data }) => !data.updatedAt),
 );
+
+// Providers run in parallel: one that hangs uses up only its own time.
+gatedProvider = "One";
+fetchGate = new Promise<void>((resolve) => {
+  releaseFetch = resolve;
+});
+const oneStuck = runner.runProviderUpdates({});
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.deepEqual(
+  rows.slice(-2).map((row) => row.status),
+  ["RUNNING", "SUCCEEDED"],
+);
+expireBatch();
+assert.deepEqual((await oneStuck).failedProviders, ["One"]);
+assert.deepEqual(
+  rows.slice(-2).map((row) => row.status),
+  ["FAILED", "SUCCEEDED"],
+);
+releaseFetch();
+gatedProvider = undefined;
 
 // A replacement can reserve immediately, while the old fetch is still pending.
 fetchGate = new Promise<void>((resolve) => {
