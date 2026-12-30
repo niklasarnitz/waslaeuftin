@@ -1,8 +1,12 @@
 import { unstable_cache } from "next/cache";
 
 import type { MatchingDashboardProps } from "@waslaeuftin/app/admin/_components/MatchingDashboard";
-import type { ProviderUpdateRun } from "@waslaeuftin/db";
+import type { AdminRun } from "@waslaeuftin/app/admin/_components/runData";
 import { adminMatchingQuery } from "@waslaeuftin/app/admin/_components/matchingData";
+import {
+  adminRunProjection,
+  readIdentityHolds,
+} from "@waslaeuftin/app/admin/_components/runData";
 import { db } from "@waslaeuftin/db/client";
 import { providerFetchers } from "@waslaeuftin/helpers/catalogUpdater/providerFetchers";
 
@@ -92,20 +96,29 @@ export const getAdminInventory = unstable_cache(
 export const getAdminRuns = async () => {
   // Seek into (provider, queuedAt) rather than ranking the entire history.
   const providers = providerFetchers.map(({ name }) => name);
-  const runs = await db.$queryRaw<ProviderUpdateRun[]>`
-    SELECT run.* FROM unnest(${providers}::text[]) AS configured(name)
+  const projection = await adminRunProjection();
+  const rows = await db.$queryRaw<AdminRun[]>`
+    SELECT ${projection} FROM unnest(${providers}::text[]) AS configured(name)
     CROSS JOIN LATERAL (
       SELECT * FROM "ProviderUpdateRun" WHERE provider = configured.name
       ORDER BY "queuedAt" DESC, id DESC LIMIT 10
     ) run
     ORDER BY run."queuedAt" DESC, run.id DESC
   `;
+  const normalize = (run: AdminRun): AdminRun => ({
+    ...run,
+    identityHolds: readIdentityHolds(run.identityHolds),
+  });
+  const runs = rows.map(normalize);
   const latestRun = runs[0];
   const latestBatch = latestRun
-    ? await db.providerUpdateRun.findMany({
-        where: { batchId: latestRun.batchId },
-        orderBy: { id: "asc" },
-      })
+    ? (
+        await db.$queryRaw<AdminRun[]>`
+        SELECT ${projection} FROM "ProviderUpdateRun" run
+        WHERE run."batchId" = ${latestRun.batchId}
+        ORDER BY run.id ASC
+      `
+      ).map(normalize)
     : [];
   return { runs, latestRun, latestBatch };
 };

@@ -382,6 +382,7 @@ describe("resolveAndPersistCatalog", () => {
         normalizedTitle: title,
         threshold: 0.68,
         bestCandidate: null,
+        decisionReason: candidate ? "matched" : "insufficient-evidence",
         acceptedCandidate: candidate
           ? {
               ...candidate,
@@ -1429,6 +1430,50 @@ describe("resolveAndPersistCatalog", () => {
     expect(storedShowings).toEqual(previous);
   });
 
+  test("a large native refresh keeps the cinemas saved before a later failure", async () => {
+    const { nativeCinemaSourceKey } =
+      await import("@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders");
+    const { persistNativeCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/persistNativeCatalog");
+    providerCinemas = Array.from(
+      { length: 51 },
+      (_, index) =>
+        ({
+          id: 1000 + index,
+          yorckCinemaId: String(2000 + index),
+          yorckCinemaSlug: `venue-${index}`,
+        }) as Cinema,
+    );
+    const ids = providerCinemas.map(({ id }) => id);
+    replacementTransaction.showing.createMany
+      .mockImplementationOnce(createShowings)
+      .mockImplementationOnce(() => Promise.reject(new Error("Save failed")));
+    await expect(
+      persistNativeCatalog([
+        {
+          provider: "Yorck",
+          fetchedCinemaIds: ids,
+          cinemaSourceKeys: Object.fromEntries(
+            providerCinemas.map((cinema) => [
+              cinema.id,
+              nativeCinemaSourceKey(cinema),
+            ]),
+          ),
+          movies: [],
+          showings: ids.map((cinemaId) => ({
+            cinemaId,
+            movieName: "Film",
+            provider: "Yorck",
+            providerFilmId: "film",
+            providerSessionId: `session-${cinemaId}`,
+            dateTime: new Date("2099-12-01T18:00:00Z"),
+          })),
+        },
+      ]),
+    ).rejects.toThrow("Save failed");
+    expect(storedShowings.map((row) => row.cinemaId)).toEqual(ids.slice(0, 50));
+  });
+
   test("native refresh rejects duplicate session identities and changed provider ownership", async () => {
     const { persistNativeCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/persistNativeCatalog");
@@ -1689,6 +1734,10 @@ describe("resolveAndPersistCatalog", () => {
                 providerSessionId: scenario === "legacy" ? "" : "session-a",
               },
             ];
+      storedShowings = storedShowings.map((row, index) => ({
+        ...row,
+        id: index + 1,
+      }));
       const before = structuredClone(storedShowings);
       const incoming =
         scenario === "lost sessions"
@@ -1712,10 +1761,11 @@ describe("resolveAndPersistCatalog", () => {
         [catalog],
         [...incoming, later],
       );
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         heldShowings: incoming.length,
         createdCount: 1,
       });
+      expect(result.identityHolds).toHaveLength(incoming.length);
       expect(storedShowings.slice(0, before.length)).toEqual(before);
       expect(storedShowings.at(-1)).toMatchObject({
         providerSessionId: "later",
@@ -1797,7 +1847,7 @@ describe("resolveAndPersistCatalog", () => {
       for (const createdCount of [1, 0]) {
         expect(
           await persistProviderShowings([catalog], [...incoming, later]),
-        ).toEqual({ heldShowings: 0, createdCount });
+        ).toEqual({ heldShowings: 0, createdCount, identityHolds: [] });
         expect(storedShowings).toHaveLength(4);
         expect(storedShowings.slice(0, 2)).toEqual(history);
         expect(storedShowings[2]!.isListed).toBe(false);
@@ -1824,7 +1874,7 @@ describe("resolveAndPersistCatalog", () => {
       else for (const row of incoming) row.sourceProvider = "KinoHeld";
       const history = structuredClone(storedShowings);
       const writes = freshnessWrites();
-      expect(await persistProviderShowings([catalog], incoming)).toEqual({
+      expect(await persistProviderShowings([catalog], incoming)).toMatchObject({
         heldShowings: 3,
         createdCount: 0,
       });
@@ -1865,7 +1915,9 @@ describe("resolveAndPersistCatalog", () => {
       const before = structuredClone(storedShowings);
       const writes = freshnessWrites();
       for (const createdCount of complete ? [2, 0] : [0, 0])
-        expect(await persistProviderShowings([catalog], incoming)).toEqual({
+        expect(
+          await persistProviderShowings([catalog], incoming),
+        ).toMatchObject({
           heldShowings: complete ? 0 : 3,
           createdCount,
         });
@@ -1888,18 +1940,10 @@ describe("resolveAndPersistCatalog", () => {
     },
   );
 
-  test("a new session cannot authorize a fallback change on the next regular import", async () => {
+  test("a confirmed session survives an abstention, while a conflicting film only blocks its own room", async () => {
     const { resolveAndPersistCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
     const catalog = standardCatalog();
-    catalog.showings[1]!.dateTime = new Date("2099-12-02T18:00:00Z");
-    await resolveAndPersistCatalog([
-      { ...catalog, showings: catalog.showings.slice(0, 1) },
-    ]);
-    storedShowings[0]!.matchEvaluatedAt = new Date(
-      Date.now() - 25 * 60 * 60 * 1000,
-    );
-    const fallback = storedShowings[0]!.movieId;
     acceptedCandidate = {
       tmdbMovieId: 670,
       title: "Film",
@@ -1907,19 +1951,98 @@ describe("resolveAndPersistCatalog", () => {
       confidence: 0.99,
     };
     storedTmdbMetadataIds.add(670);
-    for (let i = 0; i < 2; i++) {
-      const result = await resolveAndPersistCatalog([catalog]);
-      expect(result.heldShowings).toBe(1);
-      expect(storedShowings[0]).toMatchObject({
-        movieId: fallback,
-        isListed: true,
-      });
-      expect(storedShowings[1]!.movieId).not.toBe(fallback);
-    }
+    await resolveAndPersistCatalog([catalog]);
+    const original = structuredClone(storedShowings);
+    acceptedCandidate = null;
+    catalog.showings[0]!.providerFilmId = "different-film";
+    catalog.showings[1]!.evidence = { runtimeMinutes: 103 };
+    catalog.showings[1]!.bookingUrl = "https://example.test/updated";
+    const result = await resolveAndPersistCatalog([catalog]);
+    expect(result.identityHolds).toMatchObject([
+      {
+        cinemaId: 10,
+        previousMovieId: original[0]!.movieId,
+        reason: "Provider film ID changed for the same session",
+      },
+    ]);
+    expect(storedShowings).toEqual([
+      original[0]!,
+      { ...original[1]!, bookingUrl: "https://example.test/updated" },
+    ]);
   });
 
+  test.each([0.89, 0.9])(
+    "regular imports promote verified fallback sessions at high confidence: %s",
+    async (confidence) => {
+      const { resolveAndPersistCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+      const catalog = standardCatalog();
+      catalog.showings[1]!.dateTime = new Date("2099-12-02T18:00:00Z");
+      await resolveAndPersistCatalog([
+        { ...catalog, showings: catalog.showings.slice(0, 1) },
+      ]);
+      storedShowings[0]!.matchEvaluatedAt = new Date(
+        Date.now() - 25 * 60 * 60 * 1000,
+      );
+      const fallback = storedShowings[0]!.movieId;
+      acceptedCandidate = {
+        tmdbMovieId: 670,
+        title: "Film",
+        posterPath: null,
+        confidence,
+      };
+      storedTmdbMetadataIds.add(670);
+      for (let i = 0; i < 2; i++) {
+        const result = await resolveAndPersistCatalog([catalog]);
+        expect(result.heldShowings).toBe(confidence === 0.9 ? 0 : 1);
+        expect(storedShowings[0]).toMatchObject({
+          movieId: fallback,
+          isListed: confidence < 0.9,
+        });
+        expect(storedShowings.filter((row) => row.isListed)).toHaveLength(2);
+        expect(storedShowings[1]!.movieId).not.toBe(fallback);
+      }
+    },
+  );
+
+  test.each([670, 671])(
+    "a corrected runtime can only promote the previously rejected film: %s",
+    async (tmdbMovieId) => {
+      const { resolveAndPersistCatalog } =
+        await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
+      const catalog = standardCatalog();
+      const showing = catalog.showings[0]!;
+      catalog.showings = [showing];
+      showing.evidence = { director: "Ada", runtimeMinutes: 165 };
+      await resolveAndPersistCatalog([catalog]);
+      Object.assign(storedShowings[0]!.matchEvaluation!, {
+        decisionReason: "identity-evidence-conflict",
+        rejectedCandidates: [
+          {
+            tmdbMovieId: 670,
+            runtimeConflict: true,
+            directorConflict: false,
+            observedRuntime: 152,
+            observedDirectors: ["Ada"],
+          },
+        ],
+      });
+      showing.evidence = { director: "Ada", runtimeMinutes: 150 };
+      acceptedCandidate = {
+        tmdbMovieId,
+        title: "Film",
+        confidence: 0.98,
+        posterPath: null,
+      };
+      storedTmdbMetadataIds.add(tmdbMovieId);
+      const result = await resolveAndPersistCatalog([catalog]);
+      expect(result.heldShowings).toBe(tmdbMovieId === 670 ? 0 : 1);
+      expect(storedShowings[0]!.isListed).toBe(tmdbMovieId !== 670);
+    },
+  );
+
   test.each(["Cinfinity", "KinoTicketsExpress"])(
-    "%s retry can identify a legacy fallback only by a unique unchanged ticket link",
+    "%s can identify a legacy fallback only by a unique unchanged ticket link",
     async (provider) => {
       const { resolveAndPersistCatalog } =
         await import("@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog");
@@ -1950,7 +2073,6 @@ describe("resolveAndPersistCatalog", () => {
         onProgress: () => {},
       };
       showing.providerSessionId = provider === "Cinfinity" ? "123" : ticket;
-      expect((await resolveAndPersistCatalog([catalog])).heldShowings).toBe(1);
       legacy.bookingUrl = "https://example.test/booking/other";
       expect(
         (await resolveAndPersistCatalog([catalog], retry)).heldShowings,
@@ -1978,9 +2100,7 @@ describe("resolveAndPersistCatalog", () => {
         ).heldShowings,
       ).toBe(1);
       expect(legacy.isListed).toBe(true);
-      expect(
-        (await resolveAndPersistCatalog([catalog], retry)).heldShowings,
-      ).toBe(0);
+      expect((await resolveAndPersistCatalog([catalog])).heldShowings).toBe(0);
       expect(legacy.isListed).toBe(false);
       const listed = storedShowings.filter((row) => row.isListed);
       expect(listed).toHaveLength(1);
@@ -2681,7 +2801,7 @@ describe("resolveAndPersistCatalog", () => {
   });
 
   test.each(["CineStar", "native"])(
-    "%s keeps successful venues when another venue fails",
+    "%s keeps successful venues when another venue fails or never answers",
     async (provider) => {
       const providers = await import("@waslaeuftin/cinema-providers/server");
       const natives =
@@ -2692,10 +2812,12 @@ describe("resolveAndPersistCatalog", () => {
         { id: 10, lastFetchedAt: null, cineStarCinemaId: 101 },
         { id: 11, lastFetchedAt: null, cineStarCinemaId: 102 },
         { id: 12, lastFetchedAt: null, cineStarCinemaId: 103 },
+        { id: 13, lastFetchedAt: null, cineStarCinemaId: 104 },
       ] as Cinema[];
       const fetch = async (cinemaId: number) => {
         if (cinemaId === 11) throw new Error("fixture outage");
         if (cinemaId === 12) return { movies: [], showings: [] };
+        if (cinemaId === 13) return new Promise<never>(() => undefined);
         return {
           movies: [],
           showings: [
@@ -2718,6 +2840,15 @@ describe("resolveAndPersistCatalog", () => {
               (_, cinema) => fetch(cinema.id),
             );
       const warnings = spyOn(console, "warn").mockImplementation(() => {});
+      const realSetTimeout = globalThis.setTimeout;
+      const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+        callback: () => void,
+        delay: number,
+      ) =>
+        realSetTimeout(
+          callback,
+          delay === 10 * 60_000 ? 20 : delay,
+        )) as typeof setTimeout);
       const chunks: number[][] = [];
       const progress = {
         onCinemasSelected: () => undefined,
@@ -2731,14 +2862,16 @@ describe("resolveAndPersistCatalog", () => {
             ? await fetchCineStarCatalog(progress)
             : await fetchNativeCatalog("Yorck", progress);
         expect(catalog.fetchedCinemaIds).toEqual([10]);
-        expect(catalog.failedCinemaIds).toEqual([11, 12]);
+        expect(catalog.failedCinemaIds).toEqual([11, 12, 13]);
         expect(catalog.showings).toHaveLength(1);
-        expect(chunks).toEqual([[3, 2]]);
+        expect(chunks).toEqual([[4, 3]]);
         const logs = JSON.stringify(warnings.mock.calls);
         expect(logs).toContain("cinema 11: Provider request or parsing failed");
         expect(logs).toContain("cinema 12: Unconfirmed empty cinema programme");
+        expect(logs).toContain("cinema 13: Cinema time limit exceeded");
         expect(logs).not.toContain("fixture outage");
       } finally {
+        timers.mockRestore();
         warnings.mockRestore();
         spy.mockRestore();
       }

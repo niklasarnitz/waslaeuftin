@@ -1,5 +1,6 @@
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/server";
 import type { Cinema } from "@waslaeuftin/db";
+import type { IdentityHold } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
 import type { ResolveProgressReporter } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 import { Prisma } from "@waslaeuftin/db";
 import { db } from "@waslaeuftin/db/client";
@@ -8,7 +9,10 @@ import {
   nativeProviderNames,
   nativeProviderWhere,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
-import { reconcileProgramme } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
+import {
+  reconcileProgramme,
+  splitCinemaBatches,
+} from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
 import { resolveAndPersistCatalog } from "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog";
 
 export type NativeCinemaMapping = Pick<
@@ -44,7 +48,8 @@ export type NativeCinemaMapping = Pick<
 > & { previousSourceKey: string };
 
 // Movie resolution happens before the transaction. Listings, source metadata,
-// onboarding mappings and freshness change together, or not at all.
+// onboarding mappings and freshness change together, or not at all: per cinema
+// in a refresh, for the whole catalogue in an activation.
 export const persistNativeCatalog = async (
   catalogs: ProviderCatalog[],
   progress?: ResolveProgressReporter,
@@ -90,82 +95,110 @@ export const persistNativeCatalog = async (
     catalogs,
     progress,
     async (showings, activeCatalogs, promotions) => {
-      const activeCinemaIds = new Set(
-        activeCatalogs.flatMap((catalog) => catalog.fetchedCinemaIds ?? []),
-      );
-      const cinemaIds = [...activeCinemaIds];
-      if (!cinemaIds.length) return { createdCount: 0, heldShowings: 0 };
-      return db.$transaction(
-        async (tx) => {
-          await progress?.assertOwner?.(tx);
-          await tx.$queryRaw`
+      const persistBatch = (
+        cinemaIds: number[],
+        catalogs: ProviderCatalog[],
+        showings: Prisma.ShowingCreateManyInput[],
+      ) =>
+        db.$transaction(
+          async (tx) => {
+            await progress?.assertOwner?.(tx);
+            await tx.$queryRaw`
         SELECT "id" FROM "Cinema"
         WHERE "id" IN (${Prisma.join(cinemaIds)}) ORDER BY "id" FOR UPDATE
       `;
-          for (const { id, previousSourceKey, ...data } of mappings) {
-            if (!activeCinemaIds.has(id)) continue;
-            const previous = await tx.cinema.findUniqueOrThrow({
-              where: { id },
+            for (const { id, previousSourceKey, ...data } of mappings) {
+              if (!cinemaIds.includes(id)) continue;
+              const previous = await tx.cinema.findUniqueOrThrow({
+                where: { id },
+              });
+              if (
+                previous.canonicalCinemaId ||
+                nativeCinemaSourceKey(previous) !== previousSourceKey
+              )
+                throw new Error(
+                  "Native provider mapping changed before activation",
+                );
+              if (
+                previous.cinemaxxVueCinemasMetadataId ||
+                previous.cineStarCinemaId ||
+                previous.cineplexCinemaId ||
+                previous.cinfinityCinemaId ||
+                previous.cineplexxAtCinemaId ||
+                previous.isKinoTicketsExpress ||
+                previous.premiumKinoSubdomain ||
+                previous.comtradaCineOrderMetadataId
+              )
+                throw new Error(
+                  "Another direct provider was configured before activation",
+                );
+              await tx.cinema.update({ where: { id }, data });
+            }
+            const owned = await tx.cinema.findMany({
+              where: {
+                id: { in: cinemaIds },
+                ...nativeProviderWhere[provider],
+              },
             });
             if (
-              previous.canonicalCinemaId ||
-              nativeCinemaSourceKey(previous) !== previousSourceKey
+              owned.length !== cinemaIds.length ||
+              owned.some((cinema) => {
+                if (
+                  cinema.cinemaxxVueCinemasMetadataId ||
+                  cinema.cineStarCinemaId ||
+                  cinema.cineplexCinemaId ||
+                  cinema.cinfinityCinemaId ||
+                  cinema.cineplexxAtCinemaId ||
+                  cinema.isKinoTicketsExpress ||
+                  cinema.premiumKinoSubdomain ||
+                  cinema.comtradaCineOrderMetadataId
+                )
+                  return true;
+                const expected = catalogs
+                  .map((catalog) => catalog.cinemaSourceKeys?.[cinema.id])
+                  .filter(Boolean);
+                return (
+                  !expected.length ||
+                  expected.some((key) => key !== nativeCinemaSourceKey(cinema))
+                );
+              })
             )
-              throw new Error(
-                "Native provider mapping changed before activation",
-              );
-            if (
-              previous.cinemaxxVueCinemasMetadataId ||
-              previous.cineStarCinemaId ||
-              previous.cineplexCinemaId ||
-              previous.cinfinityCinemaId ||
-              previous.cineplexxAtCinemaId ||
-              previous.isKinoTicketsExpress ||
-              previous.premiumKinoSubdomain ||
-              previous.comtradaCineOrderMetadataId
-            )
-              throw new Error(
-                "Another direct provider was configured before activation",
-              );
-            await tx.cinema.update({ where: { id }, data });
-          }
-          const owned = await tx.cinema.findMany({
-            where: { id: { in: cinemaIds }, ...nativeProviderWhere[provider] },
-          });
-          if (
-            owned.length !== cinemaIds.length ||
-            owned.some((cinema) => {
-              if (
-                cinema.cinemaxxVueCinemasMetadataId ||
-                cinema.cineStarCinemaId ||
-                cinema.cineplexCinemaId ||
-                cinema.cinfinityCinemaId ||
-                cinema.cineplexxAtCinemaId ||
-                cinema.isKinoTicketsExpress ||
-                cinema.premiumKinoSubdomain ||
-                cinema.comtradaCineOrderMetadataId
-              )
-                return true;
-              const expected = activeCatalogs
-                .map((catalog) => catalog.cinemaSourceKeys?.[cinema.id])
-                .filter(Boolean);
-              return (
-                !expected.length ||
-                expected.some((key) => key !== nativeCinemaSourceKey(cinema))
-              );
-            })
-          )
-            throw new Error("Native provider mapping changed during refresh");
-          return reconcileProgramme(
-            tx,
-            activeCatalogs,
-            showings,
-            promotions,
-            mappings.length ? "activation" : "venue",
-          );
-        },
-        { timeout: 30_000 },
-      );
+              throw new Error("Native provider mapping changed during refresh");
+            return reconcileProgramme(
+              tx,
+              catalogs,
+              showings,
+              promotions,
+              mappings.length ? "activation" : "venue",
+            );
+          },
+          { timeout: 30_000 },
+        );
+      const identityHolds: IdentityHold[] = [];
+      let createdCount = 0;
+      const fetchedIds = [
+        ...new Set(
+          activeCatalogs.flatMap((catalog) => catalog.fetchedCinemaIds ?? []),
+        ),
+      ];
+      for (const batch of !mappings.length
+        ? splitCinemaBatches(activeCatalogs, showings)
+        : fetchedIds.length
+          ? [{ ids: fetchedIds, catalogs: activeCatalogs, showings }]
+          : []) {
+        const result = await persistBatch(
+          batch.ids,
+          batch.catalogs,
+          batch.showings,
+        );
+        createdCount += result.createdCount;
+        identityHolds.push(...result.identityHolds);
+      }
+      return {
+        createdCount,
+        heldShowings: identityHolds.length,
+        identityHolds,
+      };
     },
   );
 };

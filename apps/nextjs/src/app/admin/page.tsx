@@ -1,13 +1,15 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { type Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import type { AdminRun } from "@waslaeuftin/app/admin/_components/runData";
 import type { Countries, ProviderUpdateRun } from "@waslaeuftin/db";
 import {
   SignInButton,
   SignOutButton,
 } from "@waslaeuftin/app/admin/_components/AuthButtons";
 import { AutoRefresh } from "@waslaeuftin/app/admin/_components/AutoRefresh";
+import { IdentityHoldDetails } from "@waslaeuftin/app/admin/_components/IdentityHoldDetails";
 import { MatchingDashboard } from "@waslaeuftin/app/admin/_components/MatchingDashboard";
 import { ProgressBar } from "@waslaeuftin/app/admin/_components/ProgressBar";
 import { StartUpdateButton } from "@waslaeuftin/app/admin/_components/StartUpdateButton";
@@ -72,7 +74,7 @@ const phaseFraction = (run: ProviderUpdateRun) =>
   run.phaseTotal > 0 ? Math.min(run.phaseDone / run.phaseTotal, 1) : 0;
 
 const runProgress = (run: ProviderUpdateRun) => {
-  if (run.status === "SUCCEEDED") return 1;
+  if (run.status === "SUCCEEDED" || run.status === "PARTIAL") return 1;
   const [start, end] = PHASE_RANGES[run.phase];
   return start + (end - start) * phaseFraction(run);
 };
@@ -81,6 +83,8 @@ const runTone = (run: ProviderUpdateRun) => {
   switch (run.status) {
     case "SUCCEEDED":
       return "success";
+    case "PARTIAL":
+      return "partial";
     case "FAILED":
       return "failed";
     case "RUNNING":
@@ -125,6 +129,8 @@ const StatusBadge = ({ run }: { run: ProviderUpdateRun }) => (
         "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
       run.status === "FAILED" &&
         "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+      run.status === "PARTIAL" &&
+        "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
       run.status === "RUNNING" &&
         "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
       run.status === "QUEUED" &&
@@ -154,7 +160,7 @@ const ProviderCard = ({
   now,
 }: {
   provider: string;
-  runs: ProviderUpdateRun[];
+  runs: AdminRun[];
   cinemaCount: number;
   updateActive: boolean;
   now: Date;
@@ -164,7 +170,7 @@ const ProviderCard = ({
   const detail = latest ? phaseDetail(latest) : null;
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader className="gap-2 pb-4">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1.5">
@@ -188,11 +194,15 @@ const ProviderCard = ({
       <CardContent className="space-y-4">
         {latest ? (
           <div className="space-y-1.5">
-            <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+            <div className="flex justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
               <span>
                 {latest.status === "FAILED"
                   ? `Failed while: ${PHASE_LABELS[latest.phase].toLowerCase()}`
-                  : PHASE_LABELS[latest.phase]}
+                  : latest.status === "PARTIAL"
+                    ? latest.cinemasFailed
+                      ? `Completed with ${latest.cinemasFailed} failed cinemas`
+                      : "Completed with screening identity holds"
+                    : PHASE_LABELS[latest.phase]}
                 {detail ? ` · ${detail}` : ""}
               </span>
               <span>{Math.round(runProgress(latest) * 100)}%</span>
@@ -224,6 +234,7 @@ const ProviderCard = ({
                 }
               />
             </dl>
+            <IdentityHoldDetails run={latest} />
             {latest.status === "FAILED" && latest.error ? (
               <details className="pt-1">
                 <summary className="cursor-pointer text-xs text-red-700 dark:text-red-400">
@@ -248,34 +259,50 @@ const ProviderCard = ({
                   <th className="py-1 pr-2 font-medium">Started</th>
                   <th className="py-1 pr-2 font-medium">Duration</th>
                   <th className="py-1 pr-2 font-medium">Trigger</th>
-                  <th className="w-24 py-1 font-medium">Progress</th>
+                  <th className="hidden w-24 py-1 font-medium sm:table-cell">
+                    Progress
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {runs.map((run) => (
-                  <tr
-                    key={run.id}
-                    className="border-t border-slate-100 dark:border-slate-800"
-                    title={run.error ?? undefined}
-                  >
-                    <td className="py-1.5 pr-2">
-                      <span className="text-muted-foreground mr-1.5">
-                        #{run.id}
-                      </span>
-                      <StatusBadge run={run} />
-                    </td>
-                    <td className="py-1.5 pr-2 whitespace-nowrap">
-                      {formatDate(run.startedAt ?? run.queuedAt)}
-                    </td>
-                    <td className="py-1.5 pr-2">{formatDuration(run, now)}</td>
-                    <td className="py-1.5 pr-2">{run.trigger}</td>
-                    <td className="py-1.5">
-                      <ProgressBar
-                        value={runProgress(run)}
-                        tone={runTone(run)}
-                      />
-                    </td>
-                  </tr>
+                  <Fragment key={run.id}>
+                    <tr
+                      className="border-t border-slate-100 dark:border-slate-800"
+                      title={run.error ?? undefined}
+                    >
+                      <td className="py-1.5 pr-2">
+                        <span className="text-muted-foreground mr-1.5">
+                          #{run.id}
+                        </span>
+                        <StatusBadge run={run} />
+                      </td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">
+                        {formatDate(run.startedAt ?? run.queuedAt)}
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        {formatDuration(run, now)}
+                      </td>
+                      <td className="py-1.5 pr-2">{run.trigger}</td>
+                      <td className="hidden py-1.5 sm:table-cell">
+                        <ProgressBar
+                          value={runProgress(run)}
+                          tone={runTone(run)}
+                        />
+                      </td>
+                    </tr>
+                    {run.identityHoldCount > 0 ||
+                    (run.status === "PARTIAL" && run.cinemasFailed > 0) ? (
+                      <tr>
+                        <td colSpan={5} className="pb-2">
+                          {run.cinemasFailed > 0
+                            ? `${run.cinemasFailed} failed cinemas`
+                            : null}
+                          <IdentityHoldDetails run={run} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -411,7 +438,10 @@ export default async function AdminPage({
   const batchFailed = latestBatch.filter(
     (run) => run.status === "FAILED",
   ).length;
-  // Failed runs are finished too, so they count as complete for the batch.
+  const batchPartial = latestBatch.filter(
+    (run) => run.status === "PARTIAL",
+  ).length;
+  // Failed and partial runs are finished too, so they count as complete.
   const batchProgress =
     latestBatch.length > 0
       ? latestBatch.reduce(
@@ -489,6 +519,7 @@ export default async function AdminPage({
               <span>
                 {batchFinished}/{latestBatch.length} providers finished
                 {batchFailed > 0 ? ` · ${batchFailed} failed` : ""}
+                {batchPartial > 0 ? ` · ${batchPartial} partial` : ""}
                 {currentRun ? ` · now: ${currentRun.provider}` : ""}
               </span>
               <span className="tabular-nums">
@@ -502,7 +533,9 @@ export default async function AdminPage({
                   ? "running"
                   : batchFailed > 0
                     ? "failed"
-                    : "success"
+                    : batchPartial > 0
+                      ? "partial"
+                      : "success"
               }
               className="h-3"
             />
@@ -516,6 +549,8 @@ export default async function AdminPage({
                       "border-emerald-300 text-emerald-800 dark:border-emerald-800 dark:text-emerald-300",
                     run.status === "FAILED" &&
                       "border-red-300 text-red-800 dark:border-red-800 dark:text-red-300",
+                    run.status === "PARTIAL" &&
+                      "border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-300",
                     run.status === "RUNNING" &&
                       "border-blue-300 text-blue-800 dark:border-blue-800 dark:text-blue-300",
                     run.status === "QUEUED" &&
@@ -523,6 +558,7 @@ export default async function AdminPage({
                   )}
                 >
                   {run.provider}
+                  {run.status === "PARTIAL" ? " · partial" : ""}
                 </span>
               ))}
             </div>

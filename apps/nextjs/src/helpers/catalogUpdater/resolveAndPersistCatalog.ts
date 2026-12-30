@@ -5,6 +5,7 @@ import type {
   RawProviderMovie,
 } from "@waslaeuftin/cinema-providers/server";
 import type { Prisma, Showing } from "@waslaeuftin/db";
+import type { IdentityChanges } from "@waslaeuftin/helpers/catalogUpdater/persistProviderShowings";
 import type { TmdbMatchEvaluation } from "@waslaeuftin/types/TmdbMatchEvaluation";
 import { isDanishProvider } from "@waslaeuftin/cinema-providers/server";
 import {
@@ -127,7 +128,7 @@ export const resolveAndPersistCatalog = async (
   persistShowings?: (
     showings: Prisma.ShowingCreateManyInput[],
     activeCatalogs: ProviderCatalog[],
-    promotions: Map<Prisma.ShowingCreateManyInput, number>,
+    changes: IdentityChanges,
   ) => ReturnType<typeof persistProviderShowings>,
 ) => {
   const sources = new Map<string, RawProviderMovie>();
@@ -404,6 +405,20 @@ export const resolveAndPersistCatalog = async (
     byNativeFilm.set(native, byNativeFilm.has(native) ? null : key);
   }
   const previousFallback = new Map<string, number | null>();
+  const runtimeCorrections = new Map<string, Map<number, number | null>>();
+  const established = new Map<
+    string,
+    {
+      tmdbMovieId: number;
+      preserve: {
+        movieId: number;
+        sourceEvidence: NonNullable<RawProviderMovie["evidence"]>;
+        matchEvaluation: TmdbMatchEvaluation;
+        matchEvaluatedAt: Date;
+        matcherVersion: number | null;
+      };
+    }
+  >();
   // Decisions whose evidence differs from the current source only in cast size.
   const castVariants = new Map<string, Set<string>>();
   for (const row of cacheRows) {
@@ -430,6 +445,23 @@ export const resolveAndPersistCatalog = async (
     const currentKey = byNativeFilm.get(
       sourceKeyFor({ ...previousSource, evidence: {} }),
     );
+    if (
+      currentKey &&
+      movie?.tmdbMovieId &&
+      evaluation.data.acceptedCandidate?.tmdbMovieId === movie.tmdbMovieId &&
+      !established.has(currentKey)
+    ) {
+      established.set(currentKey, {
+        tmdbMovieId: movie.tmdbMovieId,
+        preserve: {
+          movieId: movie.id,
+          sourceEvidence: evidence.data,
+          matchEvaluation: evaluation.data,
+          matchEvaluatedAt: row.matchEvaluatedAt,
+          matcherVersion: row.matcherVersion,
+        },
+      });
+    }
     if (currentKey && currentKey !== key) {
       const current = sources.get(currentKey)!;
       const sameCast = castsAgree(current.evidence, evidence.data);
@@ -440,6 +472,47 @@ export const resolveAndPersistCatalog = async (
           ...current,
           evidence: { ...current.evidence, ...evidence.data, cast },
         }) === currentKey;
+      // A provider can correct a placeholder runtime. The old rejection must
+      // identify the exact candidate and corroborate the same directing team.
+      if (
+        !compatible &&
+        sameCast &&
+        !evaluation.data.acceptedCandidate &&
+        movie?.tmdbMovieId === null &&
+        movie.canonicalKey.startsWith("source:") &&
+        evidence.data.director &&
+        evidence.data.director === current.evidence?.director &&
+        current.evidence.runtimeMinutes &&
+        evidence.data.runtimeMinutes &&
+        sourceKeyFor({
+          ...current,
+          evidence: {
+            ...current.evidence,
+            ...evidence.data,
+            cast,
+            runtimeMinutes: current.evidence.runtimeMinutes,
+          },
+        }) === currentKey
+      ) {
+        const targets =
+          runtimeCorrections.get(currentKey) ??
+          new Map<number, number | null>();
+        for (const candidate of evaluation.data.rejectedCandidates ?? []) {
+          if (
+            !candidate.runtimeConflict ||
+            candidate.directorConflict ||
+            candidate.titleConflict ||
+            !candidate.observedDirectors.length
+          )
+            continue;
+          const prior = targets.get(candidate.tmdbMovieId);
+          targets.set(
+            candidate.tmdbMovieId,
+            prior === undefined || prior === movie.id ? movie.id : null,
+          );
+        }
+        runtimeCorrections.set(currentKey, targets);
+      }
       if (
         sameCast &&
         sourceKeyFor({
@@ -1073,7 +1146,7 @@ export const resolveAndPersistCatalog = async (
 
   // Create all showings
   const showingData: Prisma.ShowingCreateManyInput[] = [];
-  const promotions = new Map<Prisma.ShowingCreateManyInput, number>();
+  const changes: IdentityChanges = new Map();
 
   for (const showing of activeShowings) {
     const sourceKey = sourceKeyFor({ ...showing, name: showing.movieName });
@@ -1127,14 +1200,44 @@ export const resolveAndPersistCatalog = async (
       matchEvaluation: decision?.evaluation,
     };
     showingData.push(row);
-    // A normal import may finish a previously confirmed promotion, never
-    // initiate one based on a fresh match alone.
-    const fallbackId = fallbackIds.get(sourceKey);
+    // Preserve the original decision and timestamp, never cache an abstention
+    // as a positive match. Persistence still verifies the exact occupied session.
+    const prior = established.get(sourceKey);
+    const evaluation = decision?.evaluation;
+    const rejected = evaluation?.rejectedCandidates?.find(
+      (candidate) => candidate.tmdbMovieId === prior?.tmdbMovieId,
+    );
+    if (
+      prior &&
+      evaluation &&
+      !evaluation.acceptedCandidate &&
+      !resolved.tmdbMovieId &&
+      (!showing.evidence?.tmdbId ||
+        showing.evidence.tmdbId === prior.tmdbMovieId) &&
+      !rejected?.directorConflict &&
+      !rejected?.titleConflict &&
+      (evaluation.decisionReason === "insufficient-evidence" ||
+        (evaluation.decisionReason === "identity-evidence-conflict" &&
+          rejected?.runtimeConflict))
+    ) {
+      changes.set(row, { preserve: prior.preserve });
+    }
+    const strongMatch =
+      evaluation?.decisionReason === "matched" &&
+      (evaluation.acceptedCandidate?.confidence ?? 0) >=
+        Math.max(0.9, evaluation.threshold) &&
+      row.matcherVersion === MOVIE_MATCHER_VERSION;
+    const fallbackId =
+      fallbackIds.get(sourceKey) ??
+      (strongMatch && resolved.tmdbMovieId
+        ? runtimeCorrections.get(sourceKey)?.get(resolved.tmdbMovieId)
+        : undefined);
     const confirmed = confirmedSources.get(sourceKey);
     if (
       fallbackId &&
       resolved.tmdbMovieId &&
       (progress?.retryUnmatched ||
+        strongMatch ||
         (confirmed?.evaluation.approvedFallbackMovieId === fallbackId &&
           confirmed.movie?.tmdbMovieId === resolved.tmdbMovieId)) &&
       storedTmdbMovieIds.has(resolved.tmdbMovieId) &&
@@ -1145,21 +1248,22 @@ export const resolveAndPersistCatalog = async (
         ...decision.evaluation,
         approvedFallbackMovieId: fallbackId,
       };
-      promotions.set(row, fallbackId);
+      changes.set(row, { promoteFrom: fallbackId });
     }
   }
 
   if (showingData.length !== activeShowings.length)
     throw new Error("Cannot refresh an unresolved cinema programme");
-  const { createdCount, heldShowings } = await catalogWrites.run(() =>
-    persistShowings
-      ? persistShowings(showingData, activeCatalogs, promotions)
-      : persistProviderShowings(
-          activeCatalogs,
-          showingData,
-          progress?.assertOwner,
-          promotions,
-        ),
+  const { createdCount, heldShowings, identityHolds } = await catalogWrites.run(
+    () =>
+      persistShowings
+        ? persistShowings(showingData, activeCatalogs, changes)
+        : persistProviderShowings(
+            activeCatalogs,
+            showingData,
+            progress?.assertOwner,
+            changes,
+          ),
   );
 
   console.info(
@@ -1170,6 +1274,7 @@ export const resolveAndPersistCatalog = async (
     canonicalMovies: canonicalMovieMap.size,
     totalShowings: createdCount,
     heldShowings,
+    identityHolds,
     tmdbMatched,
     tmdbUnmatched,
     staleMoviesDeleted: 0,

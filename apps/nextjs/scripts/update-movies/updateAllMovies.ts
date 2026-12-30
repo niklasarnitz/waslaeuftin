@@ -14,15 +14,17 @@ import { sendPushoverNotification } from "@waslaeuftin/helpers/notifications/sen
 const args = process.argv.slice(2);
 
 try {
-  const { failedProviders } = await runProviderUpdates({
+  const { failedProviders, partialProviders } = await runProviderUpdates({
     providers: args.filter((arg) => arg !== "--retry-unmatched"),
     retryUnmatched: args.includes("--retry-unmatched"),
   });
 
+  if (partialProviders.length)
+    console.warn(`Partial providers: ${partialProviders.join(", ")}`);
   if (failedProviders.length > 0) {
     console.error(`Failed providers: ${failedProviders.join(", ")}`);
     process.exitCode = 1;
-  } else {
+  } else if (!partialProviders.length) {
     console.info("Update finished successfully.");
   }
 } catch (err) {

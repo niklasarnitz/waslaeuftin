@@ -1,10 +1,11 @@
 import { cn } from "@waslaeuftin/lib/utils";
 
-type Tone = "running" | "success" | "failed" | "idle";
+type Tone = "running" | "success" | "partial" | "failed" | "idle";
 
 const toneClasses: Record<Tone, string> = {
   running: "bg-blue-500",
   success: "bg-emerald-500",
+  partial: "bg-amber-500",
   failed: "bg-red-500",
   idle: "bg-slate-400",
 };

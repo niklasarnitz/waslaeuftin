@@ -1039,6 +1039,7 @@ export class TmdbMovieMatcher {
         const response = await fetch(url, {
           headers: { Accept: "application/json" },
         });
+        if (response.status === 404) return undefined;
         if (!response.ok)
           throw new Error(
             `TMDB native identity failed (${response.status}) for ${evidence.tmdbId}`,
@@ -1054,6 +1055,10 @@ export class TmdbMovieMatcher {
           );
         return value;
       });
+      // Yorck sends placeholders such as ID 1. An ID unknown to TMDB is no
+      // evidence, and must not hold back the cinema's whole programme.
+      if (!details)
+        return this.evaluate(title, { ...evidence, tmdbId: undefined });
       this.detailsCache.set(`${details.id}:de-DE`, details);
       const english = await this.getIdentityDetails(details.id);
       const nativeCredits = compareFilmCredits(evidence, english);

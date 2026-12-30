@@ -35,7 +35,9 @@ const mockDb = {
     }) => {
       if (
         where.id &&
-        (data.status === "SUCCEEDED" || data.status === "FAILED")
+        (data.status === "SUCCEEDED" ||
+          data.status === "FAILED" ||
+          data.status === "PARTIAL")
       ) {
         finalStatus = data.status;
         finish?.();
@@ -190,9 +192,10 @@ test("CLI persists successful venues but reports an incomplete provider", async 
   operations.length = 0;
   try {
     const result = await runProviderUpdates({ retryUnmatched: true });
-    expect(result.failedProviders).toEqual(["TestProvider"]);
+    expect(result.failedProviders).toEqual([]);
+    expect(result.partialProviders).toEqual(["TestProvider"]);
     expect(operations).toEqual(["persistence", "freshness"]);
-    expect(finalStatus).toBe("FAILED");
+    expect(finalStatus).toBe("PARTIAL");
     expect(optionsSeen.at(-1)?.force).toBe(true);
   } finally {
     includeSchedule = partialFetch = false;
