@@ -151,8 +151,9 @@ templates are not assumed compatible.
 
 UCI blocks the production datacenter IP, including browser-like TLS clients.
 Set `UCI_PROXY_URL` to the private home-egress HTTP CONNECT proxy managed in
-`niklasarnitz/ops` (`stacks/uci-proxy`). It permits only delta → UCI Germany and
-UCI Italy on port 443 over Tailscale, without intercepting TLS. Discovery and programme fetches use
+`niklasarnitz/ops` (`stacks/uci-proxy`). It permits only delta → UCI Germany,
+UCI Italy and Reel Cinemas (UK), which block the server the same way, on port 443
+over Tailscale, without intercepting TLS. Discovery and programme fetches use
 this proxy in both Node and Bun; other providers remain direct. Leave it empty
 for local direct requests. Proxy failures fail the refresh normally, retaining
 previous listings and freshness rather than silently returning an empty feed.
