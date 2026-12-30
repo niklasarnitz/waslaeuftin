@@ -22,6 +22,7 @@ export type NativeCinemaMapping = Pick<
   | "yorckCinemaSlug"
   | "cinetixxCinemaId"
   | "cineprogBaseUrl"
+  | "cineamoCinemaId"
   | "dolphinHost"
   | "uciCinemaId"
   | "uciCinemaSlug"

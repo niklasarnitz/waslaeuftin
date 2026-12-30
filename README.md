@@ -134,6 +134,18 @@ Dolphin reads the public quick selector at Xinedome, Kino-Center Nastätten
 and Linden-Theater Geisenheim. The latter two use the compatible Cinster
 format. Missing sessions in this partial feed never imply cancellation.
 
+## Cineamo
+
+Cineamo reads the public showings API at `api.cineamo.com` for German cinemas
+without a working programme elsewhere. Apply `20261230170000_cineamo` before
+deploying. The importer keeps entries with a TMDB film ID and sneak previews.
+It skips all others, because concerts, courses and "geschlossen" notes look the
+same as films without an ID. A programme that changes between pages fails the
+refresh, so a partial list never withdraws screenings.
+
+Activate a reviewed venue with `configure-native-cinema.ts Cineamo <local-id>
+<cineamo-cinema-id>`, first without `--apply`.
+
 ## Yorck, Cinetixx, Cineprog and UCI
 
 All four sources participate in scheduled and manual provider updates. Configured

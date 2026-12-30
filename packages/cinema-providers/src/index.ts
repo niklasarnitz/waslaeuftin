@@ -9,6 +9,7 @@ export { getMoviesAtMovies } from "@waslaeuftin/cinema-providers/internal/provid
 export { getOdeonIeMovies } from "@waslaeuftin/cinema-providers/internal/providers/ireland/odeon";
 export { getOmniplexMovies } from "@waslaeuftin/cinema-providers/internal/providers/ireland/omniplex";
 export { getYorckMovies } from "@waslaeuftin/cinema-providers/internal/providers/yorck/getYorckMovies";
+export { getCineamoMovies } from "@waslaeuftin/cinema-providers/internal/providers/cineamo/getCineamoMovies";
 export { getCinetixxMovies } from "@waslaeuftin/cinema-providers/internal/providers/cinetixx/getCinetixxMovies";
 export { getCineprogMovies } from "@waslaeuftin/cinema-providers/internal/providers/cineprog/getCineprogMovies";
 export { getDolphinMovies } from "@waslaeuftin/cinema-providers/internal/providers/dolphin/getDolphinMovies";

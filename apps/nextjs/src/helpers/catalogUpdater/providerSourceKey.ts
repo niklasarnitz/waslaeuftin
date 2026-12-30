@@ -33,6 +33,7 @@ export const providerSourceKey = (
     cinema.yorckCinemaId,
     cinema.cinetixxCinemaId,
     cinema.cineprogBaseUrl,
+    cinema.cineamoCinemaId,
     cinema.uciCinemaId,
     cinema.dieselKinoSlug,
     cinema.starMovieSlug,

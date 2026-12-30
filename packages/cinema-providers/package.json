@@ -35,7 +35,8 @@
     "cheerio": "^1.2.0",
     "graphql": "catalog:",
     "moment-timezone": "catalog:",
-    "xior": "catalog:"
+    "xior": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

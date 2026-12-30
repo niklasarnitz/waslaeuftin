@@ -248,6 +248,7 @@ model Cinema {
   yorckCinemaSlug              String?
   cinetixxCinemaId             String?
   cineprogBaseUrl              String?
+  cineamoCinemaId              String?                     @unique
   uciCinemaId                  String?
   uciCinemaSlug                String?
   dieselKinoSlug               String?

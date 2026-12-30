@@ -7,6 +7,7 @@ import {
   get2TicketsMovies,
   get18TicketsMovies,
   getArcMovies,
+  getCineamoMovies,
   getCinebotMovies,
   getCinemaTimesMovies,
   getCineprogMovies,
@@ -83,6 +84,7 @@ export const nativeProviderNames = [
   "Yorck",
   "Cinetixx",
   "Cineprog",
+  "Cineamo",
   "Dolphin",
   "UCI",
   "DieselKino",
@@ -99,6 +101,7 @@ export const noNativeCinemaProvider = {
   yorckCinemaId: null,
   cinetixxCinemaId: null,
   cineprogBaseUrl: null,
+  cineamoCinemaId: null,
   dolphinHost: null,
   uciCinemaId: null,
   dieselKinoSlug: null,
@@ -127,6 +130,7 @@ export const nativeProviderWhere = {
   Yorck: { yorckCinemaId: { not: null } },
   Cinetixx: { cinetixxCinemaId: { not: null } },
   Cineprog: { cineprogBaseUrl: { not: null } },
+  Cineamo: { cineamoCinemaId: { not: null } },
   Dolphin: { dolphinHost: { not: null } },
   UCI: { uciCinemaId: { not: null } },
   DieselKino: { dieselKinoSlug: { not: null } },
@@ -175,6 +179,7 @@ export const nativeCinemaSourceKey = (cinema: Cinema) =>
     cinema.yorckCinemaSlug,
     cinema.cinetixxCinemaId,
     cinema.cineprogBaseUrl,
+    cinema.cineamoCinemaId,
     cinema.dolphinHost,
     cinema.uciCinemaId,
     cinema.uciCinemaSlug,
@@ -372,6 +377,10 @@ const fetchConfiguredCinema = (
       if (!cinema.cineprogBaseUrl)
         throw new Error(`Missing Cineprog mapping for cinema ${cinema.id}`);
       return getCineprogMovies(cinema.id, cinema.cineprogBaseUrl);
+    case "Cineamo":
+      if (!cinema.cineamoCinemaId || cinema.country !== "GERMANY")
+        throw new Error(`Invalid Cineamo mapping for cinema ${cinema.id}`);
+      return getCineamoMovies(cinema.id, cinema.cineamoCinemaId);
     case "Dolphin":
       if (!cinema.dolphinHost || cinema.country !== "GERMANY")
         throw new Error(`Invalid Dolphin mapping for cinema ${cinema.id}`);

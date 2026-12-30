@@ -75,6 +75,7 @@ try {
     yorckCinemaSlug: provider === "Yorck" ? (slug ?? null) : null,
     cinetixxCinemaId: provider === "Cinetixx" ? nativeId : null,
     cineprogBaseUrl: provider === "Cineprog" ? nativeId : null,
+    cineamoCinemaId: provider === "Cineamo" ? nativeId : null,
     dolphinHost: provider === "Dolphin" ? nativeId : null,
     uciCinemaId: provider === "UCI" ? nativeId : null,
     uciCinemaSlug: provider === "UCI" ? (slug ?? null) : null,
