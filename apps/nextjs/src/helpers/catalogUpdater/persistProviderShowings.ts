@@ -1,4 +1,5 @@
 import type { ProviderCatalog } from "@waslaeuftin/cinema-providers/server";
+import type { Movie, Showing } from "@waslaeuftin/db";
 import { isDanishProvider } from "@waslaeuftin/cinema-providers/server";
 import { Prisma } from "@waslaeuftin/db";
 import { db } from "@waslaeuftin/db/client";
@@ -8,9 +9,9 @@ import {
   noNativeCinemaProvider,
 } from "@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders";
 import { providerSourceKey } from "@waslaeuftin/helpers/catalogUpdater/providerSourceKey";
+import { TmdbMatchEvaluationSchema } from "@waslaeuftin/types/TmdbMatchEvaluation";
 
-export type IdentityChanges = Map<
-  Prisma.ShowingCreateManyInput,
+type IdentityChange =
   | { promoteFrom: number }
   | {
       preserve: Pick<
@@ -21,7 +22,10 @@ export type IdentityChanges = Map<
         | "matcherVersion"
         | "sourceEvidence"
       >;
-    }
+    };
+export type IdentityChanges = Map<
+  Prisma.ShowingCreateManyInput,
+  IdentityChange
 >;
 
 export type IdentityHold = {
@@ -243,6 +247,51 @@ const persistCinemaBatch = (
     { timeout: 30_000 },
   );
 
+/**
+ * Kinoheld lists a venue's complete programme, so its current listing decides
+ * which film a ticket shows. Only our own film match needs protection: a weaker
+ * result must not replace a confirmed film.
+ */
+const replaceKinoHeld = (
+  old: Pick<
+    Showing,
+    "movieId" | "rawMovieName" | "providerFilmId" | "providerSessionId"
+  > & { movie: Pick<Movie, "tmdbMovieId"> },
+  row: Prisma.ShowingCreateManyInput,
+  change?: IdentityChange,
+): "replace" | "keep-film" | "hold" => {
+  if (old.movieId === row.movieId) return "replace";
+  if (
+    old.rawMovieName !== row.rawMovieName &&
+    (!row.providerFilmId || old.providerFilmId !== row.providerFilmId)
+  )
+    return "replace";
+  const evaluation = TmdbMatchEvaluationSchema.safeParse(row.matchEvaluation);
+  if (!evaluation.success) return "hold";
+  const { acceptedCandidate, decisionReason, rejectedCandidates, threshold } =
+    evaluation.data;
+  const confirmed = old.movie.tmdbMovieId;
+  if (acceptedCandidate) {
+    if (change && "promoteFrom" in change && change.promoteFrom === old.movieId)
+      return "replace";
+    // Rows without a session ID were matched by title alone.
+    return !old.providerSessionId &&
+      acceptedCandidate.confidence >= Math.max(0.9, threshold)
+      ? "replace"
+      : "hold";
+  }
+  if (!confirmed) return "replace";
+  const rejected = rejectedCandidates?.find(
+    (candidate) => candidate.tmdbMovieId === confirmed,
+  );
+  return (decisionReason === "insufficient-evidence" ||
+    decisionReason === "identity-evidence-conflict") &&
+    !rejected?.directorConflict &&
+    !rejected?.titleConflict
+    ? "keep-film"
+    : "hold";
+};
+
 // All adapters have already locked the cinemas and checked their source mapping.
 export const reconcileProgramme = async (
   tx: Prisma.TransactionClient,
@@ -282,13 +331,18 @@ export const reconcileProgramme = async (
     rawMovieName: true,
     sourceProvider: true,
     providerFilmId: true,
+    movie: { select: { tmdbMovieId: true } },
   } as const;
-  type Slot = Pick<Prisma.ShowingCreateManyInput, keyof typeof select>;
+  type Previous = Prisma.ShowingGetPayload<{ select: typeof select }>;
+  type Slot = Pick<
+    Prisma.ShowingCreateManyInput,
+    Exclude<keyof typeof select, "movie">
+  >;
   // Legacy rows may lack a session ID, so compare all parallel sessions at
   // one venue/time before choosing which rows can safely replace the old ones.
   type SlotGroup = {
     incoming: typeof showings;
-    previous: Prisma.ShowingGetPayload<{ select: typeof select }>[];
+    previous: Previous[];
   };
   const byCinema = new Map<number, Map<number, SlotGroup>>();
   for (const row of showings) {
@@ -319,6 +373,8 @@ export const reconcileProgramme = async (
   const held = new Set<number>();
   const retained = new Map<number, number[]>();
   const admitted: typeof showings = [];
+  // Showing ID whose confirmed film an unmatched listing keeps.
+  const confirmedBy = new Map<(typeof showings)[number], number>();
   const identityHolds: IdentityHold[] = [];
   for (const [cinemaId, groups] of byCinema) {
     const times = [...groups.keys()];
@@ -465,6 +521,29 @@ export const reconcileProgramme = async (
               old.providerSessionId === session &&
               old.sourceProvider === row.sourceProvider;
             if (
+              covered &&
+              session &&
+              row.sourceProvider === "KinoHeld" &&
+              (sameSession ||
+                (!old.providerSessionId &&
+                  (old.sourceProvider ?? "KinoHeld") === "KinoHeld"))
+            ) {
+              const change = replaceKinoHeld(old, row, changes.get(row));
+              if (change === "keep-film") {
+                const kept = confirmedBy.get(row);
+                // Two different confirmed films cannot both be kept.
+                if (
+                  previous.some(
+                    (s) => s.id === kept && s.movieId !== old.movieId,
+                  )
+                )
+                  return true;
+                confirmedBy.set(row, old.id);
+              }
+              reason = "Movie match changed without a verified replacement";
+              return change === "hold";
+            }
+            if (
               sameSession &&
               old.providerFilmId &&
               row.providerFilmId &&
@@ -580,6 +659,33 @@ export const reconcileProgramme = async (
     if (keptIds.length + protectedIds.length < 32_000)
       protectedIds.push(...keptIds);
     retained.set(cinemaId, protectedIds);
+  }
+  const kept = admitted.filter((row) => confirmedBy.has(row));
+  for (let offset = 0; offset < kept.length; offset += 1000) {
+    const rows = kept.slice(offset, offset + 1000);
+    const films = new Map(
+      (
+        await tx.showing.findMany({
+          where: { id: { in: rows.map((row) => confirmedBy.get(row)!) } },
+          select: {
+            id: true,
+            movieId: true,
+            sourceEvidence: true,
+            matchEvaluation: true,
+            matchEvaluatedAt: true,
+            matcherVersion: true,
+          },
+        })
+      ).map((film) => [film.id, film]),
+    );
+    for (const row of rows) {
+      const film = films.get(confirmedBy.get(row)!)!;
+      row.movieId = film.movieId;
+      row.sourceEvidence = film.sourceEvidence ?? undefined;
+      row.matchEvaluation = film.matchEvaluation ?? undefined;
+      row.matchEvaluatedAt = film.matchEvaluatedAt;
+      row.matcherVersion = film.matcherVersion;
+    }
   }
   for (const window of windows) {
     const providers =

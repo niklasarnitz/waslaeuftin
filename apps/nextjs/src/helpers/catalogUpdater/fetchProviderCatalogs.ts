@@ -134,7 +134,20 @@ const fetchVenues = async (
           sessions.set(showing.providerSessionId, fingerprint);
         }
         // Only structured complete APIs explicitly support a valid empty response.
-        if (!showings.length && !result.completeCinemaPrograms?.length)
+        // Kinoheld has one too, but it could hide an outage. Accept it only for
+        // cinemas without upcoming listings, where there is nothing to lose.
+        if (
+          !showings.length &&
+          !result.completeCinemaPrograms?.length &&
+          (provider !== "KinoHeld" ||
+            (await db.showing.count({
+              where: {
+                cinemaId: cinema.id,
+                isListed: true,
+                dateTime: { gte: from },
+              },
+            })))
+        )
           throw new InvalidProgramme("Unconfirmed empty cinema programme");
         return { ...result, showings, from };
       }),
