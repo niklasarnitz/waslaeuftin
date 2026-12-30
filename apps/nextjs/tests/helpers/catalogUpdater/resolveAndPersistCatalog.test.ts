@@ -1430,6 +1430,50 @@ describe("resolveAndPersistCatalog", () => {
     expect(storedShowings).toEqual(previous);
   });
 
+  test("a large native refresh keeps the cinemas saved before a later failure", async () => {
+    const { nativeCinemaSourceKey } =
+      await import("@waslaeuftin/helpers/catalogUpdater/nativeCinemaProviders");
+    const { persistNativeCatalog } =
+      await import("@waslaeuftin/helpers/catalogUpdater/persistNativeCatalog");
+    providerCinemas = Array.from(
+      { length: 51 },
+      (_, index) =>
+        ({
+          id: 1000 + index,
+          yorckCinemaId: String(2000 + index),
+          yorckCinemaSlug: `venue-${index}`,
+        }) as Cinema,
+    );
+    const ids = providerCinemas.map(({ id }) => id);
+    replacementTransaction.showing.createMany
+      .mockImplementationOnce(createShowings)
+      .mockImplementationOnce(() => Promise.reject(new Error("Save failed")));
+    await expect(
+      persistNativeCatalog([
+        {
+          provider: "Yorck",
+          fetchedCinemaIds: ids,
+          cinemaSourceKeys: Object.fromEntries(
+            providerCinemas.map((cinema) => [
+              cinema.id,
+              nativeCinemaSourceKey(cinema),
+            ]),
+          ),
+          movies: [],
+          showings: ids.map((cinemaId) => ({
+            cinemaId,
+            movieName: "Film",
+            provider: "Yorck",
+            providerFilmId: "film",
+            providerSessionId: `session-${cinemaId}`,
+            dateTime: new Date("2099-12-01T18:00:00Z"),
+          })),
+        },
+      ]),
+    ).rejects.toThrow("Save failed");
+    expect(storedShowings.map((row) => row.cinemaId)).toEqual(ids.slice(0, 50));
+  });
+
   test("native refresh rejects duplicate session identities and changed provider ownership", async () => {
     const { persistNativeCatalog } =
       await import("@waslaeuftin/helpers/catalogUpdater/persistNativeCatalog");
@@ -2757,7 +2801,7 @@ describe("resolveAndPersistCatalog", () => {
   });
 
   test.each(["CineStar", "native"])(
-    "%s keeps successful venues when another venue fails",
+    "%s keeps successful venues when another venue fails or never answers",
     async (provider) => {
       const providers = await import("@waslaeuftin/cinema-providers/server");
       const natives =
@@ -2768,10 +2812,12 @@ describe("resolveAndPersistCatalog", () => {
         { id: 10, lastFetchedAt: null, cineStarCinemaId: 101 },
         { id: 11, lastFetchedAt: null, cineStarCinemaId: 102 },
         { id: 12, lastFetchedAt: null, cineStarCinemaId: 103 },
+        { id: 13, lastFetchedAt: null, cineStarCinemaId: 104 },
       ] as Cinema[];
       const fetch = async (cinemaId: number) => {
         if (cinemaId === 11) throw new Error("fixture outage");
         if (cinemaId === 12) return { movies: [], showings: [] };
+        if (cinemaId === 13) return new Promise<never>(() => undefined);
         return {
           movies: [],
           showings: [
@@ -2794,6 +2840,15 @@ describe("resolveAndPersistCatalog", () => {
               (_, cinema) => fetch(cinema.id),
             );
       const warnings = spyOn(console, "warn").mockImplementation(() => {});
+      const realSetTimeout = globalThis.setTimeout;
+      const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+        callback: () => void,
+        delay: number,
+      ) =>
+        realSetTimeout(
+          callback,
+          delay === 10 * 60_000 ? 20 : delay,
+        )) as typeof setTimeout);
       const chunks: number[][] = [];
       const progress = {
         onCinemasSelected: () => undefined,
@@ -2807,14 +2862,16 @@ describe("resolveAndPersistCatalog", () => {
             ? await fetchCineStarCatalog(progress)
             : await fetchNativeCatalog("Yorck", progress);
         expect(catalog.fetchedCinemaIds).toEqual([10]);
-        expect(catalog.failedCinemaIds).toEqual([11, 12]);
+        expect(catalog.failedCinemaIds).toEqual([11, 12, 13]);
         expect(catalog.showings).toHaveLength(1);
-        expect(chunks).toEqual([[3, 2]]);
+        expect(chunks).toEqual([[4, 3]]);
         const logs = JSON.stringify(warnings.mock.calls);
         expect(logs).toContain("cinema 11: Provider request or parsing failed");
         expect(logs).toContain("cinema 12: Unconfirmed empty cinema programme");
+        expect(logs).toContain("cinema 13: Cinema time limit exceeded");
         expect(logs).not.toContain("fixture outage");
       } finally {
+        timers.mockRestore();
         warnings.mockRestore();
         spy.mockRestore();
       }

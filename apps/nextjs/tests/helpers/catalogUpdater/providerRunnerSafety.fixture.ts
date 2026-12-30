@@ -61,9 +61,19 @@ let rawRows: Run[] = [];
 let inventoryReads = 0;
 let batchReads = 0;
 const tx = {
-  $executeRaw: async (strings: TemplateStringsArray) => {
-    rawCalls.push(strings.join("?"));
-    return 0;
+  $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const sql = strings.join("?");
+    rawCalls.push(sql);
+    if (!sql.includes('UPDATE "ProviderUpdateRun"')) return 0;
+    // The heartbeat must never wait for a provider that is saving.
+    assert.match(sql, /FOR UPDATE SKIP LOCKED/);
+    const [updatedAt, batchId] = values as [string, string];
+    writes.push({ where: { batchId }, data: { updatedAt } });
+    const matches = rows.filter(
+      (row) => active(row) && row.batchId === batchId,
+    );
+    matches.forEach((row) => (row.updatedAt = new Date(updatedAt)));
+    return matches.length;
   },
   providerUpdateRun: {
     groupBy: async () =>
@@ -174,22 +184,24 @@ let persistCalls = 0;
 let catalogueWrites = 0;
 let persistGate = Promise.resolve();
 let ownerGate = Promise.resolve();
+const createFetcher = (name: string) => ({
+  name,
+  cinemaWhere: {},
+  fetch: async (progress?: FetchProgressReporter) => {
+    fetchProgress = progress;
+    if (!gatedProvider || gatedProvider === name) await fetchGate;
+    if (fetchError) throw fetchError;
+    return {
+      movies: [],
+      showings: [],
+      fetchedCinemaIds: includeCatalog ? [1] : [],
+      failedCinemaIds,
+    };
+  },
+});
+const providerFetchers = ["One", "Two"].map(createFetcher);
 mock.module("@waslaeuftin/helpers/catalogUpdater/providerFetchers", () => ({
-  providerFetchers: ["One", "Two"].map((name) => ({
-    name,
-    cinemaWhere: {},
-    fetch: async (progress?: FetchProgressReporter) => {
-      fetchProgress = progress;
-      if (!gatedProvider || gatedProvider === name) await fetchGate;
-      if (fetchError) throw fetchError;
-      return {
-        movies: [],
-        showings: [],
-        fetchedCinemaIds: includeCatalog ? [1] : [],
-        failedCinemaIds,
-      };
-    },
-  })),
+  providerFetchers,
 }));
 mock.module(
   "@waslaeuftin/helpers/catalogUpdater/resolveAndPersistCatalog",
@@ -317,7 +329,7 @@ assert.equal(await runner.failInterruptedRuns(), 0);
 assert.ok(
   writes.some(
     ({ where, data }) =>
-      typeof where.batchId === "string" && data.updatedAt instanceof Date,
+      typeof where.batchId === "string" && typeof data.updatedAt === "string",
   ),
 );
 releaseFetch();
@@ -346,14 +358,18 @@ assert.equal(
 // A fetch that never settles cannot keep either running or queued rows alive.
 // Capture only the long deadline; short scheduling waits keep using real timers.
 const realSetTimeout = globalThis.setTimeout;
-let expireBatch: (() => void) | undefined;
+let deadlines: (() => void)[] = [];
+const expireProviders = () => {
+  deadlines.forEach((expire) => expire());
+  deadlines = [];
+};
 const deadlineSpy = spyOn(globalThis, "setTimeout").mockImplementation(((
   callback: () => void,
   delay: number,
 ) => {
   if (delay < 60_000) return realSetTimeout(callback, delay);
   assert.equal(delay, 2 * 60 * 60_000);
-  expireBatch = callback;
+  deadlines.push(callback);
   return { unref() {} };
 }) as unknown as typeof setTimeout);
 const boundedHeartbeatSpy = spyOn(globalThis, "setInterval").mockImplementation(
@@ -375,7 +391,7 @@ assert.deepEqual(
   fetchRows.map((row) => row.status),
   ["RUNNING", "RUNNING"],
 );
-assert.ok(expireBatch);
+assert.equal(deadlines.length, 2);
 // A heartbeat already waiting for the reservation lock must not renew later.
 let releaseHeartbeatLock = () => {};
 transactionTail = new Promise<void>((resolve) => {
@@ -383,7 +399,8 @@ transactionTail = new Promise<void>((resolve) => {
 });
 heartbeat?.();
 const beforeExpiredHeartbeat = writes.length;
-expireBatch();
+expireProviders();
+await new Promise((resolve) => setTimeout(resolve, 0));
 releaseHeartbeatLock();
 assert.deepEqual((await stuck).failedProviders, ["One", "Two"]);
 assert.ok(fetchRows.every((row) => row.status === "FAILED"));
@@ -407,7 +424,7 @@ assert.deepEqual(
   rows.slice(-2).map((row) => row.status),
   ["RUNNING", "SUCCEEDED"],
 );
-expireBatch();
+expireProviders();
 assert.deepEqual((await oneStuck).failedProviders, ["One"]);
 assert.deepEqual(
   rows.slice(-2).map((row) => row.status),
@@ -415,6 +432,34 @@ assert.deepEqual(
 );
 releaseFetch();
 gatedProvider = undefined;
+
+// At most eight providers run at once. A queued one starts when a slot frees up
+// and gets its full runtime from then on.
+providerFetchers.push(
+  ...["3", "4", "5", "6", "7", "8", "9"].map((name) => createFetcher(name)),
+);
+fetchGate = new Promise<void>((resolve) => {
+  releaseFetch = resolve;
+});
+deadlines = [];
+const crowded = runner.runProviderUpdates({});
+await new Promise((resolve) => setTimeout(resolve, 0));
+const crowdedStatuses = () => rows.slice(-9).map((row) => row.status);
+assert.deepEqual(crowdedStatuses(), [
+  ...Array<string>(8).fill("RUNNING"),
+  "QUEUED",
+]);
+deadlines.shift()!();
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.deepEqual(crowdedStatuses(), [
+  "FAILED",
+  ...Array<string>(8).fill("RUNNING"),
+]);
+assert.equal(deadlines.length, 8);
+releaseFetch();
+assert.deepEqual((await crowded).failedProviders, ["One"]);
+providerFetchers.length = 2;
+deadlines = [];
 
 // A replacement can reserve immediately, while the old fetch is still pending.
 fetchGate = new Promise<void>((resolve) => {
@@ -457,7 +502,7 @@ persistGate = new Promise<void>((resolve) => {
 const enriching = runner.runProviderUpdates({ providers: ["One"] });
 await new Promise((resolve) => setTimeout(resolve, 0));
 assert.equal(persistCalls, 2);
-expireBatch();
+expireProviders();
 assert.deepEqual((await enriching).failedProviders, ["One"]);
 const beforeLatePersist = writes.length;
 await persistProgress?.onPhase("persisting", 1);
@@ -476,7 +521,7 @@ ownerGate = new Promise<void>((resolve) => {
 const waitingForOwner = runner.runProviderUpdates({ providers: ["One"] });
 await new Promise((resolve) => setTimeout(resolve, 0));
 assert.equal(persistCalls, 3);
-expireBatch();
+expireProviders();
 assert.deepEqual((await waitingForOwner).failedProviders, ["One"]);
 releaseOwner();
 await new Promise((resolve) => setTimeout(resolve, 0));
@@ -491,12 +536,12 @@ const suspended = runner.runProviderUpdates({ providers: ["One"] });
 await new Promise((resolve) => setTimeout(resolve, 0));
 const clock = spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60_000);
 const beforeSuspended = writes.length;
-heartbeat?.();
 await fetchProgress?.onChunkProcessed(1, 0);
 assert.equal(writes.length, beforeSuspended);
 releaseFetch();
 assert.deepEqual((await suspended).failedProviders, ["One"]);
 assert.equal(catalogueWrites, 1);
+assert.equal(rows.at(-1)?.error, "Provider runtime limit exceeded (2 hours).");
 clock.mockRestore();
 deadlineSpy.mockRestore();
 boundedHeartbeatSpy.mockRestore();

@@ -24,7 +24,7 @@ export type IdentityChanges = Map<
     }
 >;
 
-type IdentityHold = {
+export type IdentityHold = {
   cinemaId: number;
   dateTime: string;
   movieId: number;
@@ -78,6 +78,58 @@ const refreshShowingBatch = async (
   return result.count;
 };
 
+// Keep each cinema's withdrawals, replacement and freshness atomic. A large
+// provider must not spend one transaction's entire deadline on other venues.
+export const splitCinemaBatches = (
+  catalogs: ProviderCatalog[],
+  showings: Prisma.ShowingCreateManyInput[],
+) => {
+  const ids = [
+    ...new Set(
+      catalogs.flatMap((catalog) => [
+        ...(catalog.fetchedCinemaIds ?? []),
+        ...catalog.showings.map((row) => row.cinemaId),
+      ]),
+    ),
+  ];
+  const counts = new Map<number, number>();
+  for (const row of showings)
+    counts.set(row.cinemaId, (counts.get(row.cinemaId) ?? 0) + 1);
+  const batches: {
+    ids: number[];
+    catalogs: ProviderCatalog[];
+    showings: Prisma.ShowingCreateManyInput[];
+  }[] = [];
+  let offset = 0;
+  while (offset < ids.length) {
+    const batch = new Set<number>();
+    let size = 0;
+    while (offset < ids.length && batch.size < 50) {
+      const id = ids[offset]!;
+      const count = counts.get(id) ?? 0;
+      if (batch.size && size + count > 4000) break;
+      batch.add(id);
+      size += count;
+      offset++;
+    }
+    batches.push({
+      ids: [...batch],
+      catalogs: catalogs.map((catalog) => ({
+        ...catalog,
+        fetchedCinemaIds: catalog.fetchedCinemaIds?.filter((id) =>
+          batch.has(id),
+        ),
+        completeCinemaPrograms: catalog.completeCinemaPrograms?.filter(
+          (window) => batch.has(window.cinemaId),
+        ),
+        showings: catalog.showings.filter((row) => batch.has(row.cinemaId)),
+      })),
+      showings: showings.filter((row) => batch.has(row.cinemaId)),
+    });
+  }
+  return batches;
+};
+
 export const persistProviderShowings = async (
   catalogs: ProviderCatalog[],
   showings: Prisma.ShowingCreateManyInput[],
@@ -101,43 +153,16 @@ export const persistProviderShowings = async (
     )
       throw new Error("Invalid complete cinema programme window");
   }
-  const ids = [...cinemaIds];
-  // Keep each cinema's withdrawals, replacement and freshness atomic. A large
-  // provider must not spend one transaction's entire deadline on other venues.
-  const counts = new Map<number, number>();
-  for (const row of showings) {
-    if (!cinemaIds.has(row.cinemaId))
-      throw new Error("Showing outside provider catalogue");
-    counts.set(row.cinemaId, (counts.get(row.cinemaId) ?? 0) + 1);
-  }
+  if (showings.some((row) => !cinemaIds.has(row.cinemaId)))
+    throw new Error("Showing outside provider catalogue");
   const identityHolds: IdentityHold[] = [];
   let createdCount = 0;
-  let offset = 0;
-  while (offset < ids.length) {
-    const batch = new Set<number>();
-    let size = 0;
-    while (offset < ids.length && batch.size < 50) {
-      const id = ids[offset]!;
-      const count = counts.get(id) ?? 0;
-      if (batch.size && size + count > 4000) break;
-      batch.add(id);
-      size += count;
-      offset++;
-    }
+  for (const batch of splitCinemaBatches(catalogs, showings)) {
     const result = await persistCinemaBatch(
-      [...batch],
+      batch.ids,
       modern,
-      catalogs.map((catalog) => ({
-        ...catalog,
-        fetchedCinemaIds: catalog.fetchedCinemaIds?.filter((id) =>
-          batch.has(id),
-        ),
-        completeCinemaPrograms: catalog.completeCinemaPrograms?.filter(
-          (window) => batch.has(window.cinemaId),
-        ),
-        showings: catalog.showings.filter((row) => batch.has(row.cinemaId)),
-      })),
-      showings.filter((row) => batch.has(row.cinemaId)),
+      batch.catalogs,
+      batch.showings,
       assertOwner,
       changes,
     );

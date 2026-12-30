@@ -24,6 +24,7 @@ import { db } from "@waslaeuftin/db/client";
 import {
   chunkArray,
   shouldFetchCinema,
+  withTimeLimit,
 } from "@waslaeuftin/helpers/catalogUpdater/fetchHelpers";
 import {
   fetchNativeCinema,
@@ -50,6 +51,10 @@ type ConfiguredCinema = Prisma.CinemaGetPayload<{
 
 // Only these local validation messages are safe to log. Adapter errors can contain credentials.
 class InvalidProgramme extends Error {}
+
+// Well above the slowest regular cinema. A request that never settles costs
+// one cinema instead of the provider's whole runtime.
+const MAX_CINEMA_FETCH_MS = 10 * 60 * 1000;
 
 // This only orchestrates bounded per-venue I/O. Provider parsers still own their
 // validation, pagination, session rules and coverage; there is no shared parser.
@@ -97,7 +102,11 @@ const fetchVenues = async (
     const results = await Promise.allSettled(
       chunk.map(async (cinema) => {
         const from = new Date();
-        const result = await fetchCinema(cinema);
+        const result = await withTimeLimit(
+          fetchCinema(cinema),
+          MAX_CINEMA_FETCH_MS,
+          new InvalidProgramme("Cinema time limit exceeded (10 minutes)"),
+        );
         const showings = result.showings.flat();
         if (
           showings.some(
