@@ -217,8 +217,11 @@ export async function getKinoHeldMovies(
     };
     const identity = {
       provider: "KinoHeld",
+      // Films missing from Kinoheld's database get a new random ID per request.
       providerFilmId:
-        typeof film.id === "string" && film.id.trim() ? film.id : undefined,
+        typeof film.id === "string" && /^\d+$/.test(film.id)
+          ? film.id
+          : undefined,
       ...(Object.keys(evidence).length ? { evidence } : {}),
     };
     const showings = movie.shows.data.map((showing) => {

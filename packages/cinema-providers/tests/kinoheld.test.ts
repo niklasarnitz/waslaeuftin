@@ -308,7 +308,7 @@ test("identity evidence: kinoheld retains production metadata and same-title fil
           : {
               showGroups: {
                 paginatorInfo: { hasMorePages: false },
-                data: ["96025", "other-film"].map((id) => ({
+                data: ["96025", "6b342e2d7c2e6"].map((id) => ({
                   movie: {
                     id,
                     title: "Film",
@@ -372,7 +372,7 @@ test("identity evidence: kinoheld retains production metadata and same-title fil
       },
       {
         provider: "KinoHeld",
-        providerFilmId: "other-film",
+        providerFilmId: undefined,
         evidence: {
           productionYear: 1993,
           youtubeTrailerIds: ["Zyxwvutsrq0"],
@@ -393,7 +393,7 @@ test("identity evidence: kinoheld retains production metadata and same-title fil
       },
       {
         provider: "KinoHeld",
-        providerFilmId: "other-film",
+        providerFilmId: undefined,
         evidence: {
           productionYear: 1993,
           youtubeTrailerIds: ["Zyxwvutsrq0"],

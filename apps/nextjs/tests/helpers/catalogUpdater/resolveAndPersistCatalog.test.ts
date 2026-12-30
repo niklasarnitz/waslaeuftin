@@ -156,11 +156,26 @@ const createShowings = async (params: {
 };
 const findShowings = async (params: {
   where: {
+    id?: { in: number[] };
     cinemaId?: number;
     dateTime?: { in: Date[] };
     OR?: { cinemaId: number; dateTime: Date | string }[];
   };
-}) => storedShowings.filter((row) => matchesShowing(row, params.where));
+}) => {
+  const { id, ...where } = params.where;
+  return storedShowings
+    .filter(
+      (row) => (!id || id.in.includes(row.id!)) && matchesShowing(row, where),
+    )
+    .map((row) => ({
+      ...row,
+      movie: {
+        tmdbMovieId:
+          existingMovies.find((movie) => movie.id === row.movieId)
+            ?.tmdbMovieId ?? null,
+      },
+    }));
+};
 
 const replacementTransaction = {
   $queryRaw: mock(async () => []),
@@ -1880,6 +1895,111 @@ describe("resolveAndPersistCatalog", () => {
       });
       expect(storedShowings).toEqual(history);
       expect(freshnessWrites()).toBe(writes);
+    },
+  );
+
+  // Movies 1 and 2 are confirmed films, 3 and 4 are unmatched titles.
+  test.each([
+    ["an unmatched title stays unmatched", "", 3, 4, null, 4],
+    ["an unmatched title is recognized", "", 3, 1, 0.95, 1],
+    ["an uncertain match waits for review", "", 3, 1, 0.89, "held"],
+    ["a title-only match is corrected", "", 1, 2, 0.95, 2],
+    ["a confirmed film survives a failed match", "", 1, 4, null, 1],
+    ["a contradicted film waits for review", "", 1, 4, "conflict", "held"],
+    ["the same session keeps its confirmed film", "s", 1, 4, null, 1],
+    ["the same session never swaps confirmed films", "s", 1, 2, 0.95, "held"],
+  ] as const)(
+    "Kinoheld replaces old listings without losing films: %s",
+    async (_, session, before, after, match, expected) => {
+      const { persistProviderShowings } =
+        await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+      const { catalog, row } = legacySlot(new Date("2099-12-01T18:00:00Z"));
+      existingMovies = [101, 102, null, null].map((tmdbMovieId, index) => ({
+        id: index + 1,
+        canonicalKey: `movie-${index + 1}`,
+        name: "Film",
+        normalizedTitle: "Film",
+        tmdbMovieId,
+        coverUrl: null,
+        coverStorageKey: null,
+        coverConfidence: null,
+        tmdbSearchFailedOn: null,
+      }));
+      const listing = { ...row, sourceProvider: "KinoHeld" };
+      storedShowings = [
+        {
+          ...listing,
+          id: 1,
+          movieId: before,
+          // Random film IDs were stored before; the title still matches.
+          providerFilmId: "6b342e2d7c2e6",
+          providerSessionId: session,
+          matcherVersion: 11,
+          isListed: true,
+        },
+      ];
+      catalog.provider = "KinoHeld";
+      catalog.cinemaSourceKeys = {
+        10: providerSourceKey("KinoHeld", providerCinemas[0]!),
+      };
+      const matched = typeof match === "number";
+      const result = await persistProviderShowings(
+        [catalog],
+        [
+          {
+            ...listing,
+            movieId: after,
+            providerFilmId: null,
+            providerSessionId: "s",
+            bookingUrl: "https://example.test/current",
+            matcherVersion: 31,
+            matchEvaluation: {
+              requestedTitle: "Film",
+              normalizedTitle: "Film",
+              threshold: 0.68,
+              bestCandidate: null,
+              acceptedCandidate: matched
+                ? {
+                    tmdbMovieId: 100 + after,
+                    title: "Film",
+                    originalTitle: "Film",
+                    posterPath: null,
+                    releaseDate: null,
+                    popularity: 0,
+                    confidence: match,
+                    sourceQuery: "Film",
+                  }
+                : null,
+              decisionReason: matched ? "matched" : "insufficient-evidence",
+              rejectedCandidates:
+                match === "conflict"
+                  ? [
+                      {
+                        tmdbMovieId: 101,
+                        directorConflict: true,
+                        runtimeConflict: false,
+                        observedDirectors: [],
+                        observedRuntime: null,
+                      },
+                    ]
+                  : [],
+            },
+          },
+        ],
+      );
+      expect(result.heldShowings).toBe(expected === "held" ? 1 : 0);
+      const listed = storedShowings.filter((stored) => stored.isListed);
+      expect(listed).toHaveLength(1);
+      expect(listed[0]).toMatchObject(
+        expected === "held"
+          ? { movieId: before, bookingUrl: "https://example.test/new" }
+          : {
+              movieId: expected,
+              providerSessionId: "s",
+              bookingUrl: "https://example.test/current",
+              matcherVersion: expected === before ? 11 : 31,
+            },
+      );
     },
   );
 
