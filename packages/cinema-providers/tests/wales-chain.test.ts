@@ -44,7 +44,7 @@ const fixtures: [Provider, string, string, string][] = [
     "Reel",
     "port-talbot",
     reel(),
-    "https://reel-cinemas.co.uk/port-talbot/whatson/",
+    "https://reelcinemas.co.uk/port-talbot/whatson/",
   ],
 ];
 const client = (body: string, status = 200, clock = "2026-12-28T12:00:00Z") =>
@@ -147,6 +147,31 @@ for (const [provider, venue, html, url] of fixtures) {
       ).rejects.toThrow();
   });
 }
+
+test("only Reel goes through the home proxy", async () => {
+  const previous = process.env.UCI_PROXY_URL;
+  process.env.UCI_PROXY_URL = "http://proxy.invalid:3128";
+  const proxies: unknown[] = [];
+  try {
+    for (const [provider, venue, html] of fixtures)
+      await createWelshChainClient(
+        async (_url, _headers, _method, proxy) => {
+          proxies.push([provider, proxy]);
+          return { status: 200, body: html };
+        },
+        () => new Date("2026-12-28T12:00:00Z"),
+      ).getMovies(900, provider, venue);
+  } finally {
+    if (previous === undefined) delete process.env.UCI_PROXY_URL;
+    else process.env.UCI_PROXY_URL = previous;
+  }
+  expect(proxies).toEqual(
+    fixtures.map(([provider]) => [
+      provider,
+      provider === "Reel" ? "http://proxy.invalid:3128" : undefined,
+    ]),
+  );
+});
 
 test("configuration is allowlisted before any request", async () => {
   let calls = 0;

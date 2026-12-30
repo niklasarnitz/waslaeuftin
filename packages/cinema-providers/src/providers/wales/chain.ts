@@ -37,8 +37,14 @@ export const createWelshChainClient = (
         ? `https://${venueId}.merlincinemas.co.uk/`
         : provider === "Picturedrome"
           ? "https://blackwood.picturedromecinemas.co.uk/"
-          : "https://reel-cinemas.co.uk/port-talbot/whatson/";
-    const response = await request(sourceUrl, { Accept: "text/html" });
+          : "https://reelcinemas.co.uk/port-talbot/whatson/";
+    // Reel blocks the production datacenter IP, like UCI. The others stay direct.
+    const response = await request(
+      sourceUrl,
+      { Accept: "text/html" },
+      undefined,
+      (provider === "Reel" && process.env.UCI_PROXY_URL) || undefined,
+    );
     if (response.status !== 200)
       return fail(`programme HTTP ${response.status}`);
     const $ = load(response.body);
