@@ -21,6 +21,25 @@ export const shouldFetchCinema = (
   options?: ProviderFetchOptions,
 ): boolean => options?.force === true || isCinemaStale(lastFetchedAt);
 
+/** Stops waiting after the limit, even when the operation ignores its own timeout. */
+export const withTimeLimit = async <T>(
+  operation: Promise<T>,
+  limitMs: number,
+  error: Error,
+): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(error), limitMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const chunkArray = <T>(items: T[], chunkSize: number): T[][] => {
   if (chunkSize <= 0) {
     throw new Error("chunkSize must be greater than 0");
