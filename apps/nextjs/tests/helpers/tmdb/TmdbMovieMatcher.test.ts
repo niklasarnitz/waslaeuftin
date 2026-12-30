@@ -2347,6 +2347,40 @@ describe("TmdbMovieMatcher audited cinema titles", () => {
     },
   );
 
+  test("a provider ID unknown to TMDB counts as no ID, but an outage still fails", async () => {
+    const film = {
+      ...movie(85, "Boy", 2024),
+      runtime: 86,
+      credits: { crew: [{ name: "Ada Stein", job: "Director" }] },
+    };
+    let status = 404;
+    mockTmdb((url) => {
+      if (url.pathname.endsWith("/movie/1"))
+        return new Response(null, { status });
+      if (url.pathname.endsWith("/alternative_titles"))
+        return Response.json({ titles: [] });
+      return Response.json(
+        url.pathname.endsWith("/85") ? film : { results: [film] },
+      );
+    });
+    const evidence = {
+      tmdbId: 1,
+      productionYear: 2024,
+      director: "Ada Stein",
+      runtimeMinutes: 86,
+    };
+    const matcher = new TmdbMovieMatcher();
+    expect(
+      (await matcher.evaluate("Boy", evidence)).acceptedCandidate?.tmdbMovieId,
+    ).toBe(85);
+    expect(
+      (await matcher.evaluate("Boy", { ...evidence, director: "Ren Wu" }))
+        .acceptedCandidate,
+    ).toBeNull();
+    status = 503;
+    await expect(matcher.evaluate("Boy", evidence)).rejects.toThrow("503");
+  });
+
   test("replace a disproven provider ID only with a unique, independently confirmed film", async () => {
     const stale = movie(84, "Unrelated", 1986);
     const film = movie(85, "Boy", 2024, "Glasskår");
