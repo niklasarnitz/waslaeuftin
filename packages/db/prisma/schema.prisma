@@ -231,6 +231,8 @@ model Cinema {
   canonicalCinemaId            Int?
   canonicalCinema              Cinema?                     @relation("CinemaAliases", fields: [canonicalCinemaId], references: [id], onDelete: Restrict)
   aliases                      Cinema[]                    @relation("CinemaAliases")
+  /// Permanently closed venues stay for old links but leave every directory.
+  isHidden                     Boolean                     @default(false)
   kinoHeldCinemasMetadataId    Int?
   cityId                       Int
   createdAt                    DateTime                    @default(now())

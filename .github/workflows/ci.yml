@@ -105,6 +105,11 @@ jobs:
           POLL_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: bun test packages/api/tests/polls.integration.test.ts
 
+      - name: PostgreSQL hidden cinema regression
+        env:
+          POLL_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: bun test packages/api/tests/hiddenCinemas.integration.test.ts
+
       # Keep the real Prisma module out of Bun's unit-test module mock registry.
       - name: PostgreSQL reminder delivery regressions (synthetic sender)
         env:

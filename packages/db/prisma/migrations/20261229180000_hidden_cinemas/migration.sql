@@ -1,0 +1,1 @@
+ALTER TABLE "Cinema" ADD COLUMN "isHidden" BOOLEAN NOT NULL DEFAULT false;

@@ -67,7 +67,7 @@ export const getNearbyCinemaDistances = async (
         ) AS distance_km
       FROM "Cinema" c
       JOIN "City" city ON city.id = c."cityId"
-      WHERE c."canonicalCinemaId" IS NULL
+      WHERE c."canonicalCinemaId" IS NULL AND NOT c."isHidden"
         AND COALESCE(c.latitude, city.latitude) BETWEEN ${minLat} AND ${maxLat}
         AND COALESCE(c.longitude, city.longitude) BETWEEN ${minLng} AND ${maxLng}
     ) sub
@@ -313,6 +313,7 @@ export const cinemaRouter = createTRPCRouter({
       const cinemas = await ctx.db.cinema.findMany({
         where: {
           canonicalCinemaId: null,
+          isHidden: false,
           OR: [
             { id: { in: input.cinemaIds } },
             { aliases: { some: { id: { in: input.cinemaIds } } } },
