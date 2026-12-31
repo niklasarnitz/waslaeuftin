@@ -97,9 +97,14 @@ export const getIntegraMovies = async (
   };
   const home = await readDay(`${origin}/`);
   const today = moment.tz(ZONE).format("YYYY-MM-DD");
-  if (home("#currentDateControl").attr("value") !== today)
+  // On closed days the homepage names the next programme day, but only links
+  // to films without session IDs. That day's own page has the sessions.
+  const homeDate = home("#currentDateControl").attr("value");
+  if (!homeDate || homeDate < today)
     throw new Error("Integra: stale homepage date");
-  const dates = new Set<string>(provider === "MovieHouse" ? [today] : []);
+  const dates = new Set<string>(
+    provider === "MovieHouse" && homeDate === today ? [today] : [],
+  );
   for (const node of home(
     "[data-is-all-days='false'][data-is-date]",
   ).toArray()) {
@@ -114,6 +119,8 @@ export const getIntegraMovies = async (
       throw new Error("Integra: stale or unbounded programme date");
     dates.add(date);
   }
+  if (homeDate !== today && !dates.has(homeDate))
+    throw new Error("Integra: unadvertised homepage date");
   if (![...dates].some((date) => date > today) || dates.size > 100)
     throw new Error("Integra: missing or excessive future dates");
   const movies = new Map<string, ProviderCatalog["movies"][number]>();
@@ -122,7 +129,8 @@ export const getIntegraMovies = async (
   const now = Date.now();
   for (const date of [...dates].sort()) {
     // Independent homepages mix future promotions with today's programme.
-    const useHome = date === today && provider === "MovieHouse";
+    const useHome =
+      date === today && homeDate === today && provider === "MovieHouse";
     const sourceUrl = useHome
       ? `${origin}/`
       : `${origin}/next_day_programme_date/${date}`;

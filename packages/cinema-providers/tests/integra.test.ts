@@ -127,6 +127,54 @@ test("Integra reads dated cards instead of homepage promos and keeps separate su
   expect(result.movies.map((m) => m.providerFilmId)).toEqual(["9148", "9149"]);
 });
 
+test("a homepage that skips a closed day still yields its advertised programme", async () => {
+  for (const [provider, slug] of [
+    ["MovieHouse", "hellerup"],
+    ["Integra", "formatbio"],
+  ] as const) {
+    const programme =
+      (homeDate: string, dates: string[]): Request =>
+      async (url) => {
+        const date = url.slice(-10);
+        const promo = `<a href="/movie_details/9148_date=${day(1)}"><button class="btn-filmtime">Fra ${day(1)}</button></a>`;
+        return {
+          status: 200,
+          text: async () =>
+            url.endsWith("/")
+              ? page(homeDate, card(promo), dates)
+              : page(date, card(button(date === day(1) ? "61" : "62")), dates),
+        };
+      };
+    const result = await getIntegraMovies(
+      provider,
+      906,
+      slug,
+      programme(day(1), [day(1), day(2)]),
+    );
+    expect(
+      result.showings.map((s) => [s.providerSessionId, s.dateTime]),
+    ).toEqual([
+      [
+        `${slug}:61`,
+        moment.tz(`${day(1)}T10:45:00`, "Europe/Copenhagen").toDate(),
+      ],
+      [
+        `${slug}:62`,
+        moment.tz(`${day(2)}T10:45:00`, "Europe/Copenhagen").toDate(),
+      ],
+    ]);
+    for (const homeDate of [day(-1), day(3)])
+      await expect(
+        getIntegraMovies(
+          provider,
+          906,
+          slug,
+          programme(homeDate, [day(1), day(2)]),
+        ),
+      ).rejects.toThrow("homepage date");
+  }
+});
+
 test("Holstebro uses the side-by-side layout, native host and inline room", async () => {
   const result = await getIntegraMovies(
     "Integra",
