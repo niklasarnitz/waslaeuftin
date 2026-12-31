@@ -125,6 +125,9 @@ export const getIntegraMovies = async (
     throw new Error("Integra: missing or excessive future dates");
   const movies = new Map<string, ProviderCatalog["movies"][number]>();
   const showings = new Map<string, ProviderCatalog["showings"][number]>();
+  const completeCinemaPrograms: NonNullable<
+    ProviderCatalog["completeCinemaPrograms"]
+  > = [];
   const fetchedAt = new Date().toISOString();
   const now = Date.now();
   for (const date of [...dates].sort()) {
@@ -295,6 +298,16 @@ export const getIntegraMovies = async (
         showings.set(id, showing);
       }
     }
+    // A validated page lists every session of its day. Days with nothing but
+    // promotions are no evidence that existing sessions were withdrawn.
+    if ([...showings.values()].some((s) => s.sourceMetadata?.date === date))
+      completeCinemaPrograms.push({
+        cinemaId,
+        from: parseCopenhagenTime(`${date}T00:00:00`),
+        to: parseCopenhagenTime(
+          `${moment.utc(date).add(1, "day").format("YYYY-MM-DD")}T00:00:00`,
+        ),
+      });
   }
   if (!showings.size) throw new Error("Integra: empty programme");
   const filmIds = new Set(
@@ -307,8 +320,7 @@ export const getIntegraMovies = async (
       filmIds.has(movie.providerFilmId),
     ),
     showings: [...showings.values()],
-    // The advertised sparse dates are not proof of a complete programme.
-    // In particular, do not withdraw disabled/unidentified or unseen sessions.
+    completeCinemaPrograms,
   };
 };
 

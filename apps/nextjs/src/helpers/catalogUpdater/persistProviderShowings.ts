@@ -292,6 +292,12 @@ const replaceKinoHeld = (
     : "hold";
 };
 
+// These ticket systems number each screening once per cinema.
+const hasTicketNumbers = (provider?: string | null) =>
+  isEnglishLanguageProvider(provider ?? undefined) ||
+  isItalyProvider(provider ?? undefined) ||
+  isDanishProvider(provider ?? undefined);
+
 // All adapters have already locked the cinemas and checked their source mapping.
 export const reconcileProgramme = async (
   tx: Prisma.TransactionClient,
@@ -370,6 +376,18 @@ export const reconcileProgramme = async (
           ),
           row.keepBookingUrlSuffix,
         );
+  // A ticket number names one screening, so the current time retires others.
+  const ticketTimes = new Map<string, number>();
+  for (const row of showings)
+    if (
+      hasTicketNumbers(row.sourceProvider) &&
+      row.providerSessionId &&
+      row.providerFilmId
+    )
+      ticketTimes.set(
+        sessionKey(row.cinemaId, row.sourceProvider, row.providerSessionId),
+        new Date(row.dateTime).getTime(),
+      );
   const held = new Set<number>();
   const retained = new Map<number, number[]>();
   const admitted: typeof showings = [];
@@ -404,6 +422,11 @@ export const reconcileProgramme = async (
             )
               next.bookingUrl ??= row.bookingUrl;
         if (row.isListed === false) continue;
+        const currentTime = ticketTimes.get(
+          sessionKey(cinemaId, row.sourceProvider, row.providerSessionId),
+        );
+        if (currentTime !== undefined && currentTime !== row.dateTime.getTime())
+          continue;
         group.previous.push(row);
       }
     }
@@ -549,6 +572,12 @@ export const reconcileProgramme = async (
               row.providerFilmId &&
               !sameFilm(old)
             ) {
+              // The cinema gave this ticket number to another film.
+              if (
+                hasTicketNumbers(row.sourceProvider) &&
+                old.rawMovieName !== row.rawMovieName
+              )
+                return false;
               reason = "Provider film ID changed for the same session";
               return true;
             }
@@ -599,7 +628,8 @@ export const reconcileProgramme = async (
               ? "Movie match changed without a verified replacement"
               : "Cannot verify the original session";
             return !(
-              covered &&
+              (covered ||
+                (sameSession && hasTicketNumbers(row.sourceProvider))) &&
               verified &&
               row.providerFilmId &&
               old.providerFilmId === row.providerFilmId &&
@@ -711,15 +741,12 @@ export const reconcileProgramme = async (
       data: { isListed: false },
     });
   }
-  // A moved session can leave its original business day empty, with no
-  // replacement window. Only the same provider, venue, film and session are
-  // evidence for retiring that specific future slot outside a window.
+  // A session can move to another time or film without a replacement window.
+  // Its current listing retires every other future listing of that session.
   const replacements = admitted
     .filter(
       (row) =>
-        (isEnglishLanguageProvider(row.sourceProvider ?? undefined) ||
-          isItalyProvider(row.sourceProvider ?? undefined) ||
-          isDanishProvider(row.sourceProvider ?? undefined)) &&
+        hasTicketNumbers(row.sourceProvider) &&
         row.providerSessionId &&
         (row.providerFilmId ||
           // MoviesAt's alternative listings expose native performances, but
@@ -756,11 +783,12 @@ export const reconcileProgramme = async (
       "movieId" integer, "rawMovieName" text)
     WHERE s."isListed" AND s."cinemaId" = r."cinemaId"
       AND s."sourceProvider" = r."sourceProvider"
-      AND (s."providerFilmId" = r."providerFilmId" OR
+      AND (r."providerFilmId" IS NOT NULL OR
         (r."sourceProvider" = 'MoviesAt' AND r."providerFilmId" IS NULL
           AND s."providerFilmId" IS NULL AND s."movieId" = r."movieId"
           AND s."rawMovieName" = r."rawMovieName"))
-      AND s."providerSessionId" = r."providerSessionId" AND s."dateTime" <> r."dateTime"
+      AND s."providerSessionId" = r."providerSessionId"
+      AND (s."dateTime" <> r."dateTime" OR s."movieId" <> r."movieId")
       AND s."dateTime" >= ${new Date(now).toISOString()}::timestamp(3)
   `;
   let createdCount = 0;

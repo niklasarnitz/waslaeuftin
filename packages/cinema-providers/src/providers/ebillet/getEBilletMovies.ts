@@ -207,6 +207,14 @@ export const getEBilletMovies = async (
       },
     });
   }
-  // No documented coverage bounds/completeness contract: never withdraw slots.
-  return { provider: "EBillet", movies: [...movies.values()], showings };
+  return {
+    provider: "EBillet",
+    movies: [...movies.values()],
+    showings,
+    // The response lists every session of the cinema, including hidden ones.
+    // An empty programme could still be an outage, so it withdraws nothing.
+    ...(showings.length
+      ? { completeCinemaPrograms: [{ cinemaId, from: new Date(now) }] }
+      : {}),
+  };
 };

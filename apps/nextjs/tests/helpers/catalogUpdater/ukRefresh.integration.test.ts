@@ -95,3 +95,90 @@ test.skipIf(!url)(
     }
   },
 );
+
+test.skipIf(!url)(
+  "a reused ticket number keeps only its current time and film",
+  async () => {
+    if (
+      !url ||
+      url !== process.env.DATABASE_URL ||
+      !["localhost", "127.0.0.1"].includes(new URL(url).hostname) ||
+      !new URL(url).pathname.includes("_test_")
+    )
+      throw new Error("Use a disposable local test database");
+    const { db } = await import("@waslaeuftin/db/client");
+    const { reconcileProgramme } =
+      await import("@waslaeuftin/helpers/catalogUpdater/persistProviderShowings");
+    const rollback = new Error("rollback test fixtures");
+    try {
+      await db.$transaction(async (tx) => {
+        const slug = crypto.randomUUID();
+        const country = "ITALY";
+        const { id: cinemaId } = await tx.cinema.create({
+          data: {
+            slug,
+            name: slug,
+            country,
+            city: { create: { country, name: slug, slug } },
+          },
+        });
+        const [a, b] = await Promise.all(
+          ["A", "B"].map((name) =>
+            tx.movie.create({
+              data: {
+                name,
+                normalizedTitle: name,
+                canonicalKey: `${slug}-${name}`,
+              },
+            }),
+          ),
+        );
+        const film = (movie: typeof a, session: string, hour: number) => ({
+          cinemaId,
+          movieId: movie!.id,
+          sourceProvider: "Webtic",
+          providerFilmId: `1:${movie!.name}`,
+          providerSessionId: `1:${session}`,
+          rawMovieName: movie!.name,
+          showingAdditionalData: [],
+          dateTime: new Date(Date.UTC(2099, 11, 1, hour)),
+        });
+        await tx.showing.createMany({
+          data: [
+            film(a, "moved", 18),
+            film(a, "swapped", 19),
+            film(a, "unseen", 20),
+          ],
+        });
+        const result = await reconcileProgramme(
+          tx,
+          [
+            {
+              provider: "Webtic",
+              cinemaSourceKeys: { [cinemaId]: slug },
+              fetchedCinemaIds: [cinemaId],
+              movies: [],
+              showings: [],
+            },
+          ],
+          // A new session takes the old time of the moved one.
+          [film(b, "moved", 17), film(b, "swapped", 19), film(a, "new", 18)],
+        );
+        expect(result.identityHolds).toEqual([]);
+        const rows = await tx.showing.findMany({
+          where: { cinemaId, isListed: true },
+          orderBy: { dateTime: "asc" },
+        });
+        expect(rows.map((r) => [r.providerSessionId, r.rawMovieName])).toEqual([
+          ["1:moved", "B"],
+          ["1:new", "A"],
+          ["1:swapped", "B"],
+          ["1:unseen", "A"],
+        ]);
+        throw rollback;
+      });
+    } catch (error) {
+      if (error !== rollback) throw error;
+    }
+  },
+);

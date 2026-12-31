@@ -247,7 +247,9 @@ export const fetchNativeCinema = async (
         (w) =>
           w.cinemaId !== cinema.id ||
           !Number.isFinite(w.from.getTime()) ||
-          (!w.to ? provider !== "MyVue" : !(w.to > w.from)),
+          (!w.to
+            ? provider !== "MyVue" && provider !== "EBillet"
+            : !(w.to > w.from)),
       ))
   )
     throw new Error(`Invalid ${provider} programme for cinema ${cinema.id}`);
