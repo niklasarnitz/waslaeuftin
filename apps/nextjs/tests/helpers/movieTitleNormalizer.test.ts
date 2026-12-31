@@ -130,6 +130,37 @@ describe("normalizeMovieTitle", () => {
     });
   });
 
+  test.each([
+    ["WERWULF - V. O.", "WERWULF"],
+    ["DUNE - PARTE TRE | 70mm - V.O.S.", "DUNE - PARTE TRE"],
+    ["V.O.SOTT.ITA. - ROCKY SONO IO", "ROCKY SONO IO"],
+    ["V. O. SOTT ITA FJORD", "FJORD"],
+    ["Wild Horse Nine - Vo Sub Ita", "Wild Horse Nine"],
+    ["(Lingua Originale) Werwulf", "Werwulf"],
+    ["Werwulf (Vos)", "Werwulf"],
+    ["I PLAY ROCKY - ORIGINAL LANGUAGE", "I PLAY ROCKY"],
+    [
+      "Dune - Parte tre - ORIGINAL VERSION sottotitoli in italiano",
+      "Dune - Parte tre",
+    ],
+  ])("Italian original versions share the film title: %s", (raw, title) => {
+    const { normalizedTitle, tags } = normalizeMovieTitle(raw);
+    expect(normalizedTitle).toBe(title);
+    expect(tags).toContain("Original Version");
+  });
+
+  test.each([
+    "Reinaert de Vos",
+    "Con vos",
+    "Vo Nguyen Giap",
+    "Henry V. O'Neil",
+  ])("Similar words stay part of the title: %s", (title) => {
+    expect(normalizeMovieTitle(title)).toEqual({
+      normalizedTitle: title,
+      tags: [],
+    });
+  });
+
   test("Extracting multiple tags from brackets separated by commas/slashes", () => {
     expect(normalizeMovieTitle("Dune (OV/3D)")).toEqual({
       normalizedTitle: "Dune",

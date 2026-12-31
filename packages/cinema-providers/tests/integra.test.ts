@@ -78,7 +78,13 @@ test("MovieHouse follows sparse advertised future dates, native IDs, and preserv
   expect(result.showings[0]?.dateTime.toISOString()).toBe(
     moment.tz(`${day(1)}T10:45:00`, "Europe/Copenhagen").toISOString(),
   );
-  expect(result.completeCinemaPrograms).toBeUndefined();
+  // Today's page only promotes later dates, so it withdraws nothing.
+  const midnight = (n: number) =>
+    moment.tz(day(n), "Europe/Copenhagen").toDate();
+  expect(result.completeCinemaPrograms).toEqual([
+    { cinemaId: 901, from: midnight(1), to: midnight(2) },
+    { cinemaId: 901, from: midnight(90), to: midnight(91) },
+  ]);
 });
 
 test("independent Integra venues keep their own hosts and local session IDs", async () => {
@@ -405,7 +411,7 @@ test("Copenhagen summer/winter offsets and DST gaps/overlaps are not guessed", a
 
 // eslint-disable-next-line turbo/no-undeclared-env-vars -- Opt-in network test, never a Turbo build input.
 test.skipIf(!process.env.MOVIEHOUSE_LIVE)(
-  "live MovieHouse programmes include future dates without replacement claims",
+  "live MovieHouse programmes include future dates",
   async () => {
     for (const slug of ["hellerup", "hjorring", "ringsted", "slagelse"]) {
       const result = await getMovieHouseMovies(901, slug);
@@ -415,7 +421,6 @@ test.skipIf(!process.env.MOVIEHOUSE_LIVE)(
           (s) => s.dateTime.valueOf() > Date.now() + 86_400_000,
         ),
       ).toBe(true);
-      expect(result.completeCinemaPrograms).toBeUndefined();
       console.log(
         slug,
         result.movies.length,

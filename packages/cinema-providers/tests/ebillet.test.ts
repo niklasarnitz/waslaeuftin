@@ -112,7 +112,9 @@ test("EBillet uses the direct central API and organizer-scoped native identities
       evidence: catalog.movies[0]?.evidence,
     },
   ]);
-  expect(catalog.completeCinemaPrograms).toBeUndefined();
+  expect(catalog.completeCinemaPrograms).toEqual([
+    { cinemaId: 42, from: new Date(NOW) },
+  ]);
 });
 
 test("EBillet uses the generic booking host for a different independent cinema", async () => {
