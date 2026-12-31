@@ -59,6 +59,15 @@ const nativeId = (url: URL, path: string) => {
   return ids[0]![1];
 };
 
+const isEdition = (a: string, b: string) => {
+  const [short, long] = [a.toLowerCase(), b.toLowerCase()].sort(
+    (x, y) => x.length - y.length,
+  ) as [string, string];
+  return (
+    long.startsWith(short) && !/^[\p{L}\p{N}]/u.test(long.slice(short.length))
+  );
+};
+
 /** A public venue path without leading/trailing slashes, never a circuit URL. */
 export async function getLiveTicketMovies(
   cinemaId: number,
@@ -93,6 +102,94 @@ export async function getLiveTicketMovies(
   const movies = new Map<string, ProviderCatalog["movies"][number]>();
   const showings = new Map<string, ProviderCatalog["showings"][number]>();
 
+  /** Validates one event page and sets its time; undefined if it is no film. */
+  const readEvent = async (
+    id: string,
+    slot: { url: string; time?: Date },
+    name: string,
+    labels: string[],
+  ) => {
+    const detail = await read(slot.url);
+    if (
+      clean(detail(".InfoBoxText").first().text())
+        .split("|")[0]
+        ?.trim()
+        .toLowerCase() !== "cinema"
+    )
+      return;
+    const venueLinks = detail("a[href]")
+      .toArray()
+      .filter((anchor) => {
+        const href = detail(anchor).attr("href") ?? "";
+        return /\/elenco_opere\.aspx\?/i.test(href);
+      });
+    if (
+      venueLinks.some(
+        (anchor) =>
+          nativeId(
+            nativeUrl(detail(anchor).attr("href")!, sourceUrl),
+            "/elenco_opere.aspx",
+          ) !== venueId,
+      )
+    )
+      throw new Error("LiveTicket: event does not match native venue");
+    const events: Record<string, unknown>[] = [];
+    for (const script of detail(
+      "script[type='application/ld+json']",
+    ).toArray()) {
+      const value: unknown = JSON.parse(detail(script).text());
+      if (
+        value &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        "@type" in value &&
+        value["@type"] === "Event"
+      )
+        events.push(value);
+    }
+    const event = events[0];
+    if (
+      events.length !== 1 ||
+      typeof event?.name !== "string" ||
+      clean(event.name) !== name ||
+      typeof event.url !== "string" ||
+      nativeId(nativeUrl(event.url, sourceUrl), "/evento.aspx") !== id ||
+      typeof event.startDate !== "string"
+    )
+      throw new Error("LiveTicket: conflicting or missing event evidence");
+    // Many venues deliberately render their name as plain text, without an
+    // elenco_opere link. Require the structured place AND city to match a
+    // programme location exactly instead of guessing from page titles.
+    if (!venueLinks.length) {
+      const place = event.location;
+      const address =
+        place && typeof place === "object" && "address" in place
+          ? place.address
+          : undefined;
+      const placeName =
+        place && typeof place === "object" && "name" in place
+          ? place.name
+          : undefined;
+      const city =
+        address && typeof address === "object" && "addressLocality" in address
+          ? address.addressLocality
+          : undefined;
+      if (
+        typeof placeName !== "string" ||
+        typeof city !== "string" ||
+        !labels.includes(clean(`${placeName} a ${city}`))
+      )
+        throw new Error(
+          "LiveTicket: event does not match native venue location",
+        );
+    }
+    const eventTime = romeTime(event.startDate);
+    if (slot.time && slot.time.getTime() !== eventTime.getTime())
+      throw new Error("LiveTicket: calendar and event times disagree");
+    slot.time = eventTime;
+    return event;
+  };
+
   for (const element of $(".Prod_EventsListItem").toArray()) {
     const production = $(element);
     const poster = production
@@ -110,12 +207,27 @@ export async function getLiveTicketMovies(
     // The poster catalogue key is stable across the production's dates. The
     // numeric carousel prefix is a UI key, NOT an opera.aspx film identifier.
     const providerFilmId = `${mapping}:${poster.slice("/bolappsvc/".length)}`;
-    const locations = production.find(
+    const location = production.find(
       "[id$='_ctlLocationMultiEvent'], [id$='_ctlLocationSingleEvent']",
     );
-    if (locations.length !== 1)
+    const labels = location
+      .toArray()
+      .map((node) =>
+        clean(
+          $(node)
+            .find("[id$='_ctlLocation'], [id$='_ctlEventLocation']")
+            .text(),
+        ),
+      );
+    // Halls of one venue are listed as separate locations: "Name Sala 2 a City".
+    const venues = new Set(
+      labels.map((label) => label.replace(/ Sala \S+(?= a )/i, "")),
+    );
+    if (
+      !labels.length ||
+      (labels.length > 1 && (venues.size > 1 || !labels[0]))
+    )
       throw new Error("LiveTicket: multi-venue or unscoped film programme");
-    const location = locations.first();
     const slots = new Map<string, { url: string; time?: Date }>();
     const dates = new Map<string, string>();
     for (const item of location.find(".carousel-item[id]").toArray()) {
@@ -173,94 +285,19 @@ export async function getLiveTicketMovies(
     if (!first) continue;
     // One ordinary, public event detail per film validates the classification,
     // native venue identity, title and calendar interpretation. No checkout.
-    const [firstId, firstSlot] = first;
-    const detail = await read(firstSlot.url);
-    if (
-      clean(detail(".InfoBoxText").first().text())
-        .split("|")[0]
-        ?.trim()
-        .toLowerCase() !== "cinema"
-    )
-      continue;
-    const venueLinks = detail("a[href]")
-      .toArray()
-      .filter((anchor) => {
-        const href = detail(anchor).attr("href") ?? "";
-        return /\/elenco_opere\.aspx\?/i.test(href);
-      });
-    if (
-      venueLinks.some(
-        (anchor) =>
-          nativeId(
-            nativeUrl(detail(anchor).attr("href")!, sourceUrl),
-            "/elenco_opere.aspx",
-          ) !== venueId,
-      )
-    )
-      throw new Error("LiveTicket: event does not match native venue");
-    const events: Record<string, unknown>[] = [];
-    for (const script of detail(
-      "script[type='application/ld+json']",
-    ).toArray()) {
-      const value: unknown = JSON.parse(detail(script).text());
-      if (
-        value &&
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        "@type" in value &&
-        value["@type"] === "Event"
-      )
-        events.push(value);
-    }
-    const event = events[0];
-    if (
-      events.length !== 1 ||
-      event?.name !== name ||
-      typeof event.url !== "string" ||
-      nativeId(nativeUrl(event.url, sourceUrl), "/evento.aspx") !== firstId ||
-      typeof event.startDate !== "string"
-    )
-      throw new Error("LiveTicket: conflicting or missing event evidence");
-    // Many venues deliberately render their name as plain text, without an
-    // elenco_opere link. Require the structured place AND city to match the
-    // single programme location exactly instead of guessing from page titles.
-    if (!venueLinks.length) {
-      const place = event.location;
-      const address =
-        place && typeof place === "object" && "address" in place
-          ? place.address
-          : undefined;
-      const placeName =
-        place && typeof place === "object" && "name" in place
-          ? place.name
-          : undefined;
-      const city =
-        address && typeof address === "object" && "addressLocality" in address
-          ? address.addressLocality
-          : undefined;
-      const label = clean(
-        location.find("[id$='_ctlLocation'], [id$='_ctlEventLocation']").text(),
-      );
-      if (
-        typeof placeName !== "string" ||
-        typeof city !== "string" ||
-        label !== clean(`${placeName} a ${city}`)
-      )
-        throw new Error(
-          "LiveTicket: event does not match native venue location",
-        );
-    }
-    const eventTime = romeTime(event.startDate);
-    if (firstSlot.time && firstSlot.time.getTime() !== eventTime.getTime())
-      throw new Error("LiveTicket: calendar and event times disagree");
-    firstSlot.time = eventTime;
+    const event = await readEvent(...first, name, labels);
+    if (!event) continue;
+    // A hall with a single session shows its time only on the event page.
+    for (const [id, slot] of slots)
+      if (!slot.time && !(await readEvent(id, slot, name, labels)))
+        throw new Error("LiveTicket: mixed film and non-film sessions");
     const sourceMetadata = {
       sourceUrl,
       fetchedAt,
       mapping,
       venueId,
       classification: "Cinema",
-      classificationSourceUrl: firstSlot.url,
+      classificationSourceUrl: first[1].url,
       location: event.location,
       fallback: {
         posterUrl: `${ORIGIN}${poster}`,
@@ -276,10 +313,14 @@ export async function getLiveTicketMovies(
       name,
       sourceMetadata,
     };
-    const previousMovie = movies.get(providerFilmId);
-    if (previousMovie && previousMovie.name !== name)
+    // Editions may share a poster if one title extends the other, such as
+    // "Film" and "Film (VOS)". Unrelated titles must not share an identity.
+    const titles = [...movies.values()]
+      .filter((other) => other.providerFilmId === providerFilmId)
+      .map((other) => other.name);
+    if (titles.length && !titles.some((title) => isEdition(title, name)))
       throw new Error("LiveTicket: conflicting native film");
-    movies.set(providerFilmId, movie);
+    movies.set(JSON.stringify([providerFilmId, name]), movie);
     for (const [id, slot] of slots) {
       if (!slot.time) throw new Error("LiveTicket: missing session time");
       const providerSessionId = `${mapping}:${id}`;
@@ -298,6 +339,7 @@ export async function getLiveTicketMovies(
       if (
         previous &&
         (previous.providerFilmId !== providerFilmId ||
+          previous.movieName !== name ||
           previous.dateTime.getTime() !== slot.time.getTime())
       )
         throw new Error("LiveTicket: conflicting native session");

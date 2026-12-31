@@ -188,6 +188,97 @@ test("accepts an unlinked place only when both its name and city match the progr
   );
 });
 
+test("combines halls of one venue and reads single-session times from their event pages", async () => {
+  const hall = (kind: string, name: string, sessions: string) => `
+    <div id="${name}_ctlLocation${kind}Event">
+      <div id="${name}_ctlLocation">Cinema ${name} a Abano Terme (PD)</div>${sessions}
+    </div>`;
+  const buy = (id: string) =>
+    `<a id="x_lnkInstantBuy" href="/evento.aspx?Id=${id}">Biglietti</a>`;
+  const programme = (second: string) =>
+    page(
+      production("").replace(
+        '<div id="ctl_ctlLocationMultiEvent"></div>',
+        hall("Single", "Sala 1", buy("500")) +
+          hall("Multi", second, calendar() + slot()),
+      ),
+    );
+  const request =
+    (body: string): typeof fetchTextWithBun =>
+    (url) =>
+      Promise.resolve({
+        status: 200,
+        body:
+          url === sourceUrl
+            ? body
+            : url === eventUrl("500")
+              ? detail({ url: eventUrl("500"), startDate: "2026-12-30T18:30" })
+              : detail(),
+      });
+  const catalog = await getLiveTicketMovies(
+    42,
+    mapping,
+    request(programme("Sala 2")),
+  );
+  expect(catalog.movies).toHaveLength(1);
+  expect(
+    Object.fromEntries(
+      catalog.showings
+        .flat()
+        .map((s) => [s.providerSessionId, s.dateTime.toISOString()]),
+    ),
+  ).toEqual({
+    [`${mapping}:723449`]: "2026-12-28T20:00:00.000Z",
+    [`${mapping}:500`]: "2026-12-30T17:30:00.000Z",
+  });
+  await rejects(
+    getLiveTicketMovies(42, mapping, request(programme("Altro"))),
+    /multi-venue/,
+  );
+});
+
+test("keeps editions sharing a poster, but rejects unrelated titles", async () => {
+  const load = (second: string) =>
+    getLiveTicketMovies(42, mapping, (url) =>
+      Promise.resolve({
+        status: 200,
+        body:
+          url === sourceUrl
+            ? page(
+                production() +
+                  production(calendar() + slot("500"), poster, second),
+              )
+            : url === eventUrl("500")
+              ? detail({ url: eventUrl("500"), name: second })
+              : detail(),
+      }),
+    );
+  const catalog = await load(`${title} (VOS)`);
+  expect(catalog.movies.map((movie) => movie.name)).toEqual([
+    title,
+    `${title} (VOS)`,
+  ]);
+  expect(catalog.showings.flat().map((s) => s.movieName)).toEqual([
+    title,
+    `${title} (VOS)`,
+  ]);
+  for (const other of ["Altro film", `${title}mente`])
+    await rejects(load(other), /conflicting native film/);
+});
+
+test("ignores repeated spaces when comparing event titles", async () => {
+  const name = title.replace(" ", "  ");
+  const catalog = await getLiveTicketMovies(
+    42,
+    mapping,
+    requestFor(
+      page(production(calendar() + slot(), poster, name)),
+      detail({ name }),
+    ),
+  );
+  expect(catalog.movies[0]?.name).toBe(title);
+});
+
 describe("fails closed for ambiguous, invalid and unscoped programmes", () => {
   for (const [label, body, event, error] of [
     [
