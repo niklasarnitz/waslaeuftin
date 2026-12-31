@@ -624,6 +624,14 @@ export const reconcileProgramme = async (
                 (!session || !covered)
               );
             if (!sameSession && !sameFilm(old)) return false;
+            // The ticket's current title decides which film it shows, and a
+            // new match may always replace an unmatched listing.
+            if (
+              sameSession &&
+              hasTicketNumbers(row.sourceProvider) &&
+              (old.rawMovieName !== row.rawMovieName || !old.movie.tmdbMovieId)
+            )
+              return false;
             const verified = sameSession || legacySession(old, row);
             const change = changes.get(row);
             if (

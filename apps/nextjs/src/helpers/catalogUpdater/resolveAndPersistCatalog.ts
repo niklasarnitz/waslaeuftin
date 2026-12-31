@@ -1217,8 +1217,8 @@ export const resolveAndPersistCatalog = async (
       !rejected?.directorConflict &&
       !rejected?.titleConflict &&
       (evaluation.decisionReason === "insufficient-evidence" ||
-        (evaluation.decisionReason === "identity-evidence-conflict" &&
-          rejected?.runtimeConflict))
+        // Only a director or title conflict speaks against the known film.
+        evaluation.decisionReason === "identity-evidence-conflict")
     ) {
       changes.set(row, { preserve: prior.preserve });
     }
