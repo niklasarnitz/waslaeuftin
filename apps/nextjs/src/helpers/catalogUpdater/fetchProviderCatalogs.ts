@@ -49,8 +49,27 @@ type ConfiguredCinema = Prisma.CinemaGetPayload<{
   };
 }>;
 
-// Only these local validation messages are safe to log. Adapter errors can contain credentials.
 class InvalidProgramme extends Error {}
+
+/**
+ * Adapter errors can contain credentials: proxy logins and keys in URLs, tokens
+ * in response bodies. Keep the reason, but drop those parts before logging.
+ */
+const describeAdapterError = (error: unknown) => {
+  if (!(error instanceof Error)) return "unknown error";
+  const [first = "", ...rest] = error.message.split("\n");
+  // Bun's subprocess prints a code excerpt before the actual error line.
+  const detail = rest.find((line) => /^\s*\w*error:/i.test(line)) ?? "";
+  // Node only says "fetch failed" and puts the reason into the cause.
+  const cause = error.cause instanceof Error ? `(${error.cause.message})` : "";
+  return [first, detail, cause]
+    .join(" ")
+    .replace(/(status code \d+):.*/, "$1")
+    .replace(/\b([a-z][a-z\d+.-]*:\/\/)(?:[^\s/?#]*@)?([^\s?#]*)\S*/gi, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+};
 
 // Well above the slowest regular cinema. A request that never settles costs
 // one cinema instead of the provider's whole runtime.
@@ -166,7 +185,7 @@ const fetchVenues = async (
         const reason =
           result.reason instanceof InvalidProgramme
             ? result.reason.message
-            : "Provider request or parsing failed";
+            : `Provider request or parsing failed: ${describeAdapterError(result.reason)}`;
         console.warn(
           `[ProviderUpdate] ${provider}, cinema ${cinema.id}: ${reason}`,
         );
