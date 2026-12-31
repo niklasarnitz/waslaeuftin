@@ -36,6 +36,26 @@ import { MovieIdentityEvidenceSchema } from "@waslaeuftin/validators";
 
 export const MOVIE_MATCHER_VERSION = 31;
 
+const DIRECTOR_SEPARATOR = /\s*[/;&,]\s*|\s+(?:und|and)\s+/i;
+
+// "J. P. Jeunet" is Jean-Pierre Jeunet. The surname must be complete, and
+// every other part must be the same name or its initial.
+const isNameWithInitials = (name: string, fullName: string) => {
+  const parts = normalizeForComparison(name).split(" ");
+  const full = normalizeForComparison(fullName).split(" ");
+  return (
+    parts.length > 1 &&
+    parts.length === full.length &&
+    parts.every(
+      (part, index) =>
+        part === full[index] ||
+        (part.length === 1 &&
+          index < parts.length - 1 &&
+          full[index]!.startsWith(part)),
+    )
+  );
+};
+
 const hasOfficialTrailer = (
   videos: TmdbMovieDetailsResponse["videos"],
   ids: MovieIdentityEvidence["youtubeTrailerIds"],
@@ -1841,6 +1861,20 @@ export class TmdbMovieMatcher {
           !extended &&
           !evidence.edition
         ) {
+          // Italian cinemas shorten first names ("P. Farrelly"). Clear only the
+          // conflict; a shortened name never counts as evidence for a film.
+          if (
+            directorClaims.some((claim) =>
+              claim
+                .split(DIRECTOR_SEPARATOR)
+                .every((name) =>
+                  directors.some((director) =>
+                    isNameWithInitials(name, director),
+                  ),
+                ),
+            )
+          )
+            directorConflict = false;
           // A co-director may accompany but never replace a director.
           if (
             details.credits?.crew.some(
@@ -2333,7 +2367,7 @@ export class TmdbMovieMatcher {
     );
     return claims.some((claim) => {
       if (names.has(normalizeForComparison(claim))) return true;
-      const requested = claim.split(/\s*[/;&,]\s*|\s+(?:und|and)\s+/i);
+      const requested = claim.split(DIRECTOR_SEPARATOR);
       return requested.every(
         (name) =>
           Boolean(name.trim()) && names.has(normalizeForComparison(name)),

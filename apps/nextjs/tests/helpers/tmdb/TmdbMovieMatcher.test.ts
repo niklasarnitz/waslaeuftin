@@ -906,6 +906,41 @@ describe("TmdbMovieMatcher audited cinema titles", () => {
     ).rejects.toThrow("TMDB person aliases failed (503)");
   });
 
+  test("accepts a director's initials only when they fit the credited name", async () => {
+    let directors = ["Jean-Pierre Jeunet"];
+    mockTmdb((url) => {
+      if (url.pathname.endsWith("/alternative_titles"))
+        return Response.json({ titles: [] });
+      return Response.json(
+        url.pathname === "/3/movie/1"
+          ? {
+              id: 1,
+              runtime: 132,
+              credits: {
+                crew: directors.map((name) => ({ name, job: "Director" })),
+              },
+            }
+          : { results: [movie(1, "Cambiare l'acqua ai fiori", 2026)] },
+      );
+    });
+    const accepts = async (director: string) =>
+      Boolean(
+        (
+          await new TmdbMovieMatcher().evaluate(
+            "CAMBIARE L'ACQUA AI FIORI - V. O.",
+            { director },
+          )
+        ).acceptedCandidate,
+      );
+    expect(await accepts("J. P. Jeunet")).toBe(true);
+    expect(await accepts("J. L. Jeunet")).toBe(false);
+    expect(await accepts("J. P. Jeunot")).toBe(false);
+    expect(await accepts("J. P. J.")).toBe(false);
+    directors = ["Joe Russo", "Anthony Russo"];
+    expect(await accepts("A. Russo, J. Russo")).toBe(true);
+    expect(await accepts("A. Russo, M. Russo")).toBe(false);
+  });
+
   test("preserves alternative source director claims without bypassing ambiguity or other evidence", async () => {
     let ambiguous = false;
     mockTmdb((url) => {
