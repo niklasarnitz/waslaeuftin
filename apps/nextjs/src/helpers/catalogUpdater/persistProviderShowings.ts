@@ -126,6 +126,9 @@ export const splitCinemaBatches = (
         completeCinemaPrograms: catalog.completeCinemaPrograms?.filter(
           (window) => batch.has(window.cinemaId),
         ),
+        withdrawnTickets: catalog.withdrawnTickets?.filter((ticket) =>
+          batch.has(ticket.cinemaId),
+        ),
         showings: catalog.showings.filter((row) => batch.has(row.cinemaId)),
       })),
       showings: showings.filter((row) => batch.has(row.cinemaId)),
@@ -388,6 +391,14 @@ export const reconcileProgramme = async (
         sessionKey(row.cinemaId, row.sourceProvider, row.providerSessionId),
         new Date(row.dateTime).getTime(),
       );
+  const withdrawn = catalogs.flatMap(({ provider, withdrawnTickets = [] }) =>
+    withdrawnTickets.map((ticket) => ({ ...ticket, provider })),
+  );
+  const withdrawnKeys = new Set(
+    withdrawn.map((ticket) =>
+      sessionKey(ticket.cinemaId, ticket.provider, ticket.providerSessionId),
+    ),
+  );
   const held = new Set<number>();
   const retained = new Map<number, number[]>();
   const admitted: typeof showings = [];
@@ -422,9 +433,13 @@ export const reconcileProgramme = async (
             )
               next.bookingUrl ??= row.bookingUrl;
         if (row.isListed === false) continue;
-        const currentTime = ticketTimes.get(
-          sessionKey(cinemaId, row.sourceProvider, row.providerSessionId),
+        const ticket = sessionKey(
+          cinemaId,
+          row.sourceProvider,
+          row.providerSessionId,
         );
+        if (withdrawnKeys.has(ticket)) continue;
+        const currentTime = ticketTimes.get(ticket);
         if (currentTime !== undefined && currentTime !== row.dateTime.getTime())
           continue;
         group.previous.push(row);
@@ -609,6 +624,14 @@ export const reconcileProgramme = async (
                 (!session || !covered)
               );
             if (!sameSession && !sameFilm(old)) return false;
+            // The ticket's current title decides which film it shows, and a
+            // new match may always replace an unmatched listing.
+            if (
+              sameSession &&
+              hasTicketNumbers(row.sourceProvider) &&
+              (old.rawMovieName !== row.rawMovieName || !old.movie.tmdbMovieId)
+            )
+              return false;
             const verified = sameSession || legacySession(old, row);
             const change = changes.get(row);
             if (
@@ -741,6 +764,17 @@ export const reconcileProgramme = async (
       data: { isListed: false },
     });
   }
+  for (const { cinemaId, provider, providerSessionId } of withdrawn)
+    await tx.showing.updateMany({
+      where: {
+        cinemaId,
+        sourceProvider: provider,
+        providerSessionId,
+        isListed: true,
+        dateTime: { gte: new Date(now) },
+      },
+      data: { isListed: false },
+    });
   // A session can move to another time or film without a replacement window.
   // Its current listing retires every other future listing of that session.
   const replacements = admitted

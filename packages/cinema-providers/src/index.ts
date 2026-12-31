@@ -50,8 +50,14 @@ export {
 export { getKinoHeldCinemas } from "@waslaeuftin/cinema-providers/internal/providers/kinoheld/getKinoHeldCinemas";
 export { getKinoHeldMovies } from "@waslaeuftin/cinema-providers/internal/providers/kinoheld/getKinoHeldMovies";
 export { getPremiumKinoMovies } from "@waslaeuftin/cinema-providers/internal/providers/premiumkino/getPremiumKinoMovies";
-export { getWebticMovies } from "@waslaeuftin/cinema-providers/internal/providers/webtic/getWebticMovies";
-export { get18TicketsMovies } from "@waslaeuftin/cinema-providers/internal/providers/18tickets/get18TicketsMovies";
+export {
+  getWebticMovies,
+  isWebticTicketWithdrawn,
+} from "@waslaeuftin/cinema-providers/internal/providers/webtic/getWebticMovies";
+export {
+  get18TicketsMovies,
+  get18TicketsOnSale,
+} from "@waslaeuftin/cinema-providers/internal/providers/18tickets/get18TicketsMovies";
 export { get2TicketsMovies } from "@waslaeuftin/cinema-providers/internal/providers/2tickets/get2TicketsMovies";
 export { getCinebotMovies } from "@waslaeuftin/cinema-providers/internal/providers/cinebot/getCinebotMovies";
 export { getLiveTicketMovies } from "@waslaeuftin/cinema-providers/internal/providers/liveticket/getLiveTicketMovies";

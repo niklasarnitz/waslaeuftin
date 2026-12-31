@@ -116,6 +116,9 @@ and reuse permissions before adding `--apply`. It does not create cinemas.
 
 Manual and scheduled runs update observed sessions. A missing session alone does
 not withdraw a listing because these sources can return partial schedules.
+For Webtic and 18tickets, the importer then looks up each missing ticket and
+withdraws it only if the ticket system no longer has it at that time. It checks
+up to 60 tickets per cinema and run.
 Keep TheSpace disabled until a live preview succeeds from the deployment network.
 
 ## German cinema feed repairs

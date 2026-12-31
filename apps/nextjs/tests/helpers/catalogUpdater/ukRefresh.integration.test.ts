@@ -148,6 +148,8 @@ test.skipIf(!url)(
             film(a, "moved", 18),
             film(a, "swapped", 19),
             film(a, "unseen", 20),
+            film(a, "withdrawn", 21),
+            film(a, "renamed", 22),
           ],
         });
         const result = await reconcileProgramme(
@@ -159,10 +161,19 @@ test.skipIf(!url)(
               fetchedCinemaIds: [cinemaId],
               movies: [],
               showings: [],
+              withdrawnTickets: [
+                { cinemaId, providerSessionId: "1:withdrawn" },
+              ],
             },
           ],
-          // A new session takes the old time of the moved one.
-          [film(b, "moved", 17), film(b, "swapped", 19), film(a, "new", 18)],
+          [
+            // A new session takes the old time of the moved one.
+            film(b, "moved", 17),
+            film(b, "swapped", 19),
+            film(a, "new", 18),
+            film(a, "replacement", 21),
+            { ...film(b, "renamed", 22), providerFilmId: "1:A" },
+          ],
         );
         expect(result.identityHolds).toEqual([]);
         const rows = await tx.showing.findMany({
@@ -174,6 +185,8 @@ test.skipIf(!url)(
           ["1:new", "A"],
           ["1:swapped", "B"],
           ["1:unseen", "A"],
+          ["1:replacement", "A"],
+          ["1:renamed", "B"],
         ]);
         throw rollback;
       });

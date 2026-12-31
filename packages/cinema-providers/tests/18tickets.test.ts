@@ -1,7 +1,11 @@
+/* eslint-disable @typescript-eslint/await-thenable -- Bun async matchers. */
 import { describe, expect, test } from "bun:test";
 
 import type { fetchTextWithBun } from "@waslaeuftin/cinema-providers/internal/fetchText";
-import { get18TicketsMovies } from "@waslaeuftin/cinema-providers/internal/providers/18tickets/get18TicketsMovies";
+import {
+  get18TicketsMovies,
+  get18TicketsOnSale,
+} from "@waslaeuftin/cinema-providers/internal/providers/18tickets/get18TicketsMovies";
 
 const origin = "https://eurcine.ccroma.18tickets.it";
 const sessionId = "c856b9ec-d3a5-4b86-8b1f-07d25a1b7730";
@@ -292,3 +296,23 @@ for (const mapping of [
     { timeout: 70000 },
   );
 }
+
+test("18tickets reads a film's sessions from the ticket page and rejects other pages", async () => {
+  const lookup = (body: string, status = 200) =>
+    get18TicketsOnSale(
+      "eurcine.ccroma",
+      "eurcine.ccroma:95430",
+      `eurcine.ccroma:${sessionId}`,
+      requestFor(body, status),
+    );
+  const film = "<input id='film-identification' type='hidden' value='x'>";
+  const session = (id: string) =>
+    `<a class='film-projection smooth-scroller' data-film='f' data-id='${id}'>19:30</a>`;
+  expect(await lookup(film + session(sessionId) + session("other"))).toEqual([
+    `eurcine.ccroma:${sessionId}`,
+    "eurcine.ccroma:other",
+  ]);
+  for (const page of ["<h1>Challenge</h1>", film, session("other")])
+    await expect(lookup(page)).rejects.toThrow("unrecognised ticket page");
+  await expect(lookup("", 429)).rejects.toThrow("429");
+});
