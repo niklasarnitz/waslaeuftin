@@ -2935,7 +2935,10 @@ describe("resolveAndPersistCatalog", () => {
         { id: 13, lastFetchedAt: null, cineStarCinemaId: 104 },
       ] as Cinema[];
       const fetch = async (cinemaId: number) => {
-        if (cinemaId === 11) throw new Error("fixture outage");
+        if (cinemaId === 11)
+          throw new Error(
+            "Bun fetch for https://user:secret@proxy.test/shows?key=secret failed: Request failed with status code 503: secret body",
+          );
         if (cinemaId === 12) return { movies: [], showings: [] };
         if (cinemaId === 13) return new Promise<never>(() => undefined);
         return {
@@ -2986,10 +2989,12 @@ describe("resolveAndPersistCatalog", () => {
         expect(catalog.showings).toHaveLength(1);
         expect(chunks).toEqual([[4, 3]]);
         const logs = JSON.stringify(warnings.mock.calls);
-        expect(logs).toContain("cinema 11: Provider request or parsing failed");
+        expect(logs).toContain(
+          "cinema 11: Provider request or parsing failed: Bun fetch for https://proxy.test/shows failed: Request failed with status code 503",
+        );
         expect(logs).toContain("cinema 12: Unconfirmed empty cinema programme");
         expect(logs).toContain("cinema 13: Cinema time limit exceeded");
-        expect(logs).not.toContain("fixture outage");
+        expect(logs).not.toContain("secret");
       } finally {
         timers.mockRestore();
         warnings.mockRestore();
