@@ -26,6 +26,7 @@ import {
   shouldFetchCinema,
   withTimeLimit,
 } from "@waslaeuftin/helpers/catalogUpdater/fetchHelpers";
+import { findWithdrawnTickets } from "@waslaeuftin/helpers/catalogUpdater/findWithdrawnTickets";
 import {
   fetchNativeCinema,
   isEnglishLanguageProvider,
@@ -103,6 +104,7 @@ const fetchVenues = async (
     failedCinemaIds: [],
     cinemaSourceKeys: {},
     completeCinemaPrograms: [],
+    withdrawnTickets: [],
   };
   await progress?.onCinemasSelected(cinemas.length);
   let rateLimited = false;
@@ -168,7 +170,13 @@ const fetchVenues = async (
             })))
         )
           throw new InvalidProgramme("Unconfirmed empty cinema programme");
-        return { ...result, showings, from };
+        const withdrawnTickets = await findWithdrawnTickets(
+          provider,
+          cinema,
+          showings,
+          pauseMs,
+        );
+        return { ...result, showings, from, withdrawnTickets };
       }),
     );
     for (const [index, result] of results.entries()) {
@@ -194,6 +202,7 @@ const fetchVenues = async (
       }
       catalog.movies.push(...result.value.movies);
       catalog.showings.push(...result.value.showings);
+      catalog.withdrawnTickets!.push(...result.value.withdrawnTickets);
       catalog.fetchedCinemaIds!.push(cinema.id);
       catalog.cinemaSourceKeys![cinema.id] =
         result.value.cinemaSourceKeys?.[cinema.id] ??

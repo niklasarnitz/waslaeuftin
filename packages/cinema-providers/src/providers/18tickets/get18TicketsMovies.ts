@@ -209,3 +209,39 @@ export const get18TicketsMovies = async (
     showings: [...sessions.values()],
   };
 };
+
+/**
+ * A ticket's page shows all sessions of its film on that day, also those the
+ * homepage omits. A withdrawn ticket's page falls back to another day.
+ */
+export const get18TicketsOnSale = async (
+  mapping: string,
+  providerFilmId: string,
+  providerSessionId: string,
+  request: typeof fetchTextWithBun = fetchTextWithBun,
+): Promise<string[]> => {
+  const prefix = `${mapping}:`;
+  const filmId = providerFilmId.slice(prefix.length);
+  const sessionId = providerSessionId.slice(prefix.length);
+  if (
+    !providerFilmId.startsWith(prefix) ||
+    !providerSessionId.startsWith(prefix) ||
+    !/^[1-9]\d*$/.test(filmId) ||
+    !/^[a-zA-Z0-9-]+$/.test(sessionId)
+  )
+    throw new Error("18tickets: invalid ticket identity");
+  const origin = venueOrigins.get(mapping) ?? `https://${mapping}.18tickets.it`;
+  const response = await request(`${origin}/film/${filmId}/${sessionId}`, {
+    Accept: "*/*",
+  });
+  if (response.status !== 200)
+    throw new Error(`18tickets: ${describeFailedResponse(response)}`);
+  const $ = load(response.body);
+  const sessions = $(".film-projection[data-id]")
+    .toArray()
+    .map((element) => prefix + $(element).attr("data-id"));
+  // Without any session, the page cannot prove that this one was withdrawn.
+  if (!$("#film-identification").length || !sessions.length)
+    throw new Error("18tickets: unrecognised ticket page");
+  return sessions;
+};

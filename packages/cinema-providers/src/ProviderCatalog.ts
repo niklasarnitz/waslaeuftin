@@ -12,6 +12,8 @@ export interface ProviderCatalog {
    * Empty/partial/unrecognised responses must not invent a window.
    */
   completeCinemaPrograms?: { cinemaId: number; from: Date; to?: Date }[];
+  /** Tickets missing from the programme that the ticket system itself reports as gone. */
+  withdrawnTickets?: { cinemaId: number; providerSessionId: string }[];
   /** Failed venues are excluded from freshness and replacement, but do not discard successes. */
   failedCinemaIds?: number[];
   movies: RawProviderMovie[];

@@ -2,7 +2,10 @@
 /* eslint-disable @typescript-eslint/await-thenable -- Bun async matchers. */
 import { expect, test } from "bun:test";
 
-import { getWebticMovies } from "../src/providers/webtic/getWebticMovies";
+import {
+  getWebticMovies,
+  isWebticTicketWithdrawn,
+} from "../src/providers/webtic/getWebticMovies";
 
 const performance = (overrides: Record<string, unknown> = {}) => ({
   PerformanceId: 22250,
@@ -277,4 +280,28 @@ test("Webtic rejects invalid configuration before making any network request", a
         throw new Error("unexpected network");
       }),
     ).rejects.toThrow("invalid native ID");
+});
+
+test("Webtic withdraws a ticket only when it is unknown or moved", async () => {
+  const lookup = (Performance: Record<string, unknown>, status = 200) =>
+    isWebticTicketWithdrawn(
+      "6122:834",
+      "6122:22250",
+      new Date("2026-12-31T23:30:00Z"),
+      request({ DS: { Performance } }, status),
+    );
+  const found = {
+    StatusOk: true,
+    PerformanceId: 22250,
+    StartTime: "2027-01-01T00:30:00",
+  };
+  const failed = (Message: string) => ({ StatusOk: false, Message });
+  expect(await lookup(found)).toBe(false);
+  expect(await lookup({ ...found, StartTime: "2027-01-01T00:45:00" })).toBe(
+    true,
+  );
+  expect(await lookup(failed("PerformanceGiorno == null - x"))).toBe(true);
+  await expect(lookup(failed("Cinemas = null - x"))).rejects.toThrow();
+  await expect(lookup({ ...found, PerformanceId: 1 })).rejects.toThrow();
+  await expect(lookup(found, 503)).rejects.toThrow("HTTP 503");
 });

@@ -210,3 +210,46 @@ export const getWebticMovies = async (
     showings: [...showings.values()],
   };
 };
+
+/**
+ * The schedule can omit performances that still sell, so look up one ticket.
+ * Only an unknown performance or another start time withdraws the listing.
+ */
+export const isWebticTicketWithdrawn = async (
+  providerFilmId: string,
+  providerSessionId: string,
+  dateTime: Date,
+  request: Request = fetch,
+): Promise<boolean> => {
+  const [localId, eventId] = providerFilmId.split(":").map((part) => id(part));
+  const [sessionLocalId, performanceId] = providerSessionId
+    .split(":")
+    .map((part) => id(part));
+  if (!eventId || !performanceId || sessionLocalId !== localId)
+    throw new Error("Webtic: invalid ticket identity");
+  const response = await request(
+    `${API}wtjsonservices.ashx?wtid=getPerformanceInfo&localid=${localId}&eventid=${eventId}&performanceid=${performanceId}`,
+    {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(60_000),
+      redirect: "error",
+    },
+  );
+  if (response.status !== 200)
+    throw new Error(`Webtic: ticket HTTP ${response.status}`);
+  const performance = record(
+    record(record(JSON.parse(await response.text())).DS).Performance,
+  );
+  if (performance.StatusOk === true) {
+    if (id(performance.PerformanceId) !== performanceId)
+      throw new Error("Webtic: ticket mismatch");
+    return startTime(performance.StartTime).getTime() !== dateTime.getTime();
+  }
+  // Other failures, such as an unknown venue, say nothing about the ticket.
+  if (
+    typeof performance.Message === "string" &&
+    performance.Message.startsWith("PerformanceGiorno == null")
+  )
+    return true;
+  throw new Error("Webtic: unrecognised ticket response");
+};
