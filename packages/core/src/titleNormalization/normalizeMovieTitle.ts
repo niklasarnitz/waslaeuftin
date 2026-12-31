@@ -6,6 +6,7 @@ import { extractEventAffixes } from "./extractEventAffixes";
 import { extractStandaloneTags } from "./extractStandaloneTags";
 import { METADATA_REGEX } from "./METADATA_MARKERS";
 import { normalizeForTagCheck } from "./normalizeForTagCheck";
+import { unifyOriginalVersion } from "./originalVersion";
 import { prepareMovieTitle } from "./prepareMovieTitle";
 import { TAG_PATTERN } from "./TAG_PATTERN";
 
@@ -18,7 +19,7 @@ export const normalizeMovieTitle = (rawTitle: string): NormalizedMovieTitle => {
     return cached;
   }
 
-  const title = prepareMovieTitle(rawTitle);
+  const title = unifyOriginalVersion(prepareMovieTitle(rawTitle));
   const sneak = classifySneakTitle(rawTitle);
   if (sneak.isUnannounced) {
     const result = { normalizedTitle: title, tags: sneak.tags };
@@ -50,7 +51,7 @@ export const normalizeMovieTitle = (rawTitle: string): NormalizedMovieTitle => {
     .replace(TAG_PATTERN, (tag) => (tag.toLowerCase() === "sneak" ? tag : " "))
     .replace(/^:\s*/, "")
     .replace(/[–—]/g, "-")
-    .replace(/[\s,-]+$/, "")
+    .replace(/[\s,|-]+$/, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -72,7 +73,7 @@ export const normalizeMovieTitle = (rawTitle: string): NormalizedMovieTitle => {
   const finalTitle = baseTitle || title.trim();
 
   const result = {
-    normalizedTitle: finalTitle.replace(/[\s,-]+$/, ""), // Make sure no trailing commas/dashes remain even after fallbacks
+    normalizedTitle: finalTitle.replace(/[\s,|-]+$/, ""), // Make sure no trailing commas/dashes remain even after fallbacks
     tags: uniqueTags,
   };
 
